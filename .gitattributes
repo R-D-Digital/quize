@@ -1,0 +1,7 @@
+* -text
+docs export-ignore
+.github export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+public/vendor/** linguist-vendored
+docs/** linguist-documentation

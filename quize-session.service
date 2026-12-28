@@ -1,0 +1,29 @@
+[Unit]
+Description=QuizE Session-Server
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/quize
+ExecStart=/usr/bin/node /opt/quize/server.js --session-only
+# Optional in der EnvironmentFile: QUIZE_LAN_URL=https://quiz.schule.example (Avahi)
+EnvironmentFile=/etc/quize-session.env
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemorySwapMax=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

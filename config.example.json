@@ -1,0 +1,7 @@
+{
+  "schoolName": "Musterschule",
+  "language": "de",
+  "port": 3000,
+  "registrationCode": "HIER-EIGENEN-CODE",
+  "secret": "wird-beim-ersten-start-automatisch-erzeugt"
+}

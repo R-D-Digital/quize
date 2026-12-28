@@ -1,0 +1,20 @@
+{
+  "name": "quize",
+  "version": "1.0.143",
+  "description": "Datenschutzfreundliches Live-Umfrage- und Quiz-Tool für Schulen",
+  "main": "server.js",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=24.24.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "start:session": "node server.js --session-only"
+  },
+  "homepage": "https://www.quize.net/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/R-D-Digital/quize.git"
+  }
+}

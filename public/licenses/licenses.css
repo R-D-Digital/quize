@@ -1,0 +1,6 @@
+body { margin: 0; color: #152341; background: #f4f7fc; font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 46rem; margin: auto; padding: 2rem 1.25rem 5rem; overflow-wrap: anywhere; }
+a { color: #224fa6; text-underline-offset: .2em; }
+details { padding: .8rem 1rem; border-radius: .6rem; margin-top: .6rem; background: white; }
+summary { cursor: pointer; font-weight: 600; }
+pre { white-space: pre-wrap; font: .9rem/1.6 system-ui, sans-serif; }

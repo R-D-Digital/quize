@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de" data-words="__WORDS__" data-langs="__LANGS__" class="splashing">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f5f7">
+  <meta name="robots" content="noindex">
+  <title>QuizE – Auf dem Gerät</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <!-- erst zeichnen, wenn splash.js den Ring gestellt hat: Bis dahin bleibt das Ladebild der Seite davor stehen -->
+  <link rel="expect" href="#splash-ready" blocking="render">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="loc">
+  <div id="app" class="t-app"></div>
+  <div id="splash" class="splash" role="status" aria-label="QuizE lädt">
+    <div class="splash-bg"></div>
+    <div class="logo" aria-hidden="true"><span class="logo-mark"></span><span>Quiz<span class="logo-e">E</span></span></div>
+    <div class="splash-spin" aria-hidden="true"></div>
+    <p class="splash-note"></p>
+  </div>
+  <script src="splash.js"></script>
+  <noscript id="splash-ready"><style>.splash { display: none; }</style><p style="padding:20px">Bitte JavaScript aktivieren.</p></noscript>
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/lucide.js"></script>
+  <script src="minigames.js"></script>
+  <script src="words.js"></script>
+  <script src="shared.js"></script>
+  <script src="mini-demo.js"></script>
+  <script src="audio.js"></script>
+  <script src="leader-rules.js"></script>
+  <script src="est-range.js"></script>
+  <script src="team-rules.js"></script>
+  <script src="arcade-rules.js"></script>
+  <script src="leader.js"></script>
+  <script src="team-play.js"></script>
+  <script src="arcade-hop.js"></script>
+  <script src="arcade-tile.js"></script>
+  <script src="arcade-host.js"></script>
+  <script src="tutorials.js"></script>
+  <script src="luma-clips.js"></script>
+  <script src="luma.js"></script>
+  <script src="tour.js"></script>
+  <script src="qr.js"></script>
+  <script src="qr-scan.js"></script>
+  <script src="join-session.js"></script>
+  <script src="local-store.js"></script>
+  <script src="session-servers.js"></script>
+  <script src="local.js"></script>
+  <script src="player-test.js"></script>
+  <script src="teacher.js"></script>
+  <script src="export.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+data/
+config.json
+features/
+.update/
+node_modules/
+*.tmp

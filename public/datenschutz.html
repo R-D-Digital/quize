@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Datenschutz – QuizE</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css?v=__V__">
+  <style>
+    .doc { max-width: 760px; margin: 0 auto; padding: 32px 16px 60px; }
+    .doc h1 { font-size: 1.9rem; margin: 20px 0 6px; }
+    .doc h2 { font-size: 1.2rem; margin: 28px 0 8px; }
+    .doc h3 { font-size: 1rem; margin: 18px 0 6px; }
+    .doc p, .doc li { color: var(--text); line-height: 1.6; }
+    .doc .card { margin-top: 18px; }
+    .doc .card > h2:first-child { margin-top: 0; }
+    .doc mark { background: rgba(255, 197, 49, .35); color: inherit; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+    .doc .foot { margin-top: 24px; display: flex; gap: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <main class="doc">
+    <a class="logo" href="/"><span class="logo-mark"></span><span>Quiz<span class="logo-e">E</span></span></a>
+    <h1>Datenschutzhinweise</h1>
+    <!-- Vorlage: Die Platzhalter in doppelten geschweiften Klammern füllt der Server mit den Angaben aus QuizE → Verwaltung → Rechtliches (data/legal.json, legal.js).
+         Text bitte mit der/dem Datenschutzbeauftragten der Schule abstimmen. -->
+
+    <div class="card" id="verantwortlich">
+      <h2>Wer ist verantwortlich?</h2>
+      <p>Verantwortlich für die Datenverarbeitung in QuizE ist die ‹Schule›:<br>
+        <strong>{{schoolName}}</strong><br>{{schoolAddress}}</p>
+      <p>Datenschutzbeauftragte/r: {{privacyContact}}</p>
+    </div>
+
+    <div class="card">
+      <h2>Für ‹Schülerinnen und Schüler›</h2>
+      <ul>
+        <li>Du brauchst <strong>kein Konto</strong> und gibst <strong>keine E-Mail-Adresse</strong> an.</li>
+        <li>Du wählst einen <strong>Spitznamen</strong> und einen Avatar. Bitte nimm keinen vollständigen echten Namen. Spitzname, Avatar und Punkte sieht ‹der Kurs› auf dem Beamer (z. B. in der Bestenliste).</li>
+        <li>Deine Antworten liegen während der Sitzung im Arbeitsspeicher des ‹Schulservers›. Damit ein Neustart des Servers ‹die Stunde› nicht abbricht, stehen sie zusätzlich in einer Sicherungsdatei auf dem Server, die alle paar Sekunden neu geschrieben wird.</li>
+        <li><strong>Wann wird gelöscht?</strong> Spitznamen und einzelne Antworten werden gelöscht,
+          <ul>
+            <li>wenn die ‹Lehrkraft› die Sitzung beendet: nach höchstens 15 Minuten,</li>
+            <li>wenn sie nicht beendet wird: 6 Stunden nach der letzten Aktivität. Sind dann noch Geräte verbunden (z. B. bei Stillarbeit im eigenen Tempo), bleibt die Sitzung offen, aber <strong>höchstens 2 Tage</strong> nach dem Start.</li>
+          </ul>
+        </li>
+        <li>Die ‹Lehrkraft› behält danach nur die <strong>Ergebnisse ohne Namen</strong> (z. B. „12 × Antwort A“) – auf dem Server <strong>nur 24 Stunden</strong> lang zum Herunterladen, danach werden sie automatisch gelöscht.</li>
+        <li><strong>Freie Texte und Fragen.</strong> Freie Antworten und Fragen können im Ergebnisarchiv und in heruntergeladenen Dateien stehen. Während der Sitzung kann die ‹Lehrkraft› je nach Einstellung bei Fragen deinen Spitznamen sehen. Für die Moderation kann der Server die Frage während der Sitzung deinem Zugang zuordnen. Das Ergebnisarchiv enthält die Fragetexte ohne Absender. <strong>Schreibe keine persönlichen Angaben in Freitextfelder.</strong></li>
+        <li>Beim direkten Export einer Sitzung kann die ‹Lehrkraft› die Bestenliste mit Spitznamen und Punkten herunterladen. Für heruntergeladene Kopien gelten die Löschregeln der ‹Schule›. QuizE kann diese Dateien nicht automatisch löschen.</li>
+        <li>Bei einem Tabellen-Spiel bleiben der Spielstand, dein Spitzname und dein Avatar über mehrere Runden verfügbar. Die Spieldaten werden spätestens 24 Stunden nach dem Ende gelöscht.</li>
+        <li><strong>Präsentation abgeben:</strong> Sammelt eine ‹Lehrkraft› Präsentationen per QR-Code ein, bekommt sie eine Kopie mit dem Namen, den du einträgst. Die Kopie gehört dann der ‹Lehrkraft› und bleibt, bis sie sie löscht; der Name steht im Titel. Die Liste der Abgaben wird beim Ende des Einsammelns gelöscht, spätestens nach 24 Stunden. Ein Vorname oder Kürzel reicht, wenn deine ‹Lehrkraft› es zuordnen kann.</li>
+        <li><strong>Selbst erstellte Präsentationen.</strong> Ohne Konto bleiben deine Entwürfe auf dem Gerät, bis du sie löschst oder die App- bzw. Websitedaten entfernst. Bei einer Abgabe, Übernahme ins Konto oder Live-Sitzung wird eine Kopie an den ausgewählten Server übertragen. Für eine erneute Abgabe merkt sich der Tab den Abgabenamen. Ein zufälliger Schlüssel zum Ersetzen derselben Abgabe gilt höchstens 24 Stunden.</li>
+        <li>QuizE verwendet keine Werbe- oder Trackingdienste. Externe Videos lädt QuizE erst nach Zustimmung auf dem jeweiligen Gerät, auch in der Teilnahmeansicht ‹für Schüler›. Live läuft das Video nur beim Präsentieren. Wenn du einen externen Link öffnest, gelten die Hinweise der jeweiligen Website.</li>
+      </ul>
+    </div>
+
+    <div class="card" id="geraetespeicher">
+      <h2>Was merkt sich dein Gerät?</h2>
+      <p>QuizE verwendet Cookies und den Speicher des Browsers oder der App (Local Storage, Session Storage und IndexedDB). Auf gemeinsam genutzten Geräten solltest du die Merken-Optionen ausgeschaltet lassen.</p>
+      <ul>
+        <li><strong>Mitmachen und wiederverbinden.</strong> Dein Gerät speichert den Sitzungscode und zufällige Zugangsdaten, damit du nach einer Unterbrechung weitermachen kannst. Für Sperren und Umbenennungen erhält jede Live-Sitzung eine eigene zufällige Kennung. QuizE sendet sie nur beim Beitritt zur jeweiligen Sitzung. Beim erkannten Sitzungsende löscht QuizE diese Daten. Ohne Verbindung verfallen sie nach spätestens zwei Tagen, bei Tabellen-Spielen gilt für den Zugang die vorgesehene Spielzeit.</li>
+        <li><strong>Mein Profil in der App.</strong> Auf Wunsch speichert die App Spitzname, Emoji, 3D-Avatar, Sprache, bevorzugte Plattform, Darstellung und Ton lokal, bis du das Profil unter „Mein Profil“ → „Bearbeiten“ löschst oder die App-Daten entfernst. Wer dein Gerät benutzt, kann gespeicherte Profile auswählen. Du kannst jederzeit als Gast mitmachen. QuizE synchronisiert die Profile nicht mit einem Konto. Beim Beitritt erhält die Plattform den gewählten Namen und den für das Spiel verwendeten Avatar. Bei der Codesuche fragt die App zuerst die bevorzugte Plattform und bei Bedarf die anderen gespeicherten Plattformen ab.</li>
+        <li><strong>Präsentationsdateien.</strong> Eine exportierte .quize-Datei enthält die Präsentation einschließlich Notizen, Bildern und Anhängen. Profile und Sitzungsergebnisse werden nicht mitgesichert. Am gewählten Speicherort, etwa auf einem USB-Stick, bleibt die Kopie auch nach dem Löschen des Originals erhalten. Schütze Dateien mit persönlichen Angaben vor fremdem Zugriff. Beim Import auf dem Gerät bleibt die neue Kopie lokal. Beim Import in ein Konto wird sie an dessen Plattform übertragen.</li>
+        <li><strong>Schnellbeitritt im Browser.</strong> Wenn du „Namen und Avatar merken“ auswählst, speichert QuizE deinen Spitznamen, dein Emoji und deinen 3D-Avatar für 90 Tage auf diesem Gerät. So kannst du beim nächsten Mal direkt teilnehmen. Erst beim Beitritt erhält der Server den gewählten Namen und den passenden Avatar. Du kannst jederzeit „Gespeicherten Namen und Avatar löschen“ wählen oder das Häkchen entfernen. Auch ohne Speichern kannst du mitmachen.</li>
+        <li><strong>Gruppen-Präsentationen.</strong> Ein signiertes Sitzungscookie erlaubt die Bearbeitung nach dem Öffnen per Gruppencode. Mit „Gruppenzugang merken“ bleibt der Zugang im Browser bis zu 30 Tage gültig. In der App kann zusätzlich eine Kachel mit Titel, Gruppe, Ordner, ‹Lehrkraft› und Zugangsschlüssel bleiben, bis ihr sie entfernt. Zum Löschen wählt ihr „Vergessen“ oder entfernt die Kachel. Beim gemeinsamen Bearbeiten sehen andere in der Gruppe euren Anzeigenamen.</li>
+        <li><strong>Chat und Kommentare beim gemeinsamen Bearbeiten.</strong> Nachrichten, Kommentare zu Folien, Antworten und Reaktionen sehen alle, die an der Präsentation mitarbeiten, bei Gruppen auch die ‹Lehrkraft›. Gespeichert werden Text, Zeit, ein Kürzel aus höchstens drei Zeichen und eine Prüfsumme, an der ihr eigene Nachrichten wiedererkennt, aber kein Name. Die Daten liegen getrennt von der Präsentation und gelangen nicht in Kopien oder Exporte. Chat und erledigte Kommentare werden nach 30 Tagen gelöscht, offene Kommentare nach 180 Tagen ohne neue Antwort, alles sofort beim Löschen der Präsentation. Im Browser bleiben dafür ein zufälliger Schlüssel, euer Kürzel und der Lesestand.</li>
+        <li><strong>Sprache und Bedienung.</strong> Ein Sitzungscookie kann die Sprache der Organisation festhalten. Wenn du selbst eine Sprache auswählst, speichert ein Cookie das Sprachkürzel für 30 Tage. Einstellungen wie Farben, Ton und Ansichten bleiben je nach Funktion auf dem Gerät, bis du sie änderst oder die Websitedaten löschst. Die App merkt sich ausgewählte Serveradressen für den erneuten Zugriff. Beim Start über einen Session-Server kann dieser ein Sitzungscookie für die Spielleitung setzen. Mit „Server und Startberechtigung merken“ bleibt ein Gerätezugang bis zu 365 Tage nach der letzten Nutzung gültig. Über „Session-Server“ kannst du die gespeicherte Adresse samt Zugang entfernen.</li>
+        <li>Abgelaufene Einträge im lokalen Speicher werden beim nächsten Aufruf der jeweiligen Funktion bereinigt. Wenn du App- oder Websitedaten löschst, können auch ungesicherte Entwürfe verloren gehen.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>‹Für Lehrkräfte›</h2>
+      <ul>
+        <li>Gespeichert werden Vor- und Nachname, E-Mail-Adresse und ein Passwort-Hash (scrypt, das Passwort selbst wird nie gespeichert) sowie die erstellten Präsentationen und die Ergebnisse ohne Namen (diese nur 24 Stunden nach Ende der Sitzung). Löscht die Admin-Person ein Konto, werden auch Präsentationen und Ergebnisse gelöscht.</li>
+        <li>Freiwillig kannst du unter „Mein Konto“ einen Spitznamen, einen Avatar und eine Farbe für deine eigene Teilnahme an Sitzungen speichern. Sie bleiben im Konto, bis du sie änderst oder das Konto gelöscht wird.</li>
+        <li>Für die Anmeldung wird ein technisch notwendiges Cookie gesetzt (bis zum Schließen des Browsers, höchstens 12 Stunden). Wer „Dieses Gerät merken“ wählt, bekommt ein weiteres technisch notwendiges Cookie (365 Tage gültig). Zu jedem gemerkten Gerät speichert der ‹Schulserver› Browser und Gerätetyp (z. B. „Safari · iPad“) sowie Datum der Anmeldung und der letzten Nutzung – damit die ‹Lehrkraft:Konto› ihre Geräte unter „Mein Konto“ sieht und abmelden kann. Diese Angaben werden nicht zur Leistungs- oder Verhaltenskontrolle verwendet.</li>
+        <li>Beim Registrieren, bei älteren Konten beim nächsten Öffnen, stimmt jede ‹Lehrkraft:Konto› den <a href="/nutzungsbedingungen">Nutzungsbedingungen</a> zu. Gespeichert werden Zeitpunkt und Fassung, bis das Konto gelöscht wird.</li>
+        <li>Vor dem ersten eigenen Bild bestätigt jede ‹Lehrkraft:Konto› eine Erklärung zu den Bildrechten. Gespeichert werden Zeitpunkt und Fassung des Textes, bis das Konto gelöscht wird. Bei gemeldeten Verstößen können Admins die betroffene Präsentation ohne private Notizen ansehen und Bilder oder Präsentationen sperren. Das steht 90 Tage im Protokoll.</li>
+        <li>Richtet eine ‹Lehrkraft:Konto› einen Passkey ein, speichert QuizE dazu nur den öffentlichen Schlüssel, einen Namen und den Zeitpunkt von Einrichtung und letzter Nutzung. Fingerabdruck, Gesicht oder PIN verlassen das Gerät nicht.</li>
+        <li>Ist der E-Mail-Versand eingerichtet, schickt QuizE Anmeldecodes, Links zum Zurücksetzen des Passworts und Hinweise auf geteilte Präsentationen (mit Titel und Name der teilenden Person) an die E-Mail-Adresse der ‹Lehrkraft:Konto› (über den Mailserver der ‹Schule›).</li>
+        <li>Präsentationen, die per QR-Code geteilt werden, stecken vollständig im Code bzw. Link. Dabei wird nichts auf dem Server gespeichert. Präsentationen mit Bildern werden über einen Kurzlink geteilt: Eine Kopie liegt auf dem ‹Schulserver›, bis die Präsentation gelöscht wird.</li>
+        <li><strong>Offline arbeiten.</strong> Auf gemerkten Geräten kann die App Präsentationen, Medien und Änderungen für die Offline-Nutzung speichern und bei erneuter Verbindung mit dem Konto abgleichen. Ohne „Dieses Gerät merken“ bleibt der Arbeitsstand im Konto nur vorübergehend im Speicher. Gespeicherte Anmeldungen lassen sich unter „Mein Konto“ widerrufen.</li>
+        <li><strong>Lokal starten.</strong> Beim Testen entsteht keine Live-Sitzung. Es gibt keinen Beitrittscode und kein Ergebnisarchiv. Die Präsentation und ihre Medien können dabei vom ‹Schulserver› geladen werden.</li>
+        <li><strong>Externe Videos im Editor, beim Präsentieren und im eigenen Tempo.</strong> Erst mit „Zustimmen und Video laden“ wird für das gewählte Video eine Verbindung zu YouTube (Google Ireland Limited) über youtube-nocookie.com aufgebaut. Google erhält unter anderem IP-Adresse, Browserdaten, Herkunftsseite und Video-ID und kann Informationen auf dem Gerät lesen oder speichern. Eine Übermittlung in die USA ist möglich. Siehe <a href="https://policies.google.com/privacy?hl=de" rel="noreferrer">Datenschutzerklärung von Google</a> und <a href="https://policies.google.com/privacy/frameworks?hl=de" rel="noreferrer">Grundlagen der Datenübermittlung</a>.</li>
+        <li>Bei Vimeo-Videos geht die Verbindung an Vimeo (Vimeo.com, Inc., USA), bei direkt verlinkten Videodateien an den Server, auf dem die Datei liegt. Der Zustimmungsdialog nennt den Anbieter. Er erhält unter anderem IP-Adresse und Browserdaten, Vimeo kann außerdem Informationen auf dem Gerät lesen oder speichern. Siehe <a href="https://vimeo.com/privacy" rel="noreferrer">Datenschutzerklärung von Vimeo</a>.</li>
+        <li>Du kannst ohne Video bearbeiten oder es überspringen. „Video trennen“ beendet die Einbettung und widerruft die Freigabe. Sie endet auch beim Verlassen der Ansicht. Bereits übermittelte Daten kann QuizE nicht zurückholen. Bitte stelle bei erforderlichen Inhalten eine Alternative ohne externes Video bereit.</li>
+        <li>Bilder zu Fragen werden auf dem ‹Schulserver› gespeichert, auch wenn sie per Weblink oder aus Wikimedia Commons hinzugefügt wurden. ‹Schülergeräte› laden Bilder deshalb nur vom ‹Schulserver›. Bitte keine Bilder mit erkennbaren Personen ohne Einwilligung verwenden und das Urheberrecht beachten.</li>
+      </ul>
+
+      <h3>Erstellen mit KI (Claude, ChatGPT, Gemini …)</h3>
+      <ul>
+        <li>QuizE selbst schickt <strong>keine Daten an KI-Anbieter</strong>. Die ‹Lehrkraft:Konto› kann aber freiwillig einen Auftrag („Prompt“) in ihre KI kopieren oder ihr QuizE-Konto mit einer KI verbinden (KI-Connector). Was dabei an die KI geht, verarbeitet der jeweilige Anbieter – oft auch in den USA – nach seinen eigenen Bedingungen.</li>
+        <li>Über den KI-Connector kann die KI neue Präsentationen anlegen. Vorhandene sieht und ändert sie nur, wenn die ‹Lehrkraft:Konto› sie einzeln freigibt. Jede Freigabe endet nach 2 Stunden und lässt sich vorher zurücknehmen; von der KI selbst angelegte Präsentationen sind ebenfalls 2 Stunden freigegeben. Die KI sieht <strong>keine ‹Schülernamen›, Antworten oder Ergebnisse</strong>. Auf dem ‹Schulserver› werden dafür nur die Verbindung (welche KI-App, wann zugestimmt) und Zugangsschlüssel (als Hash) gespeichert. Die Verbindung lässt sich jederzeit trennen.</li>
+        <li><strong>Regel ‹für Lehrkräfte›:</strong> In Aufträge an eine KI gehören keine personenbezogenen Daten von ‹Schülerinnen und Schülern› (Namen, ‹Noten, Förderbedarf, Fotos› usw.) und keine Ergebnisse aus QuizE. Bitte nur KI-Dienste nutzen, die die ‹Schule bzw. die Behörde für Schule und Berufsbildung› dafür zulässt.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Server und Protokolle</h2>
+      <p>Betrieb: {{hosting}}</p>
+      <p>Für die Verbindung verarbeitet der Server die IP-Adresse. Zum Schutz vor Missbrauch begrenzt QuizE Anfragen vorübergehend im Arbeitsspeicher. Wer mehrfach einen falschen Schlüssel zum Starten von Sitzungen eingibt, wird vorübergehend gesperrt. Die IP-Adresse (bei IPv6 das Netz) einer gesperrten Quelle sehen die Admins der Plattform 30 Tage lang im Sicherheitsprotokoll. Danach wird sie automatisch gelöscht. Je nach Einrichtung können Webserver und vorgeschaltete Dienste IP-Adresse, Zeitpunkt, angeforderte Adresse und Browser für Sicherheit und Fehlersuche protokollieren. Soweit solche Protokolle anfallen, werden sie nach {{logRetention}} gelöscht.</p>
+      <p><strong>Auslastung des Servers:</strong> Damit Engpässe und Störungen auffallen, misst QuizE technische Werte. Nur Admins sehen sie.</p>
+      <ul>
+        <li><strong>Bis 24 Stunden nach dem Ende der Sitzung:</strong> je Sitzung der Sitzungscode, die Art, Beginn und Ende, die Anzahl der Teilnehmenden und Verbindungen, Datenvolumen, Anfragen und Rechenzeit – auch im zeitlichen Verlauf. Läuft eine Sitzung mehrere Tage, gilt das für ihre ganze Dauer.</li>
+        <li><strong>Höchstens 24 Stunden:</strong> Minutenwerte des ganzen Servers.</li>
+        <li><strong>Höchstens 7 Tage:</strong> eine Zusammenfassung des ganzen Servers je Stunde, ohne Angaben zu einzelnen Sitzungen.</li>
+        <li>Namen, Spitznamen, Konto-IDs, Antworten, Titel von Präsentationen, IP-Adressen und Gerätedaten stehen <strong>nicht</strong> in diesen Messwerten. Sie werden nicht zur Leistungs- oder Verhaltenskontrolle verwendet und danach automatisch gelöscht.</li>
+      </ul>
+      <p>QuizE nutzt diese Messwerte ausschließlich für den Betrieb und die Fehlersuche. Sitzungscodes und Zeitangaben können unter Umständen einer Veranstaltung zugeordnet werden.</p>
+    </div>
+
+    <div class="card">
+      <h2>Rechtsgrundlage</h2>
+      <p>{{legalBasis}}</p>
+      <p>Für technisch unbedingt erforderliche Speicherungen und Zugriffe bei ausdrücklich gewünschten Funktionen wie Anmeldung und Wiederverbindung gilt § 25 Abs. 2 Nr. 2 TDDDG.</p>
+      <p>Für freiwillige Speicherungen beim Schnellbeitritt und die Einbettung externer Videos bitten wir direkt bei der jeweiligen Funktion um Einwilligung (§ 25 Abs. 1 TDDDG und, soweit personenbezogene Daten betroffen sind, Art. 6 Abs. 1 Buchst. a DSGVO). Du kannst diese Einwilligung jederzeit wie oben beschrieben für die Zukunft widerrufen. Der Widerruf ändert nichts an der Rechtmäßigkeit der vorherigen Verarbeitung.</p>
+    </div>
+
+    {{privacyExtra}}
+
+    <div class="card">
+      <h2>Deine Rechte</h2>
+      <p>Du hast das Recht auf <strong>Auskunft</strong> über deine gespeicherten Daten (Art. 15 DSGVO), auf <strong>Berichtigung</strong> (Art. 16), <strong>Löschung</strong> (Art. 17), <strong>Einschränkung</strong> der Verarbeitung (Art. 18) und auf <strong>Widerspruch</strong> (Art. 21). Bei Minderjährigen können auch die Eltern diese Rechte wahrnehmen. Wende dich dazu an die ‹Schule› oder an die/den Datenschutzbeauftragte/n (siehe oben).</p>
+      <p>Weil ‹Schülerinnen und Schüler› nur einen Spitznamen verwenden und Antworten nach kurzer Zeit gelöscht werden, kann die ‹Schule› einzelne Antworten oft nicht mehr einer Person zuordnen (Art. 11 DSGVO).</p>
+      <p>Du kannst dich außerdem bei der Aufsichtsbehörde <strong>beschweren</strong>:<br>
+        {{authority}}</p>
+    </div>
+
+    <p class="foot"><a class="btn" href="/">← Zurück</a><a class="btn ghost" href="/impressum">Impressum</a><a class="btn ghost" href="/nutzungsbedingungen">Nutzungsbedingungen</a></p>
+  </main>
+</body>
+</html>

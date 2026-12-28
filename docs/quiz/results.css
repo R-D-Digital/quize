@@ -1,0 +1,61 @@
+.demo-summary,.demo-result{text-align:center}
+.demo-result{width:100%;margin:12px auto 20px}
+.demo-result h2,.demo-summary h1{margin:0 auto 14px;text-wrap:balance;font-size:clamp(20px,3.8vw,30px);line-height:1.2}
+.demo-summary h1{font-size:clamp(26px,4vw,36px)}
+.demo-summary .demo-result{margin:36px auto}
+.demo-viz{width:100%;aspect-ratio:16/9}
+/* Rahmen (.d-frame) je Design: style.css der Plattform */
+.demo-frame{--w:min(100%,calc(62dvh * 16 / 9));box-sizing:border-box;width:var(--w);margin-inline:auto}
+.demo-plate{width:fit-content;max-width:100%;padding:16px 34px 18px;margin-block:18px 0;color:var(--f-ink,var(--text))}
+.demo-plate>*{color:inherit}
+.demo-summary .demo-plate h1{margin-bottom:4px}
+.demo-plate p{margin:0;font-weight:700}
+[data-design="pixel"] .demo-frame{margin-block:4px 14px}
+@media(max-width:550px){.demo-plate{padding:12px 20px 14px}}
+.demo-buttons{display:flex;justify-content:center;flex-wrap:wrap;gap:20px;align-items:center}
+.demo-buttons .btn{width:auto;margin:0}
+@media(max-width:550px){.demo-buttons .btn{width:100%}}
+@media(max-aspect-ratio:4/5){.demo-frame{--w:min(100%,calc(58dvh * 5 / 6))}.demo-viz{aspect-ratio:5/6}}
+
+
+/* Zwei Ansichten derselben Quizantwort. Die Bühne bleibt im Format des Beamers. */
+.student:has(.demo-presenter)>.reveal{right:60%;overflow-y:auto}
+.demo-presenter{position:fixed;inset:0 0 0 40%;z-index:51;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:2vw;background:#161522;color:#fff;--width:min(100%,calc((100dvh - 220px) * 16 / 9))}
+.demo-screen{width:var(--width);height:auto;aspect-ratio:16/9;flex:none;border-radius:10px;overflow:hidden;box-shadow:0 12px 32px #0005;text-align:center}
+.demo-head{width:var(--width);display:flex;align-items:center;justify-content:space-between;font-size:clamp(16px,1.5vw,22px);gap:10px}
+.demo-head .btn{min-height:34px;padding:6px 12px;font-size:14px;color:#fff;background:#ffffff1a;border:1px solid #fff5}
+.demo-head .btn:hover{background:#ffffff33}
+
+
+.demo-presenter .reveal-next{width:min(230px,65%);min-height:44px;font-weight:800;padding:8px 18px;font-size:17px}
+#app:has(.demo-presenter)>.reveal{flex-direction:column;flex-wrap:nowrap;align-content:normal;justify-content:safe center;gap:clamp(16px,3.4vh,30px);padding:20px 14px 52px}
+#app:has(.demo-presenter)>.reveal>*{margin-block:0;max-width:100%}
+#app:has(.demo-presenter)>.reveal h2{font-size:clamp(22px,3vw,38px)}
+@media (max-aspect-ratio: 11/10){
+  #app:has(.demo-presenter)>.reveal{right:0;bottom:51%;padding:10px 12px;gap:12px}
+  #app:has(.demo-presenter)>.reveal .fb-badges>span{font-size:16px;padding:5px 12px}
+  #app:has(.demo-presenter)>.reveal .gap-text{font-size:16px;line-height:2;padding:10px}
+  .demo-presenter{inset:49% 0 0;gap:7px;padding:8px 12px;--width:min(100%,calc((51dvh - 142px) * 16 / 9))}
+  .demo-presenter .reveal-next{max-width:calc(100% - 180px)} /* mittig zwischen Punkten und Fragenzahl */
+}
+@media(max-height:500px){
+  .demo-presenter{padding:5px;gap:4px;--width:min(100%,calc((100dvh - 130px) * 16 / 9))}
+  .demo-head .btn{font-size:12px;padding:4px}
+  .demo-presenter .reveal-next{max-width:200px}
+}
+@media(max-aspect-ratio:11/10) and (max-height:560px){
+  #app:has(.demo-presenter)>.reveal{bottom:60%}
+  .demo-presenter{inset:40% 0 0;--width:min(100%,calc((60dvh - 126px) * 16 / 9));gap:4px;padding:5px;overflow:auto;justify-content:safe center}
+  .demo-head{width:100%}
+}
+.demo-presenter.expanded{inset:0;--width:min(100%,calc((100dvh - 148px) * 16 / 9));z-index:90}
+.demo-presenter.expanded .reveal-next{display:none}
+.demo-presenter.expanded .demo-screen{aspect-ratio:16/9}
+@media(max-aspect-ratio: 4/5){
+  .demo-presenter.expanded .demo-screen{height:calc(100dvh - 128px);aspect-ratio:auto}
+}
+/* „Weiter“ trägt das Design (.btn.primary) samt Ring und Bewegung */
+.demo-presenter .demo-head .btn{border-radius:var(--nb-r,99px)}
+/* Name und Bild oben braucht die Demo nicht („Demo“ steht in der Fußzeile): mehr Platz für die Aufgaben */
+#app>.s-top{display:none}
+#app>.self-nav{margin-top:8px}

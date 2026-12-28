@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuizE: cuestionarios y presentaciones interactivas para la escuela</title>
+<meta name="description" content="Crea cuestionarios en cuatro niveles, prepara presentaciones en equipo y usa tu propia IA. QuizE es gratis, no tiene publicidad y puedes alojarlo tú.">
+<link rel="canonical" href="https://www.quize.net/es.html"><link rel="alternate" hreflang="de" href="https://www.quize.net/"><link rel="alternate" hreflang="en" href="https://www.quize.net/en.html"><link rel="alternate" hreflang="fr" href="https://www.quize.net/fr.html"><link rel="alternate" hreflang="es" href="https://www.quize.net/es.html"><link rel="alternate" hreflang="x-default" href="https://www.quize.net/en.html"><link rel="icon" href="favicon.ico?v=b03fec73a9" sizes="32x32"><link rel="icon" href="logo.svg?v=2848da0ce0" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="apple-touch-icon.png?v=343d8ce9e1">
+<meta name="theme-color" content="#9f253c"><link rel="preload" href="kalam-latin-700.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css?v=3bf3d3f50c"><script defer src="site.es.js?v=fc77e1f3a3"></script>
+<noscript><style>dialog:target{display:block;position:absolute;inset:0;z-index:99;margin:0 auto;height:max-content}dialog button{display:none}</style></noscript></head>
+<body id="oben">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 21L3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z"/></symbol>
+<symbol id="talk" viewBox="0 0 24 24"><path d="M8 20a9 9 0 1 0-4-4l-2 6Z"/></symbol>
+<symbol id="server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h1m-1 10h1"/></symbol>
+</defs></svg>
+<header><div class="wrap bar"><a class="brand" href="#oben"><span class="mark"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9f253c"/><stop offset=".5" stop-color="#7e1b2f"/><stop offset="1" stop-color="#5d0f1d"/></linearGradient></defs><rect width="1024" height="1024" rx="287" fill="url(#g)"/><g transform="translate(87 87)"><path fill="#fff" fill-rule="evenodd" d="M545 707.6A307 307 0 1 1 690 580C680 594 676 600 681 612L701 682A39 39 0 0 1 649 729L578 702C566 697 558 702 545 707.6ZM524 621.5A220 220 0 1 1 612 541C600 558 597 566 602 580L617 622C621 634 616 642 604 639L553 620C541 615 533 616 524 621.5Z"/><path fill="#fff" d="M398 293.5H495.5A29 29 0 0 1 495.5 351.5H405A23 23 0 0 0 405 397.5H463A27.5 27.5 0 0 1 463 452.5H405A23 23 0 0 0 405 498.5H495.5A29 29 0 0 1 495.5 556.5H398A72.5 72.5 0 0 1 325.5 484V366A72.5 72.5 0 0 1 398 293.5Z"/></g></svg>
+</span><span>Quiz<b>E</b></span></a>
+<nav id="menu"><a href="#aufgaben">Tipos de preguntas</a><a href="#funktionen">Funciones</a><a href="#team">En equipo</a><a href="#abenteuer">Aventura</a><a href="#ki">Con IA</a><a href="#installation">Instalación</a><a href="#faq">FAQ</a></nav>
+<a href="https://github.com/R-D-Digital/quize" class="btn small"><svg><use href="#code"/></svg>GitHub</a>
+<details class="lang"><summary aria-label="Elegir idioma">ES</summary><div><a href="index.html" lang="de" hreflang="de">Deutsch</a><a href="en.html" lang="en" hreflang="en">English</a><a href="fr.html" lang="fr" hreflang="fr">Français</a><a href="es.html" lang="es" hreflang="es" aria-current="true">Español</a></div></details>
+<button id="toggle" aria-expanded="false" aria-controls="menu" aria-label="Abrir menú">☰</button></div></header>
+<main>
+<section class="hero"><div class="wrap intro">
+<div class="copy"><div class="tag"><span>✦</span> Para docentes · Código abierto</div>
+<h1>Motiva<br><em>a tu clase.<svg viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path d="M6 22Q159 -3 391 11Q256 7 107 26"/></svg></em></h1>
+<p>Convierte tus diapositivas en cuestionarios interactivos. Con QuizE, toda la clase puede responder a la vez. Ves al momento dónde quedan dudas.</p>
+<div class="actions"><a class="btn" href="demo.es.html">Probar las preguntas <span>→</span></a><a class="btn white" href="#abenteuer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4Z"/></svg>Ver vídeos</a></div>
+</div>
+<div class="demo">
+<div class="card">
+<div class="status"><b id="counter">Pregunta 1 / 4</b><div class="progress"><i></i><i></i><i></i><i></i></div><b id="score">⭐ 0 pts</b></div>
+<div class="planet"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Planet im Weltall" viewBox="0 0 510 188">
+<defs>
+<radialGradient id="sky"><stop stop-color="#9651ff"/><stop offset="1" stop-color="#342078"/></radialGradient>
+<radialGradient id="planet" cx=".28" cy=".2" r=".82"><stop stop-color="#fff197"/><stop offset=".6" stop-color="#ffac52"/><stop offset="1" stop-color="#ef5269"/></radialGradient>
+<clipPath id="disc"><circle r="69"/></clipPath>
+<radialGradient id="sunlight"><stop stop-color="#fffab4"/><stop offset=".75" stop-color="#ffce39"/><stop offset="1" stop-color="#ff772f"/></radialGradient>
+<radialGradient id="sea" cx=".35" cy=".35" r=".72"><stop stop-color="#66dcff"/><stop offset="1" stop-color="#2242ae"/></radialGradient>
+<path id="spark" d="M0 -12Q1 -1 9 0Q1 1 0 12Q-1 1 -9 0Q-1 -1 0 -12" fill="#ffef87"/>
+</defs>
+<path fill="url(#sky)" d="M0 0H510V188H0Z"/>
+<path fill="#9856ff" opacity=".23" d="M-20 142Q90 50 158 81T370 40T540 4V60Q460 35 375 97T182 126T-20 215"/>
+<g fill="white"><circle cx="0" cy="0" r="0.6" opacity=".4"/><circle cx="137" cy="73" r="0.95" opacity=".5"/><circle cx="274" cy="105" r="1.2999999999999998" opacity=".6"/><circle cx="411" cy="96" r="1.65" opacity=".7"/><circle cx="38" cy="46" r="0.6" opacity=".8"/><circle cx="175" cy="142" r="0.95" opacity=".9"/><circle cx="312" cy="10" r="1.2999999999999998" opacity=".4"/><circle cx="449" cy="24" r="1.65" opacity=".5"/><circle cx="76" cy="184" r="0.6" opacity=".6"/><circle cx="213" cy="116" r="0.95" opacity=".7"/><circle cx="350" cy="7" r="1.2999999999999998" opacity=".8"/><circle cx="487" cy="44" r="1.65" opacity=".9"/><circle cx="114" cy="40" r="0.6" opacity=".4"/><circle cx="251" cy="182" r="0.95" opacity=".5"/><circle cx="388" cy="96" r="1.2999999999999998" opacity=".6"/><circle cx="15" cy="156" r="1.65" opacity=".7"/><circle cx="152" cy="175" r="0.6" opacity=".8"/><circle cx="289" cy="153" r="0.95" opacity=".9"/><circle cx="426" cy="90" r="1.2999999999999998" opacity=".4"/><circle cx="53" cy="173" r="1.65" opacity=".5"/><circle cx="190" cy="28" r="0.6" opacity=".6"/><circle cx="327" cy="29" r="0.95" opacity=".7"/><circle cx="464" cy="176" r="1.2999999999999998" opacity=".8"/><circle cx="91" cy="95" r="1.65" opacity=".9"/><circle cx="228" cy="160" r="0.6" opacity=".4"/><circle cx="365" cy="184" r="0.95" opacity=".5"/><circle cx="502" cy="167" r="1.2999999999999998" opacity=".6"/><circle cx="129" cy="109" r="1.65" opacity=".7"/><circle cx="266" cy="10" r="0.6" opacity=".8"/><circle cx="403" cy="57" r="0.95" opacity=".9"/><circle cx="30" cy="63" r="1.2999999999999998" opacity=".4"/><circle cx="167" cy="28" r="1.65" opacity=".5"/><circle cx="304" cy="139" r="0.6" opacity=".6"/><circle cx="441" cy="22" r="0.95" opacity=".7"/><circle cx="68" cy="51" r="1.2999999999999998" opacity=".8"/><circle cx="205" cy="39" r="1.65" opacity=".9"/><circle cx="342" cy="173" r="0.6" opacity=".4"/><circle cx="479" cy="79" r="0.95" opacity=".5"/><circle cx="106" cy="131" r="1.2999999999999998" opacity=".6"/><circle cx="243" cy="142" r="1.65" opacity=".7"/><circle cx="380" cy="112" r="0.6" opacity=".8"/><circle cx="7" cy="41" r="0.95" opacity=".9"/><circle cx="144" cy="116" r="1.2999999999999998" opacity=".4"/><circle cx="281" cy="150" r="1.65" opacity=".5"/><circle cx="418" cy="143" r="0.6" opacity=".6"/><circle cx="45" cy="95" r="0.95" opacity=".7"/><circle cx="182" cy="6" r="1.2999999999999998" opacity=".8"/><circle cx="319" cy="63" r="1.65" opacity=".9"/><circle cx="456" cy="79" r="0.6" opacity=".4"/><circle cx="83" cy="54" r="0.95" opacity=".5"/><circle cx="220" cy="175" r="1.2999999999999998" opacity=".6"/><circle cx="357" cy="68" r="1.65" opacity=".7"/><circle cx="494" cy="107" r="0.6" opacity=".8"/><circle cx="121" cy="105" r="0.95" opacity=".9"/><circle cx="258" cy="62" r="1.2999999999999998" opacity=".4"/><circle cx="395" cy="165" r="1.65" opacity=".5"/><circle cx="22" cy="40" r="0.6" opacity=".6"/><circle cx="159" cy="61" r="0.95" opacity=".7"/><circle cx="296" cy="41" r="1.2999999999999998" opacity=".8"/><circle cx="433" cy="167" r="1.65" opacity=".9"/><circle cx="60" cy="65" r="0.6" opacity=".4"/><circle cx="197" cy="109" r="0.95" opacity=".5"/><circle cx="334" cy="112" r="1.2999999999999998" opacity=".6"/><circle cx="471" cy="74" r="1.65" opacity=".7"/><circle cx="98" cy="182" r="0.6" opacity=".8"/><circle cx="235" cy="62" r="0.95" opacity=".9"/><circle cx="372" cy="88" r="1.2999999999999998" opacity=".4"/><circle cx="509" cy="73" r="1.65" opacity=".5"/><circle cx="136" cy="17" r="0.6" opacity=".6"/><circle cx="273" cy="107" r="0.95" opacity=".7"/><circle cx="410" cy="156" r="1.2999999999999998" opacity=".8"/><circle cx="37" cy="164" r="1.65" opacity=".9"/><circle cx="174" cy="131" r="0.6" opacity=".4"/><circle cx="311" cy="57" r="0.95" opacity=".5"/><circle cx="448" cy="129" r="1.2999999999999998" opacity=".6"/><circle cx="75" cy="160" r="1.65" opacity=".7"/></g>
+<g stroke="#afa3ff" stroke-width="2" stroke-linecap="round"><path d="M58 127l50 -28m288 -51 52 -28M365 160l23 -13"/></g>
+<g fill="#fff"><circle cx="58" cy="127" r="3"/><circle cx="396" cy="48" r="3"/></g>
+<use href="#spark" x="146" y="38"/><use href="#spark" x="359" y="116"/><use href="#spark" x="475" y="79"/><use href="#spark" x="119" y="151"/>
+<g transform="translate(255 94)">
+<g class="body-art"><g transform="rotate(-18)" stroke="#211437" stroke-width="3">
+<ellipse rx="139" ry="26" fill="none" stroke-width="17"/><ellipse rx="139" ry="26" fill="none" stroke="#ffe2aa" stroke-width="11"/>
+<circle r="69" fill="url(#planet)"/>
+<g clip-path="url(#disc)" stroke="none"><path fill="#ff885d" d="M-75 -48Q0 -20 82 -49V-33Q0 -6 -75 -34"/>
+<path fill="#ffda75" d="M-75 -28Q0 -1 76 -27V-19Q0 6 -75 -21M-75 3Q0 26 75 4V18Q0 37 -75 16M-67 41Q0 56 70 40V47Q0 66 -67 47"/>
+<circle r="80" cx="-25" cy="-22" fill="none" stroke="#c52d62" stroke-width="25" opacity=".28"/>
+<path stroke="#fff9ba" stroke-width="6" stroke-linecap="round" fill="none" d="M-45 -38Q-32 -54 -11 -58"/>
+</g>
+<path d="M-139 0a139 26 0 0 0 278 0" fill="none" stroke-width="17"/><path d="M-139 -1a139 26 0 0 0 278 0" stroke="#ffe2aa" fill="none" stroke-width="11"/>
+<path d="M-139 0a139 26 0 0 0 278 0" stroke="#fffbd2" fill="none" stroke-width="4"/>
+</g>
+</g>
+<g class="body-art" display="none">
+<circle r="90" fill="#ffb03d" opacity=".22"/>
+<circle r="79" fill="none" stroke="#ffc143" stroke-width="16" stroke-dasharray="6 12"/>
+<circle r="70" fill="url(#sunlight)" stroke="#512145" stroke-width="3"/>
+<path d="M-52 -24Q-40 -51 -8 -57M29 42Q40 35 45 26" stroke="#fff5a2" stroke-width="8" fill="none" stroke-linecap="round"/>
+</g>
+<g class="body-art" display="none">
+<circle r="69" fill="url(#sea)"/>
+<g clip-path="url(#disc)" fill="#77de92"><path d="M-72 -28L-43 -54 -21 -52 -32 -36 -13 -24 -34 -13 -22 5 -7 10 -2 23 -21 44 -26 61 -33 42 -35 24 -47 13 -40 2 -57 -3Z M12 -68L62 -45 72 -14 57 -9 36 -20 48 -3 32 18 21 47 12 41 10 18 -5 16 -14 -2 5 -18 15 -13 21 -24 7 -32Z"/></g>
+<circle r="69" stroke="#211437" stroke-width="3" fill="none"/>
+<circle cx="114" cy="-25" r="20" fill="#ebe1f6" stroke="#211437" stroke-width="2"/>
+<g fill="#b3a5cc"><circle cx="108" cy="-31" r="5"/><circle cx="122" cy="-18" r="6"/></g>
+</g>
+<g class="body-art" display="none"><g transform="rotate(10)">
+<circle r="69" fill="#fbe1ba"/>
+<g clip-path="url(#disc)">
+<path d="M-70 -55Q0 -38 70 -55M-72 -27Q0 -9 72 -27M-72 7Q0 24 72 7M-70 39Q0 60 70 39" stroke="#ca6647" stroke-width="15" fill="none"/>
+<path d="M-70 -43Q0 -28 70 -43M-72 -6Q0 6 72 -6M-72 26Q0 45 72 26" stroke="#e89861" stroke-width="7" fill="none"/>
+<ellipse cx="22" cy="21" rx="22" ry="12" fill="#bb443c" stroke="#ffce85" stroke-width="5"/>
+<circle cx="-24" cy="-22" r="79" fill="none" stroke="#762f56" opacity=".25" stroke-width="24"/>
+</g><circle r="69" stroke="#211437" stroke-width="3" fill="none"/></g></g>
+</g>
+<g transform="translate(52 48) rotate(25)"><circle r="17" fill="#8ad6ff"/><path d="M-16 -5Q0 2 16 -5M-15 6Q0 13 15 6" fill="none" stroke="#627aef" stroke-width="6"/></g>
+<circle cx="444" cy="141" r="11" fill="#fa92cb"/><circle cx="441" cy="138" r="4" fill="#ffd7eb"/></svg>
+
+</div>
+<h2 id="question" aria-live="polite">¿Qué planeta es este?</h2>
+<div id="answers"></div>
+</div>
+<img class="star" width="124" height="126" src="star.svg" alt="">
+<svg class="rays" viewBox="0 0 80 80" aria-hidden="true"><path d="M60 43 31 12M48 60 8 51M75 26 70 4"/></svg>
+<div class="try">¡Pruébalo!<svg viewBox="0 0 95 70" aria-hidden="true"><path d="M4 49C45 72 75 58 76 12M61 27 77 9 89 30"/></svg></div>
+</div>
+</div></section>
+<div class="benefits"><div class="wrap"><b><svg><use href="#code"/></svg>Open Source</b><b><svg><use href="#heart"/></svg>Gratis y sin publicidad</b><b><svg><use href="#shield"/></svg>Sin cuentas de alumnado</b><b><svg><use href="#server"/></svg>Alojamiento propio</b></div></div>
+<section class="wrap" id="aufgaben">
+<div class="label">10 tipos de preguntas · 2D</div><h2>¿Cómo responde <em>tu clase?</em></h2>
+<p>Prueba un cuestionario sobre el sistema solar a tu ritmo. Elige Cuaderno, Pizarra, Leyenda o Pop y empieza por la pregunta que quieras. No necesitas cuenta. Tus respuestas se borran al terminar la ronda.</p>
+<div class="formats">
+<a href="demo.es.html#quiz">Opción múltiple<small>Elegir respuestas</small></a>
+<a href="demo.es.html#cloud">Nube de palabras<small>Reunir ideas</small></a>
+<a href="demo.es.html#gap">Texto con huecos<small>Completar palabras</small></a>
+<a href="demo.es.html#tf">Verdadero / Falso<small>Comprobar frases</small></a>
+<a href="demo.es.html#estimate">Estimación<small>Calcular a ojo</small></a>
+<a href="demo.es.html#ranking">Ranking<small>Encontrar el orden</small></a>
+<a href="demo.es.html#match">Emparejar<small>Formar parejas</small></a>
+<a href="demo.es.html#group">Agrupar<small>Reconocer categorías</small></a>
+<a href="demo.es.html#scale">Escala<small>Valorar la seguridad</small></a>
+<a href="demo.es.html#open">Pregunta abierta<small>Formular ideas</small></a>
+</div>
+<a class="btn launch" href="demo.es.html">Empezar la demo →</a><details><summary>Presentar e incluir preguntas</summary><p>Muestra texto, imágenes y fórmulas en diapositivas. Lanza una pregunta en plena explicación o, en un cuestionario de vídeo, deja que un vídeo de YouTube se detenga en los puntos preparados. Después de los resultados, sigues adelante.</p></details>
+<details><summary>Aprender en directo, en equipo o a tu ritmo</summary><p>Dirige la ronda desde el proyector o deja que cada persona avance y retroceda por su cuenta. En la ronda por equipos, los grupos pueden votar su respuesta común. Para una encuesta de opinión, desactiva los puntos.</p></details>
+<details><summary>Comentar resultados y reunir opiniones</summary><p>Muestra los votos en columnas o barras. Reúne respuestas libres y oculta alguna si hace falta. Al final, deja que la clase valore en una escala lo segura que se siente.</p></details>
+</section>
+<section class="wrap block" id="funktionen">
+<div class="label">En el aula</div><h2>Un tema, <em>cuatro niveles.</em></h2>
+<p>Unos ya reconocen los planetas y otros explican las estaciones. Cambia de nivel y mira cómo todos pueden trabajar el mismo tema.</p>
+<div class="levels"><div id="tabs"></div><article aria-live="polite"><span id="kind"></span><h3 id="example"></h3><button id="solution" aria-expanded="false">Mostrar solución</button><p hidden id="result"></p></article></div>
+<div class="pair"><article class="mint"><h3>El juego con tabla</h3><p>“¿Puedo intentarlo otra vez?” Esa es justo la idea del juego con tabla. Une varios cuestionarios en una liga de clase. Cada persona practica a su ritmo y puede mejorar su mejor puntuación. Cada nivel tiene su propia tabla.</p>
+<div class="rank"><b>1　Mira <span>940 pts</span></b><b>2　Alex <span>820 pts</span></b><b>3　Kim <span>760 pts</span></b></div></article>
+<article class="yellow"><h3>Decidir en grupo</h3><p>Muestra el código QR o las seis cifras en el proyector. La clase ya puede jugar sin cuenta. Deja que los equipos debatan primero y voten después. Tras la solución, pregunta qué argumento les ha convencido.</p>
+<div class="join" aria-hidden="true"><strong>3</strong><strong>8</strong><strong>6</strong><strong>2</strong><strong>4</strong><strong>9</strong></div></article></div>
+</section>
+<section id="team" aria-labelledby="team-title"><div class="wrap block">
+<div class="label">Trabajo en equipo</div><h2 id="team-title">Crear juntos, <em>comentar al momento.</em></h2>
+<p>Exposición, cuestionario de repaso o proyecto: tu clase crea sus propias presentaciones en grupos. Lo sigues en directo y dejas tus comentarios justo en la diapositiva de la que se trata.</p>
+<ol><li><h3>Crear una carpeta</h3>Crea una carpeta de grupos y muestra el código QR. Los grupos empiezan sin cuenta, cada uno con su propia presentación.</li>
+<li><h3>Seguir en directo</h3>Abre una presentación y mira cómo toma forma y quién trabaja en cada diapositiva. Los cambios aparecen al instante para todos.</li>
+<li><h3>Dar tu opinión</h3>Comenta una diapositiva. El grupo ve la nota al momento, responde, reacciona con 👍 y la marca como hecha.</li></ol>
+<div class="studio" data-look="heft">
+<div class="studio-bar"><strong>Nuestro sistema solar</strong><div id="looks" role="group" aria-label="Diseño de la presentación"><button data-look="heft" aria-pressed="true">Cuaderno</button><button data-look="tafel" aria-pressed="false">Pizarra</button><button data-look="pop" aria-pressed="false">Pop</button></div></div>
+<div class="desk"><div id="slides" role="group" aria-label="Diapositivas">
+<button data-slide="1"><span class="sheet"><b>Nuestro sistema solar</b><i></i></span><span>1 · Título</span></button>
+<button data-slide="2"><span class="sheet"><b>Los planetas</b><i></i><i></i><i></i></span><span>2 · Planetas</span></button>
+<button data-slide="3"><span class="sheet"><b>Marte</b><i></i><i></i></span><span>3 · Marte</span></button>
+<button data-slide="4"><span class="sheet"><b>Quiz: ¿cuántas lunas?</b><i></i><i></i></span><span>4 · Quiz</span></button></div>
+<div id="pins" aria-live="polite">
+<div class="note" data-slide="2"><span class="who host">LS</span><div><small>Docente · Diapositiva 2</small><p>¡Buen resumen! Añadid de dónde sale la imagen.</p></div></div>
+<div class="note" data-slide="3"><span class="who host">LS</span><div><small>Docente · Diapositiva 3</small><p>¿Por qué es rojo Marte? Una frase sobre eso sería interesante.</p></div></div>
+<p id="calm">Aquí no hay comentarios abiertos.</p></div></div>
+<div class="talk"><div class="talk-title"><svg aria-hidden="true"><use href="#talk"/></svg><b>Chat</b><span id="open" aria-live="polite"></span></div>
+<div id="talk">
+<div class="say"><span class="who">MK</span><p>Yo hago la diapositiva de Marte.</p></div>
+<div class="say me"><div><div class="head"><small>Docente</small><button class="jump" data-to="2">Diapositiva 2</button></div><p>¡Buen resumen! Añadid de dónde sale la imagen.</p></div></div>
+<div class="say me"><div><div class="head"><small>Docente</small><button class="jump" data-to="3">Diapositiva 3</button></div><p>¿Por qué es rojo Marte? Una frase sobre eso sería interesante.</p></div></div>
+<div class="say"><span class="who">BT</span><div><div class="head"><small>Respuesta</small><button class="jump" data-to="3">Diapositiva 3</button></div><p>Por el óxido de hierro, ¡lo añadimos!</p></div></div>
+</div></div></div>
+<p class="fine"><svg aria-hidden="true"><use href="#shield"/></svg><span>En el chat y los comentarios solo aparecen iniciales. Ambos se guardan aparte de la presentación, no pasan a ninguna copia y se borran tras plazos fijos.</span></p>
+</div></section>
+<section id="abenteuer" aria-labelledby="adventure-title"><div class="wrap block">
+<div class="label">QuizE en acción</div>
+<h2 id="adventure-title">Convierte el aprendizaje <em>en una aventura.</em></h2>
+<div class="theater">
+<div class="screen"><video id="film" controls controlslist="nodownload" disablepictureinpicture muted playsinline preload="none" poster="media/tabelle.jpg?v=5b89b1d6a4" src="media/tabelle.mp4?v=6211e3319e" aria-label="Juego con tabla en 2D" aria-describedby="scene"></video></div>
+<div class="chapters" role="group" aria-label="Elegir vídeo">
+<button data-clip="tabelle" aria-pressed="true"><small>01 · 2D</small>Juego con tabla</button>
+<button data-clip="unterricht" aria-pressed="false"><small>02 · 2D</small>Presentaciones y cuestionarios</button>
+<button data-clip="abenteuer" aria-pressed="false"><small>03 · 3D <strong>Beta</strong></small>En el patio del castillo</button>
+</div></div>
+<div class="caption"><p id="scene" aria-live="polite">Jo se pone en cabeza y Konstantin sube al siguiente nivel. La clase sigue los cambios en directo en el proyector. (Vídeo en alemán)</p></div>
+</div></section>
+<section id="ki"><div class="wrap block"><div class="label">Con tu IA</div><h2>De la foto al cuestionario<br> <em>¿en un minuto?</em></h2>
+<p>Con una IA conectada, puedes cambiar de método en solo un minuto. La rapidez depende del modelo, de la extensión y de tu revisión.</p>
+<ol><li><h3>Fotografiar el material</h3>Dale a tu IA, si lee imágenes, una foto de tu pizarra. No incluyas nombres, personas ni otros datos personales en la imagen.</li>
+<li><h3>Dar el encargo</h3>Elige “Crear con IA” en QuizE. Dale a tu IA la plantilla con asignatura, clase y objetivo. Pide una presentación con preguntas en cuatro niveles.</li>
+<li><h3>Revisar y empezar</h3>Importa el resultado o usa el conector de QuizE. Revisa contenidos y soluciones, muestra el código QR y empieza la ronda.</li></ol></div></section>
+<section class="block wrap" id="download"><div class="label">Código abierto · Versión 1.0.143</div><h2>El código de <span class="brand"><img src="logo.svg" alt=""><span>Quiz<b>E</b></span></span></h2>
+<p>El código fuente del servidor y de la interfaz web es público en GitHub. Bajo la licencia <a href="AGPL-3.0-only.txt">GNU AGPL v3</a> puedes usarlo, revisarlo y modificarlo gratis. Para los logotipos y componentes de terceros valen los avisos del proyecto.</p>
+<div class="actions"><a class="btn" href="https://github.com/R-D-Digital/quize"><svg><use href="#code"/></svg>Abrir el proyecto en GitHub</a></div>
+<h2 id="installation">Instalación</h2>
+<p>Necesitas un servidor con Ubuntu, Debian o Raspberry Pi OS (64 bits) y acceso SSH. Del resto se encarga el script de instalación. La guía te lleva desde los requisitos del sistema hasta la primera cuenta.</p>
+<div class="actions"><a class="btn" href="#anleitung" aria-haspopup="dialog"><svg><use href="#server"/></svg>Abrir la guía de instalación</a></div>
+<h2 id="faq">Preguntas frecuentes</h2>
+<details><summary>¿Cuánto cuesta QuizE?</summary><p>El programa es gratis y no tiene publicidad. El servidor, el dominio o un servicio de IA que elijas pueden tener costes.</p></details>
+<details><summary>¿Puedo trabajar en local y sin IA?</summary><p>Sí. Crea y prueba presentaciones en local en tu dispositivo. Los tutoriales de audio integrados te ayudan a empezar. Para una ronda en directo con más gente necesitas un servidor QuizE accesible. Los medios externos necesitan conexión a internet.</p></details>
+<details><summary>¿Dónde quedan nuestros datos?</summary><p>Si lo alojas tú, QuizE guarda vuestros contenidos y resultados en vuestro servidor. Vosotros decidís quién tiene acceso. Los servicios opcionales, como una IA externa, tienen además sus propias condiciones de privacidad. Comprobad antes qué contenidos podéis compartir.</p></details>
+<details><summary>¿Qué pasa con el chat y los comentarios?</summary><p>Solo los ven quienes trabajan en la presentación. En lugar de nombres aparecen iniciales. QuizE borra el chat y los comentarios resueltos a los 30 días, y los comentarios abiertos tras 180 días sin nuevas respuestas. Si borras la presentación, ambos desaparecen al momento.</p></details>
+<details><summary>¿Cómo consigo las versiones nuevas?</summary><p>QuizE se actualiza con regularidad. Comprueba en la administración si hay una actualización firmada. Haz una copia de los datos y la configuración antes de instalarla. La <a href="#anleitung">guía de instalación</a> es para instalaciones nuevas.</p></details>
+</section></main>
+<footer><div class="wrap bar"><a href="#oben" class="brand"><img src="logo.svg" width="36" height="36" alt=""><span>Quiz<b>E</b></span></a><a href="mailto:info@quize.net">Contacto</a><a href="#impressum">Aviso legal</a><a href="#datenschutz">Privacidad</a><a href="lizenzen.es.html">Licencias</a></div></footer>
+<dialog id="anleitung" class="guide" aria-label="guía de instalación"><form method="dialog"><button aria-label="Cerrar">×</button></form><h2>Instalar QuizE</h2>
+<p>Para la versión 1.0.143. Sigue los pasos en orden y copia los comandos. Sustituye <code>USUARIO</code>, <code>SERVER</code> y <code>quize.example.org</code> por tus datos.</p>
+<nav aria-label="Contenido de la guía"><button type="button" data-step="g-system">Requisitos</button><button type="button" data-step="g-netz">Elegir la conexión</button><button type="button" data-step="g-laden">Instalar</button><button type="button" data-step="g-konto">Primera cuenta</button><button type="button" data-step="g-hilfe">Ayuda con problemas</button></nav>
+<h3 id="g-system">Requisitos del sistema</h3>
+<table><tbody>
+<tr><th scope="row">Sistema</th><td>Ubuntu, Debian o Raspberry Pi OS, siempre de 64 bits con systemd. En un ordenador propio, una máquina virtual o un servidor alquilado (VPS).</td></tr>
+<tr><th scope="row">Procesador</th><td>x86-64 (Intel, AMD) o ARM64. 2 núcleos para empezar.</td></tr>
+<tr><th scope="row">Memoria y disco</th><td>2 GB de memoria RAM y 20 GB de disco para empezar. Muchas imágenes y vídeos necesitan más espacio.</td></tr>
+<tr><th scope="row">Acceso</th><td>SSH como <code>root</code> o como usuario con <code>sudo</code>.</td></tr>
+<tr><th scope="row">Internet</th><td>Necesario para la instalación, porque el script descarga Node.js y paquetes del sistema.</td></tr>
+<tr><th scope="row">Dirección</th><td>Para el acceso desde internet, un dominio o subdominio propio y los puertos 80 y 443 (TCP) abiertos.</td></tr>
+<tr><th scope="row">Tu ordenador</th><td>Windows, macOS o Linux con <code>ssh</code> y <code>scp</code>. Si faltan en Windows, añade el cliente OpenSSH en la configuración, en “Características opcionales”.</td></tr>
+<tr><th scope="row">Dispositivos en clase</th><td>Basta con un navegador actualizado. El alumnado no necesita cuenta ni aplicación.</td></tr>
+</tbody></table>
+<p>El script configura Node.js, HTTPS y el inicio automático. No tienes que instalar ninguna base de datos. Lo más fácil es un servidor nuevo en el que aún no funcione otro servidor web.</p>
+<h3 id="g-netz">Paso 1: elegir la conexión</h3>
+<p>Piensa primero dónde está el servidor y cómo se conectan los dispositivos.</p>
+<ul>
+<li><strong>Dominio propio (recomendado):</strong> para servidores accesibles desde internet. El certificado HTTPS se obtiene y se renueva automáticamente.</li>
+<li><strong>Dirección gratuita con DuckDNS:</strong> para servidores en la red de la escuela o de casa. Los dispositivos no muestran avisos. Necesitas una cuenta y un token de duckdns.org.</li>
+<li><strong>Red sin internet:</strong> con un certificado autofirmado. Cada dispositivo muestra un aviso la primera vez. Para la instalación, el servidor necesita internet durante un momento.</li>
+<li><strong>Sin HTTPS:</strong> solo para probarlo en tu propia red.</li>
+</ul>
+<p>Con un dominio propio, prepara ahora dos cosas:</p>
+<ul>
+<li>Crea en tu proveedor de dominios un registro A que dirija, por ejemplo, <code>quize.example.org</code> a la dirección IP del servidor. Para IPv6, añade un registro AAAA.</li>
+<li>Abre los puertos 80 y 443 en el cortafuegos del proveedor. Si el servidor está en vuestras instalaciones, configura la redirección de puertos en el router.</li>
+</ul>
+<h3 id="g-laden">Paso 2: iniciar sesión en el servidor</h3>
+<p>Abre un terminal en tu ordenador. El comando es igual en Windows, macOS y Linux.</p>
+<pre>ssh USUARIO@SERVER</pre>
+<h3>Paso 3: obtener QuizE desde GitHub</h3>
+<p>Ejecuta estos comandos en el servidor. QuizE tiene su propia carpeta.</p>
+<pre>sudo mkdir -p /opt/quize
+curl -fsSL https://github.com/R-D-Digital/quize/archive/refs/heads/main.tar.gz | sudo tar xz -C /opt/quize --strip-components=1
+cd /opt/quize</pre>
+<h3>Paso 4: instalar</h3>
+<p class="os">Con dominio propio:</p>
+<pre>sudo bash install.sh --lang es --domain quize.example.org</pre>
+<p class="os">Para las demás conexiones, el script te pregunta:</p>
+<pre>sudo bash install.sh --lang es</pre>
+<p>El script pregunta el nombre de vuestra escuela y después lo configura todo:</p>
+<ul>
+<li>Node.js solo para QuizE, con la suma de comprobación verificada</li>
+<li>HTTPS con Caddy, si no funciona ya otro servidor web</li>
+<li>un servicio del sistema que vuelve a iniciar QuizE tras un reinicio</li>
+<li>actualizaciones automáticas del sistema, con reinicio nocturno si hace falta</li>
+</ul>
+<p>Si en el servidor ya funciona nginx, Apache u otro servidor web, sigue a cargo. El script también configura nginx. Para otros servidores web hay indicaciones en el archivo (en alemán) <code>README.md</code> del paquete.</p>
+<h3 id="g-konto">Paso 5: crear la primera cuenta</h3>
+<p>Al final, el script muestra la dirección y el código de registro. Continúa enseguida, porque <strong>la primera cuenta recibe permisos de administración</strong>.</p>
+<ul>
+<li>Abre tu dirección con <code>/teacher</code> al final, por ejemplo <code>https://quize.example.org/teacher</code>.</li>
+<li>Regístrate con el código de registro. Después, dáselo solo a quienes deban tener una cuenta.</li>
+<li>En “Cuenta → Administración”, nombra a una segunda persona con permisos de administración. Así podréis ayudaros.</li>
+<li>Configura allí también el envío de correos y, en “Aspectos legales”, el aviso legal, los datos de privacidad y la dirección para avisos.</li>
+</ul>
+<h3>Paso 6: probar y hacer copias</h3>
+<ul>
+<li>Empieza una ronda corta y únete con un móvil. Compruébalo también en la wifi de la escuela.</li>
+<li>Haz copias de <code>data/</code> y <code>config.json</code> de <code>/opt/quize</code> con regularidad en un lugar protegido. Ahí están todas las cuentas, contenidos y resultados.</li>
+<li>Con una cuenta de administración encuentras las versiones nuevas en “Administración → Actualización”. Tus datos se conservan.</li>
+</ul>
+<h3 id="g-hilfe">Ayuda con problemas</h3>
+<details><summary>No se puede acceder a la dirección</summary><p>Comprueba que el registro DNS apunta al servidor y que los puertos 80 y 443 están abiertos. Los registros DNS nuevos tardan a veces unas horas. La causa suele estar en el registro del sistema:</p><pre>journalctl -u caddy -e</pre></details>
+<details><summary>El navegador muestra “502 Bad Gateway”</summary><p>Ejecuta el script otra vez. Reinicia QuizE y elige un puerto libre si hace falta. Tus datos se conservan.</p><pre>cd /opt/quize
+sudo bash install.sh</pre></details>
+<details><summary>El script indica un sistema de 32 bits</summary><p>Instala la versión de 64 bits del sistema. En Raspberry Pi Imager se llama “Raspberry Pi OS (64-bit)”.</p></details>
+<details><summary>Quiero cambiar la conexión más tarde</summary><p>Con este comando, el script vuelve a hacer todas las preguntas:</p><pre>cd /opt/quize
+sudo bash install.sh --install</pre></details>
+<p>Hay más detalles en el archivo (en alemán) <code>README.md</code> del paquete. Si no consigues avanzar, escribe a <a href="mailto:info@quize.net">info@quize.net</a>.</p></dialog>
+<dialog id="impressum" aria-label="Aviso legal"><form method="dialog"><button aria-label="Cerrar">×</button></form><h2>Aviso legal</h2><p>El responsable de esta página es Ron Dygas.<br>Correo: <a href="mailto:info@quize.net">info@quize.net</a></p><p><a href="https://www.quize.net/es.html#impressum">Aviso legal completo con dirección postal en quize.net</a></p><p>QuizE es software libre. Los datos sobre fuentes, iconos y otros componentes de terceros están en <a href="lizenzen.es.html">Licencias</a>.</p></dialog>
+<dialog id="datenschutz" aria-label="Privacidad"><form method="dialog"><button aria-label="Cerrar">×</button></form><h2>Privacidad</h2>
+<p>Responsable de esta página:<br>Ron Dygas<br><a href="mailto:info@quize.net">info@quize.net</a><br><a href="https://www.quize.net/es.html#impressum">Dirección postal en el aviso legal de quize.net</a></p>
+<p>De las instalaciones propias de QuizE es responsable quien las gestiona, por ejemplo la escuela.</p>
+<h3>Visita de la página</h3><p>Esta página está alojada en GitHub Pages, un servicio de GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, EE. UU. Al abrirla, GitHub trata los datos de conexión técnicamente necesarios y guarda tu dirección IP por motivos de seguridad. Sin estos datos no se puede mostrar la página. No tienes obligación legal ni contractual de facilitarlos.</p>
+<p>Nuestro interés legítimo es presentar QuizE allí donde está su código fuente (art. 6, apdo. 1, letra f del RGPD). No podemos influir en el alcance ni en el plazo de conservación de los registros y no los vemos. Es posible que se transfieran datos a EE. UU. GitHub está certificado según el Marco de Privacidad de Datos UE-EE. UU. (art. 45 del RGPD). Más información en la <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noreferrer">declaración de privacidad de GitHub</a>.</p>
+<h3>Sin cookies ni rastreo</h3><p>Esta página no usa cookies ni guarda nada más de forma permanente en tu dispositivo. No incluye servicios de análisis ni de publicidad. Las fuentes, los gráficos y los vídeos también están alojados en GitHub Pages.</p>
+<p>Tus respuestas se quedan en la memoria del navegador y no se nos envían. En la demo se descartan al terminar, salir o recargar.</p>
+<h3>Consultas de actualización de los servidores QuizE</h3><p>De forma predeterminada, los servidores QuizE propios consultan updates.quize.net cada 6 horas para buscar versiones nuevas. Se generan datos de conexión, en especial la dirección IP del servidor y la versión de QuizE. Nuestro proveedor de alojamiento para ello es netcup GmbH, Emmy-Noether-Straße 10, 76131 Karlsruhe, Alemania. Los registros se borran allí tras 14 días como máximo. No se transmiten contenidos, resultados ni cuentas. La finalidad y el interés legítimo es ofrecer actualizaciones de seguridad (art. 6, apdo. 1, letra f del RGPD). Quien gestiona el servidor puede desactivar la consulta.</p>
+<h3>Contacto por correo</h3><p>Si nos escribes, tratamos tu dirección, tu mensaje y los datos que des voluntariamente para responderte. La base es nuestro interés legítimo en el intercambio sobre QuizE (art. 6, apdo. 1, letra f del RGPD). También aquí el destinatario es netcup, nuestro proveedor de correo. Una vez resuelta la consulta, borramos la correspondencia, salvo que la ley obligue a conservarla.</p>
+<h3>Tus derechos</h3><p>Tienes derecho de acceso (art. 15 del RGPD), rectificación (art. 16), supresión (art. 17), limitación del tratamiento (art. 18) y, si se cumplen los requisitos legales, portabilidad de los datos (art. 20). No hay decisiones automatizadas, incluida la elaboración de perfiles.</p>
+<p><strong>Derecho de oposición: puedes oponerte en cualquier momento, por motivos relacionados con tu situación particular, al tratamiento basado en intereses legítimos (art. 21 del RGPD).</strong> Para ello, escribe a <a href="mailto:info@quize.net">info@quize.net</a>. Dejaremos entonces de tratar los datos, salvo que existan motivos imperiosos que prevalezcan o reclamaciones legales.</p>
+<p>Puedes presentar una reclamación ante una autoridad de protección de datos, por ejemplo la de tu lugar de residencia. La autoridad competente para nosotros es Der Landesbeauftragte für den Datenschutz Niedersachsen, Prinzenstraße 5, 30159 Hannover, Alemania, <a href="https://www.lfd.niedersachsen.de" rel="noreferrer">www.lfd.niedersachsen.de</a>.</p>
+<p>Versión de diciembre de 2026. Esto es una traducción, la versión alemana es la vinculante.</p></dialog>
+</body></html>
+
+
+
+
+

@@ -1,0 +1,4 @@
+{
+  "android": { "package": "net.quize.app", "sha256": [] },
+  "ios": { "teamId": "", "bundleId": "net.quize.app" }
+}

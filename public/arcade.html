@@ -1,0 +1,52 @@
+﻿<!doctype html>
+<html lang="de" data-training>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>QuizE · Minispiel-Vorschau</title>
+<link rel="stylesheet" href="style.css">
+<style>
+body { margin:0; background:#101532; color:white; font:18px system-ui }
+main { width:min(94%,600px);margin:4vh auto }
+main p { color:#bcd8ff }
+/* --h Höhe der Tasten, --w Breite von Feld und Tasten */
+.arcade-host { --h:clamp(50px,12dvh,100px); --w:min(100vw - 4vmin,(100dvh - 190px - var(--h))*31/19) }
+#controls { flex:none; height:var(--h); margin:0 auto 10px; width:min(96%,900px); display:flex; gap:calc(var(--w)*.04); box-sizing:border-box }
+.explaining #controls { display:none }
+@media (orientation:landscape) and (max-height:520px) { .back { top:auto !important; bottom:max(6px,env(safe-area-inset-bottom)) } }
+.single canvas { flex:none; width:var(--w); height:auto; aspect-ratio:31/19; margin:auto auto 0 }
+.single #controls { width:calc(var(--w)*30/31); margin-bottom:auto }
+.single #controls.orbit-play { padding:0 calc(var(--w)*.068) }
+#controls.hop-play button { font-size:calc(var(--h)*.8) }
+#controls button { flex:1 1 0; min-width:0; padding:0; white-space:nowrap; border:0; border-radius:20px; font:900 min(var(--h)*.45,var(--w)*.08)/1 system-ui; background:var(--k1,#79f4d0); box-shadow:0 7px var(--s1,#1d7b85); color:#111831; cursor:pointer; touch-action:manipulation }
+#controls button:nth-child(2) { background:var(--k2,#ffc265); box-shadow:0 7px var(--s2,#b56246) }
+#controls button:nth-child(3) { background:var(--k3,#aeafff); box-shadow:0 7px var(--s3,#6053a8) }
+#controls button:active { transform:translateY(4px) }
+#controls button:disabled { opacity:.5 }
+@media (max-width:560px) { .arcade-host { --w:min(100vw - 4vmin,(100dvh - 240px - var(--h))*31/19) } }
+@media (max-height:520px) { .arcade-host { --w:min(100vw - 4vmin,(100dvh - 118px - var(--h))*31/19) } }
+body:has(.arcade-host) main { display:none }
+/* Im Spiel führt schon „Abbrechen“ zurück; nur das Drehwerk verdeckt die Kopfzeile */
+body:has(.arcade-host):not(:has(.puzzle-play)) .back { display:none }
+</style>
+<main><h1>QuizE · Minispiele</h1>
+<p>Bei 👑 übernimmt die Automatik die Spielleitung, bei Tauziehen, Drachenboot und Ballonfahrt das andere Team. Drehwerk spielst du allein. Bei den Beamer-Spielen trittst du auf Feld 1 gegen fünf simulierte Mitspieler an.</p>
+<label><input id="teams" type="checkbox" checked> In zwei Teams spielen</label>
+<div id="options"></div></main>
+<div id="host"></div><div id="controls"></div>
+<a class="back" href="minigames.html" style="position:fixed;top:max(4px,env(safe-area-inset-top));left:6px;z-index:30000;background:#151333;color:white;padding:10px;border-radius:20px;text-decoration:none">‹ Spiele</a>
+<script src="words.js"></script>
+<script src="shared.js"></script>
+<script src="minigames.js"></script>
+<script src="mini-demo.js"></script>
+<script src="audio.js"></script>
+<script src="leader-rules.js"></script>
+<script src="team-rules.js"></script>
+<script src="arcade-rules.js"></script>
+<script src="leader.js"></script>
+<script src="team-play.js"></script>
+<script src="arcade-puzzle.js"></script>
+<script src="arcade-hop.js"></script>
+<script src="arcade-tile.js"></script>
+<script src="arcade-host.js"></script>
+<script src="arcade-solo.js"></script>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de" data-training>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>QuizE · Minispiele ausprobieren</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { display:grid; grid-template-columns:minmax(0,1fr); place-items:center; background:radial-gradient(ellipse at top,#38275e,#101629 62%); color:#fff }
+  main,section { min-width:0 }
+  @media(max-width:480px){ body main { padding:16px } }
+  main { width:min(100%,1080px); margin:auto; padding:24px; text-align:center }
+  h1 { margin:0 0 24px; font-size:clamp(1.6rem,4vw,2.7rem) }
+  .mg-picks { gap:clamp(10px,2vw,24px) }
+  .mg-pick { font-size:clamp(.88rem,1.8vw,1.35rem) }
+  .mg-before { max-width:540px; margin:auto; display:grid; justify-items:center; gap:12px; font-size:1.12rem }
+  .mg-before p { margin:0 }
+  .mg-before small,.mg-status { color:#ded9ff }
+  .mg-tools .btn:not(.primary) { color:var(--text) }
+  #back { margin:24px auto 0 }
+  body:has(.ld-pad) #back { position:fixed; z-index:10001; top:5px; right:6px; margin:0; font-size:.8rem; padding:6px 9px }
+  /* Der Knopf oben rechts verdeckt den Namen des Spiels nicht */
+  @media(max-width:560px){ body:has(#back:not([hidden])) .arcade-pad.ld-pad { padding-top:46px } }
+  #trial { margin:0 auto 24px }
+  main:has(.mg-vote) h1 { font-size:1rem; color:#d5cfff; margin-bottom:10px }
+  @media(max-width:720px){ .mg-picks { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+  .mg { gap:10px }
+</style>
+<main>
+  <a id="home" hidden href="index.html" style="color:#ddd5ff;display:inline-block;padding:12px">‹ Startseite</a>
+  <h1></h1>
+  <section></section>
+  <button class="btn" id="back" hidden>Zur Spielauswahl</button>
+</main>
+<script src="minigames.js"></script>
+<script src="words.js"></script>
+<script src="shared.js"></script>
+<script src="leader-rules.js"></script>
+<script src="team-rules.js"></script>
+<script src="arcade-rules.js"></script>
+<script src="leader.js"></script>
+<script src="team-play.js"></script>
+<script src="arcade-hop.js"></script>
+<script src="arcade-tile.js"></script>
+<script src="mini-demo.js"></script>
+<script src="audio.js"></script>
+<script src="play.js"></script>
+<script src="minigames-solo.js"></script>
+</html>
