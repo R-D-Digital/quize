@@ -1288,7 +1288,7 @@
   "Bestenliste": "Classement",
   "Bestenliste (L)": "Classement (L)",
   "Bestenliste ausblenden (L)": "Masquer le classement (L)",
-  "Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.": "Définit la police, l’arrière-plan et le style des diapositives. L’aperçu montre chaque design avec une diapositive. Avec “Légende” et “PixelArt”, vous choisissez l’arrière-plan en dessous, par exemple “Pierre” ou “Carte du monde”.",
+  "Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.": "Définit la police, l’arrière-plan et le style des diapositives. L’aperçu montre chaque design avec une diapositive. Avec “Légende” et “PixelArt”, vous choisissez l’arrière-plan en dessous, par exemple “Pierre” ou “Carte du monde”. Avec “Légende”, vous y trouvez aussi l’option “Cadre de cristal”.",
   "Bestimmt die Anordnung von Text und Bild auf der Folie.": "Définit la disposition du texte et de l’image sur la diapositive.",
   "Bestätige mit deinem Passwort. Ohne Passwort kann niemand an einem offenen Gerät den Anmeldecode umstellen.": "Confirmez avec votre mot de passe. Sans lui, personne ne peut modifier le code de connexion sur un appareil laissé ouvert.",
   "Bestätige mit deinem Passwort. So kann niemand an einem offenen Gerät einen eigenen Passkey für dein Konto einrichten.": "Confirmez avec votre mot de passe. Ainsi, personne ne peut ajouter sa propre passkey à votre compte sur un appareil laissé ouvert.",
@@ -2365,7 +2365,7 @@
   "Gib eine HTTPS-Adresse ein und wähle „Hinzufügen“. Gespeichert wird sie nur, wenn der Server antwortet.": "Saisissez une adresse HTTPS et choisissez “Ajouter”. Elle n’est enregistrée que si le serveur répond.",
   "Gib einen Link ein oder wähle eine Datei, falls deine ‹Schule› Dateien erlaubt. Dateien dürfen höchstens 15 MB groß sein.": "Saisissez un lien ou choisissez un fichier, si votre ‹école› autorise les fichiers. Les fichiers ne doivent pas dépasser 15 Mo.",
   "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.": "Vaut pour les tableaux sur le grand écran, le choix du niveau sur les téléphones et tous les quiz de ce jeu.",
-  "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.": "Vaut pour les tableaux sur le grand écran, le choix du niveau sur les téléphones et tous les quiz de ce jeu. Avec “Légende” et “PixelArt”, vous choisissez l’arrière-plan en dessous, par exemple “Pierre” ou “Carte du monde”.",
+  "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.": "Vaut pour les tableaux sur le grand écran, le choix du niveau sur les téléphones et tous les quiz de ce jeu. Avec “Légende” et “PixelArt”, vous choisissez l’arrière-plan en dessous, par exemple “Pierre” ou “Carte du monde”. Avec “Légende”, vous y trouvez aussi l’option “Cadre de cristal”.",
   "Gilt nur unter {0}": "Valable seulement sous {0}",
   "Gilt sofort für die Tabellen, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.": "S’applique immédiatement aux tableaux, au choix du niveau sur les téléphones et à tous les quiz de ce jeu.",
   "Gitarre und Mütze": "Guitare et bonnet",
@@ -2766,6 +2766,7 @@
   "Kreuz": "Croix",
   "Kristall": "Cristal",
   "Kristallgrotte": "Grotte de cristal",
+  "Kristallrahmen": "Cadre de cristal",
   "Kristallwachstum": "Croissance des cristaux",
   "Kräftig": "Intense",
   "Kräftige Farben, Karten": "Couleurs vives, cartes",
@@ -2827,6 +2828,7 @@
   "Spielwelt": "Monde de jeu",
   "Abenteuer": "Aventure",
   "Konsole": "Console",
+  "Schatzkarte": "Carte au trésor",
   "Weltkarte": "Carte du monde",
   "Comic": "BD",
   "Dicke Konturen, bunte Antworten und ein lachender Stern": "Contours épais, réponses colorées et une étoile souriante",
@@ -5624,5 +5626,7 @@
   "QR-Codes zum Verbinden": "QR codes de connexion",
   " Die QR-Codes sind so geheim wie die Schlüssel. Nicht ins Netz stellen, nur in abgeschlossenen Räumen aufhängen, zu denen nur Berechtigte Zutritt haben, und nicht an Unbefugte weitergeben.": " Les QR codes sont aussi secrets que les clés. Ne les mettez pas en ligne, affichez-les uniquement dans des pièces fermées à clé réservées aux personnes autorisées et ne les transmettez pas à des personnes non autorisées.",
   "QR-Code von „{0}“ anzeigen": "Afficher le QR code de “{0}”",
-  "Dieser QR-Code gilt nicht mehr. Bitte frage die Leitung deiner Organisation nach dem aktuellen.": "Ce QR code n’est plus valable. Demandez le QR code actuel aux responsables de votre organisation."
+  "Dieser QR-Code gilt nicht mehr. Bitte frage die Leitung deiner Organisation nach dem aktuellen.": "Ce QR code n’est plus valable. Demandez le QR code actuel aux responsables de votre organisation.",
+  "Ton": "Son",
+  "Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.": "Ce bouton active ou coupe le son sur cet appareil. L’appareil retient votre choix. Pendant la session, touchez votre nom pour retrouver le son."
 }

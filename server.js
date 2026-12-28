@@ -972,7 +972,7 @@ const THEMES = ['bordeaux', 'koralle', 'terrakotta', 'kakao', 'sonne', 'gelb', '
 /** Folien-Designs (Hintergrund, Schrift, Kästen); fehlt = „Ohne Design“ */
 /** frühere Design-Namen → heutige (das Design „Farbe“ wurde durch „Pinnwand“ ersetzt) */
 const designOf = (d) => (d === 'farbe' ? 'pinnwand' : d === 'schiefer' ? 'legende' : d);
-const DESIGNS = ['klar', 'nacht', 'tafel', 'magazin', 'pop', 'pinnwand', 'formen', 'heft', 'campus', 'sanft', 'legende', 'legende-holz', 'legende-ruine', 'comic', 'papier', 'filz', 'pixel', 'pixel-abenteuer', 'pixel-konsole', 'pixel-karte']; // „Legende“ mit Holz bzw. überwucherter Ruine statt Stein, „PixelArt“ mit vier Welten (GROUNDS in shared.js)
+const DESIGNS = ['klar', 'nacht', 'tafel', 'magazin', 'pop', 'pinnwand', 'formen', 'heft', 'campus', 'sanft', 'legende', 'legende-holz', 'legende-ruine', 'legende-karte', 'legende-kristall', 'legende-holz-kristall', 'legende-ruine-kristall', 'legende-karte-kristall', 'comic', 'papier', 'filz', 'pixel', 'pixel-abenteuer', 'pixel-konsole', 'pixel-karte']; // „Legende“ mit Holz, überwucherter Ruine bzw. Schatzkarte statt Stein, „-kristall“ = mit Kristallrahmen, „PixelArt“ mit vier Welten (GROUNDS in shared.js)
 const TYPE_ALIASES = {
   'multiple-choice': 'choice', multiplechoice: 'choice', mc: 'choice', poll: 'choice', umfrage: 'choice', single: 'choice', 'single-choice': 'choice', auswahl: 'choice', abstimmung: 'choice',
   'word-cloud': 'wordcloud', words: 'wordcloud', wortwolke: 'wordcloud', cloud: 'wordcloud',

@@ -1288,7 +1288,7 @@
   "Bestenliste": "Leaderboard",
   "Bestenliste (L)": "Leaderboard (L)",
   "Bestenliste ausblenden (L)": "Hide leaderboard (L)",
-  "Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.": "Determines the font, background and style of the slides. The preview shows each design with one slide. With “Legend” and “PixelArt”, choose the background below, for example “Stone” or “World map”.",
+  "Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.": "Determines the font, background and style of the slides. The preview shows each design with one slide. With “Legend” and “PixelArt”, choose the background below, for example “Stone” or “World map”. “Legend” also has the “Crystal frame” switch there.",
   "Bestimmt die Anordnung von Text und Bild auf der Folie.": "Determines how text and image are arranged on the slide.",
   "Bestätige mit deinem Passwort. Ohne Passwort kann niemand an einem offenen Gerät den Anmeldecode umstellen.": "Confirm with your password. Without the password nobody can change the sign-in code on an unattended device.",
   "Bestätige mit deinem Passwort. So kann niemand an einem offenen Gerät einen eigenen Passkey für dein Konto einrichten.": "Confirm with your password. This way nobody can set up their own passkey for your account on an unattended device.",
@@ -2365,7 +2365,7 @@
   "Gib eine HTTPS-Adresse ein und wähle „Hinzufügen“. Gespeichert wird sie nur, wenn der Server antwortet.": "Enter an HTTPS address and choose “Add”. It is only saved if the server responds.",
   "Gib einen Link ein oder wähle eine Datei, falls deine ‹Schule› Dateien erlaubt. Dateien dürfen höchstens 15 MB groß sein.": "Enter a link or choose a file, if your ‹school› allows files. Files may be up to 15 MB.",
   "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.": "Applies to the tables on the big screen, the level selection on the phones and all quizzes in this game.",
-  "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.": "Applies to the tables on the big screen, the level selection on the phones and all quizzes in this game. With “Legend” and “PixelArt”, choose the background below, for example “Stone” or “World map”.",
+  "Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.": "Applies to the tables on the big screen, the level selection on the phones and all quizzes in this game. With “Legend” and “PixelArt”, choose the background below, for example “Stone” or “World map”. “Legend” also has the “Crystal frame” switch there.",
   "Gilt nur unter {0}": "Only valid at {0}",
   "Gilt sofort für die Tabellen, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.": "Takes effect immediately for the tables, the level selection on the phones and all quizzes in this game.",
   "Gitarre und Mütze": "Guitar and beanie",
@@ -2766,6 +2766,7 @@
   "Kreuz": "Cross",
   "Kristall": "Crystal",
   "Kristallgrotte": "Crystal Cave",
+  "Kristallrahmen": "Crystal frame",
   "Kristallwachstum": "Growing crystals",
   "Kräftig": "Bold",
   "Kräftige Farben, Karten": "Bold colours, cards",
@@ -2827,6 +2828,7 @@
   "Spielwelt": "Game world",
   "Abenteuer": "Adventure",
   "Konsole": "Console",
+  "Schatzkarte": "Treasure map",
   "Weltkarte": "World map",
   "Comic": "Comic",
   "Dicke Konturen, bunte Antworten und ein lachender Stern": "Bold outlines, colourful answers and a smiling star",
@@ -5512,5 +5514,7 @@
   "QR-Codes zum Verbinden": "QR codes for connecting",
   " Die QR-Codes sind so geheim wie die Schlüssel. Nicht ins Netz stellen, nur in abgeschlossenen Räumen aufhängen, zu denen nur Berechtigte Zutritt haben, und nicht an Unbefugte weitergeben.": " The QR codes are as secret as the keys. Do not put them online, only put them up in locked rooms that only authorised people can enter, and do not pass them on to unauthorised people.",
   "QR-Code von „{0}“ anzeigen": "Show QR code of “{0}”",
-  "Dieser QR-Code gilt nicht mehr. Bitte frage die Leitung deiner Organisation nach dem aktuellen.": "This QR code is no longer valid. Please ask the lead of your organisation for the current one."
+  "Dieser QR-Code gilt nicht mehr. Bitte frage die Leitung deiner Organisation nach dem aktuellen.": "This QR code is no longer valid. Please ask the lead of your organisation for the current one.",
+  "Ton": "Sound",
+  "Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.": "This turns the sound on this device on or off. The device remembers your choice. During the session, tap your name to find the sound settings."
 }

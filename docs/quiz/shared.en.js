@@ -839,24 +839,32 @@ const DESIGN_LIST = [
   ['pixel', 'PixelArt', 'Four pixel game worlds in your colour'],
 ];
 /** Designs mit mehreren Hintergründen: [gespeicherter Schlüssel, Name, data-ground]. Der Schlüssel beginnt mit dem Design, der erste je Design ist die Vorgabe */
-const GROUNDS = [['legende', 'Stone', ''], ['legende-holz', 'Wood', 'holz'], ['legende-ruine', 'Ruins', 'ruine'],
+const GROUNDS = [['legende', 'Stone', ''], ['legende-holz', 'Wood', 'holz'], ['legende-ruine', 'Ruins', 'ruine'], ['legende-karte', 'Treasure map', 'karte'],
   ['pixel', 'Game world', ''], ['pixel-abenteuer', 'Adventure', 'abenteuer'], ['pixel-konsole', 'Console', 'konsole'], ['pixel-karte', 'World map', 'karte']];
+/** „Legende“ gibt es auf jedem Hintergrund auch mit Kristallrahmen: Dann endet der gespeicherte Schlüssel auf „-kristall“ (legende-kristall, legende-holz-kristall …) */
+const CRYSTAL = '-kristall';
+const hasCrystal = (d) => /^legende(-[a-z]+)?-kristall$/.test(d || '');
+const groundKey = (d) => (hasCrystal(d) ? d.slice(0, -CRYSTAL.length) : d);
 /** Frühere Designs: gespeicherte Umfragen bekommen statt „Farbe“ die „Pinnwand“ und statt „Schiefer“ die „Legende“ */
-const designKey = (d) => (d === 'farbe' ? 'pinnwand' : d === 'schiefer' ? 'legende' : GROUNDS.some((g) => g[0] === d) ? d.split('-')[0] : d);
+const designKey = (d) => (d === 'farbe' ? 'pinnwand' : d === 'schiefer' ? 'legende' : GROUNDS.some((g) => g[0] === groundKey(d)) ? d.split('-')[0] : d);
 const setDesign = (el, design) => {
   const k = designKey(design);
   if (DESIGN_LIST.some((d) => d[0] === k)) el.dataset.design = k; else delete el.dataset.design;
-  const ground = GROUNDS.find((g) => g[0] === design)?.[2];
+  const ground = GROUNDS.find((g) => g[0] === groundKey(design))?.[2];
   if (ground) el.dataset.ground = ground; else delete el.dataset.ground;
+  if (hasCrystal(design)) el.dataset.frame = 'kristall'; else delete el.dataset.frame;
 };
-/** Wahl des Hintergrunds unter den Design-Kacheln, nur bei „Legende“ und „PixelArt“ (sonst null) */
+/** Wahl des Hintergrunds unter den Design-Kacheln, nur bei „Legende“ und „PixelArt“ (sonst null), bei „Legende“ dazu der Schalter für den Rahmen */
 const groundPick = (design, onPick) => {
-  const own = GROUNDS.filter((g) => g[0].split('-')[0] === designKey(design));
+  const own = GROUNDS.filter((g) => g[0].split('-')[0] === designKey(design)), crystal = hasCrystal(design);
+  const cur = own.some((g) => g[0] === groundKey(design)) ? groundKey(design) : own[0]?.[0];
   return !own.length ? null : h('div.ground-pick', h('span', 'Background'),
     h('div.seg', { role: 'group', 'aria-label': 'Background' }, own.map(([k, label]) => {
-      const on = k === (own.some((g) => g[0] === design) ? design : own[0][0]);
-      return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => onPick(k) }, label);
-    })));
+      const on = k === cur;
+      return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => onPick(k + (crystal ? CRYSTAL : '')) }, label);
+    })),
+    cur.startsWith('legende') ? h('label.frame-pick', h('span', 'Crystal frame'), h('span.switch', h('input', { type: 'checkbox', role: 'switch', checked: crystal,
+      onchange: (e) => { const at = e.currentTarget.closest('.ground-pick').parentNode; onPick(cur + (crystal ? '' : CRYSTAL)); at.querySelector('.frame-pick input')?.focus({ preventScroll: true }); } /* wird neu gezeichnet: Tastatur bleibt am Schalter */ }), h('i'))) : null);
 };
 // ---- Design „PixelArt“: Landschaften aus Pixeln in der gewählten Farbe
 /** Zeichnet die vier Welten in fester Pixelgröße und liefert je Welt und Farbe eine CSS-Regel ([data-px]) mit Farbtönen (--p-…) und Bildern (--px-…).
@@ -2139,8 +2147,8 @@ function observeStageImage(box, onSize) {
   };
   const observer = new ResizeObserver(() => {
     if (!img.offsetHeight) return;
-    // Lokale Bildkante vor Drehung und Verschiebung. Die Nadel folgt beiden in CSS.
-    if (box.closest('.stage[data-design="pinnwand"]')) {
+    // Lokale Bildkante vor Drehung und Verschiebung. Nadel (Pinnwand) und Klebestreifen (Heft) folgen ihr in CSS.
+    if (box.closest('.stage:is([data-design="pinnwand"], [data-design="heft"])')) {
       box.style.setProperty('--photo-x', (img.offsetLeft + img.offsetWidth / 2) + 'px');
       box.style.setProperty('--photo-y', img.offsetTop + 'px');
       box.style.setProperty('--photo-half', img.offsetHeight / 2 + 'px');

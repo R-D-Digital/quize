@@ -388,8 +388,8 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
     (jede Zeile), Untertitel in Handschrift, Frage als Zettel mit Klebestreifen.
   - **Prisma** (Schlüssel `campus`) kombiniert farbige Trennlinien, versetzte Rahmen und getönte Flächen. Fragentitel und Kapitel stehen auf hellem, schräg gebrochenem Glas im Verlauf beider Farben. Einzelne Hochformatbilder auf Titel-, Text- und Gliederungsfolien füllen eine Seite bis zum Rand. Je nach Bildschirmformat wird das Bild dabei leicht beschnitten.
   - **Sanft:** zart in der Farbe getönter Grund, weiche weiße Karten, kleine Pastell-Striche.
-  - **Legende:** gemalter Comic-Look wie die Oberfläche eines Fantasy-Rollenspiels: Steinmauer, Bretterwand oder überwucherte Ruine (wählbar) im Ton der
-    gewählten Farbe – bei der Ruine leuchten auch die Blüten im Efeu in dieser Farbe –, Goldrahmen mit Edelstein, Inhalte auf Pergament, Balken wie Lebens- und Manaleisten, Kapitel
+  - **Legende:** gemalter Comic-Look wie die Oberfläche eines Fantasy-Rollenspiels: Steinmauer, Bretterwand, überwucherte Ruine oder Schatzkarte (wählbar) im Ton der
+    gewählten Farbe – bei der Ruine leuchten auch die Blüten im Efeu in dieser Farbe –, Goldrahmen mit Edelstein (Schalter „Kristallrahmen“: goldene Kristallsplitter in den Ecken, auf jedem Hintergrund), Inhalte auf Pergament, Balken wie Lebens- und Manaleisten, Kapitel
     und Zitat mit weichem Schein in der gewählten Farbe hinter der Tafel. Nur auf der Titelfolie leuchtet ein großer Runenkreis sanft in der gewählten Farbe aus der Wand und läuft über den Rand hinaus, darin schwebt ein senkrechter Kristall mit Splittern (mit Bild: nur die Kreise). Richtig/Falsch am Handy: dieselbe Wand in Grün oder Rot. Die Bilder sind selbst gezeichnet (`python tools/legende/legende.py`). Ersetzt das frühere
     Design „Schiefer“ (gespeichert `schiefer` wird automatisch zu `legende`).
   - **Comic:** der Look der Website: helles Punktraster, weiße Karten mit dicker dunkler Kontur und hartem Schatten, bunte Antworten in Rosa, Mint, Gelb und Hellblau (`--opt-1` … `--opt-8`,
@@ -441,7 +441,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   Bewusst Emojis bleiben nur Inhalte: die Gesichter der Stimmungsskala, Reaktionen im Warteraum und die Teamfarben.
   **Lesbarkeit:** Farbflächen mit weißer Schrift (Kapitel bei Klar/Formen, Pop-Titel, Zähler-Pillen) nutzen die gewählte
   Farbe höchstens mittelhell – Weiß bleibt so bei jeder Farbe gut lesbar (Kontrast mind. 4,5 : 1, z. B. Sonne als sattes Orange).
-  Gespeichert als `design` (`klar`, `nacht`, `tafel`, `magazin`, `pop`, `pinnwand`, `formen`, `heft`, `campus`, `sanft`, `legende`, `legende-holz`, `legende-ruine`, `comic`, `papier`, `filz`, `pixel`, `pixel-abenteuer`, `pixel-konsole`, `pixel-karte`); fehlt = ohne Design. Folien mit
+  Gespeichert als `design` (`klar`, `nacht`, `tafel`, `magazin`, `pop`, `pinnwand`, `formen`, `heft`, `campus`, `sanft`, `legende`, `legende-holz`, `legende-ruine`, `legende-karte`, jeweils mit `-kristall` am Ende für den Kristallrahmen, `comic`, `papier`, `filz`, `pixel`, `pixel-abenteuer`, `pixel-konsole`, `pixel-karte`); fehlt = ohne Design. Folien mit
   Hintergrundbild behalten ihre Glas-Kästen (außer bei Comic). Auch Kopfleiste im 3D-Abenteuer (QR-Code, Adresse, Code, Teilnehmerzahl), Warteraum
   (großer QR-Code, Code, Namen) und der Teilnehmerzähler auf der Bühne sind im jeweiligen Stil gestaltet
   (z. B. Tafel: QR-Code als aufgeklebter Zettel, Code in Kreideschrift; Pop: runde Pillen im Farbverlauf).

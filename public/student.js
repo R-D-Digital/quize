@@ -345,15 +345,50 @@ function playerSoundControls() {
     }},icon(audio.muted?'mute':'volume'),audio.muted?'Ton an':'Stumm');
     const vol=h('input',{type:'range',min:0,max:100,value:Math.round(audio.settings.volume*100),
       'aria-label':'Lautstärke',oninput:e=>audio.set({volume:e.target.value/100}),onchange:draw});
+    document.querySelectorAll('.snd-btn').forEach((b) => b.draw?.()); // Schalter in der Kopfzeile zeigt denselben Stand
     box.replaceChildren(h('div',mute,vol),h('div',option('music','Musik'),option('sfx','Effekte'),state.world?option('ambience','Umgebung'):null));
   }
   draw(); return box;
 }
-function playerSoundDialog() {
-  const panel=h('dialog.sound-panel',h('strong','Ton auf diesem Gerät'),playerSoundControls(),
-    h('button.btn',{onclick:()=>panel.close()},'Fertig'));
-  panel.onclose=()=>panel.remove();
-  document.body.append(panel); panel.showModal();
+/** Ton an/aus mit einem Tipp: beim Beitreten und im Warteraum. In der Sitzung steht dort der Countdown, der Ton liegt dann im Menü am Namen */
+function soundButton(cls) {
+  if (!(window.AudioContext || window.webkitAudioContext)) return null;
+  const audio = playerAudio ||= createAudio(true);
+  const btn = h('button' + cls + '.snd-btn', { type: 'button', 'aria-label': 'Ton auf diesem Gerät', onclick: () => {
+    closeOptions();
+    audio.toggleMute(); audio.sfx('correct'); btn.draw();
+  } });
+  btn.draw = () => {
+    btn.setAttribute('aria-pressed', String(!audio.muted));
+    btn.title = audio.muted ? 'Ton aus' : 'Ton an';
+    btn.replaceChildren(icon(audio.muted ? 'mute' : 'volume'));
+  };
+  btn.draw();
+  return btn;
+}
+/** Optionen am eigenen Namen. Das Menü hängt am body: Die Kopfzeile wird bei jeder Folie neu gebaut, es bleibt dabei offen */
+let options = null;
+function closeOptions(focus) {
+  if (!options) return;
+  options.off.abort();
+  options.el.remove();
+  options = null;
+  const btn = app.querySelector('.who-btn');
+  btn?.setAttribute('aria-expanded', 'false');
+  if (focus) btn?.focus();
+}
+function toggleOptions(btn) {
+  if (options) return closeOptions();
+  const at = btn.getBoundingClientRect(), off = new AbortController();
+  const el = h('div.sound-panel.who-menu', { role: 'dialog', 'aria-label': 'Optionen', style: { left: Math.max(8, at.left) + 'px', top: at.bottom + 8 + 'px' } },
+    h('strong', 'Ton auf diesem Gerät'), playerSoundControls());
+  options = { el, off };
+  document.body.append(el);
+  btn.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', (e) => { if (!el.contains(e.target) && !e.target.closest?.('.who-btn')) closeOptions(); }, { signal: off.signal });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOptions(true); }, { signal: off.signal });
+  addEventListener('resize', () => closeOptions(), { signal: off.signal });
+  el.querySelector('button')?.focus({ preventScroll: true });
 }
 
 // Außerhalb von #app bleibt der Zähler auch beim Wechsel der Frage erhalten.
@@ -518,11 +553,12 @@ function flyScore(gain, badge, value, prev, total, f, fmt) {
 }
 
 function topBar() {
+  const who = () => [avatar(me.name, state && state.avatar), h('span', me.name)];
   return h('header.s-top',
-    h('div.who', me && me.name ? [avatar(me.name, state && state.avatar), h('span', me.name), state && state.team != null && TEAMS[state.team] ? h('button.team-pill', { type: 'button', style: { '--c': TEAMS[state.team].color }, title: 'Dein Team – antippen und hochhalten', onclick: () => teamSheet() }, TEAMS[state.team].icon, h('span.lbl', ' ' + TEAMS[state.team].name)) : null] : h('a.logo', { href: '/' }, logoMark(), logoName())),
+    h('div.who', me && me.name ? [playerAudio ? h('button.who-btn', { type: 'button', title: 'Optionen', 'aria-label': `${me.name}: Optionen`, 'aria-haspopup': 'dialog', 'aria-expanded': String(!!options), onclick: (e) => toggleOptions(e.currentTarget) }, who(), icon('down')) : who(), state && state.team != null && TEAMS[state.team] ? h('button.team-pill', { type: 'button', style: { '--c': TEAMS[state.team].color }, title: 'Dein Team – antippen und hochhalten', onclick: () => teamSheet() }, TEAMS[state.team].icon, h('span.lbl', ' ' + TEAMS[state.team].name)) : null] : h('a.logo', { href: '/' }, logoMark(), logoName())),
     h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
       state && (state.qa || state.qaMuted) && !qaInline ? h('button.pill.qa-btn', { type: 'button', onclick: qaSheet, 'aria-label': 'Frage an die ‹Lehrkraft› stellen' }, qaIcon(), ' Frage') : null,
-      playerAudio ? h('button.pill.snd-btn',{type:'button',onclick:playerSoundDialog,'aria-label':'Ton auf diesem Gerät'},icon('music')) : null,
+      state?.phase === 'lobby' ? soundButton('.pill') : null,
       // Hell/Dunkel gibt es nur vor dem Beitreten (joinHead); in 3D stehen hier die Hilfen
       state?.world && wMode === 'hud' ? helpButton() : null));
 }
@@ -586,7 +622,9 @@ function qaSheet() {
 function joinHead(tour, logo = logoThemed(), fixed = false) {
   const lang = fixed ? null : langPick(); // fest: die Sprache wurde beim Start gewählt
   if (lang) lang.dataset.tour = 'join.lang';
-  return h('header.join-head', logo, h('div.join-tools', joinHelp(tour), lang, themeButton('button.btn.ghost.theme-corner')));
+  const sound = soundButton('.btn.ghost');
+  if (sound) sound.dataset.tour = 'join.sound';
+  return h('header.join-head', logo, h('div.join-tools', joinHelp(tour), sound, lang, themeButton('button.btn.ghost.theme-corner')));
 }
 /** „?“ beim Beitreten: Texte und Mechanik der Tutorials lädt erst der Klick, damit die Seite am Handy klein bleibt */
 let tourFiles = null;
@@ -793,6 +831,7 @@ function leave(msg, prefill = '') {
   me = null; state = null;
   syncScoreBadge(null);
   syncNoBadge(null);
+  closeOptions();
   playerAudio?.destroy(); playerAudio=null; soundState=null;
   launchCd.destroy();
   worldOff();

@@ -268,7 +268,7 @@ const TUTORIALS = {
     { t: 'lg.quick', show: 'lg.s1', h: 'Abkürzung', p: '„Sofort starten“ übernimmt Dauer und Optionen vom letzten Mal.' },
     { t: 'lg.dur', show: 'lg.s2', h: 'Dauer', p: 'Wähle eine Vorgabe oder gib eine eigene Zahl ein. Darunter steht, wann das Spiel endet. Verlängern geht später jederzeit.' },
     { t: 'lg.mix', show: 'lg.s2', h: 'Antworten mischen', p: 'Die Antworten stehen bei jedem Durchlauf an anderer Stelle. So hilft es nicht, sich nur die Position zu merken.' },
-    { t: 'lg.style', show: 'lg.s3', h: 'Farbe und Design', p: 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.' },
+    { t: 'lg.style', show: 'lg.s3', h: 'Farbe und Design', p: 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.' },
     { t: 'lg.go', show: 'lg.s3', h: 'Starten', p: 'Danach siehst du Beitritts-Code und Tabellen. Die Auswertung bleibt nach dem Ende 24 Stunden erhalten.' },
   ] },
   // Knopf in der Leiste unter den Tabellen: erklärt die Regeln auch vor allen am Beamer, deshalb an die Spielenden gerichtet
@@ -378,7 +378,7 @@ const TUTORIALS = {
   ] },
   settings: { title: 'Einstellungen', steps: [
     { t: 'set.color', h: 'Farbe', p: 'Die Farbe gilt für die ganze Präsentation und ändert sich sofort.' },
-    { t: 'set.design', h: 'Design', p: 'Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“.' },
+    { t: 'set.design', h: 'Design', p: 'Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.' },
     { t: 'set.levels', h: 'Schwierigkeitsstufen', p: 'Bis zu vier Fassungen mit eigenen Fragen. Beim Starten wählst du, welche Stufe ‹der Kurs› spielt.' },
   ] },
 
@@ -396,6 +396,7 @@ const TUTORIALS = {
     { t: 'join.code', h: 'Code eingeben', p: 'Den Code mit 6 Ziffern siehst du vorne auf der Leinwand. Nach der letzten Ziffer geht es von selbst weiter. Mit dem QR-Code brauchst du ihn nicht.' },
     { t: 'join.scan', h: 'QR-Code scannen', p: 'Öffnet die Kamera. Halte sie auf den QR-Code vorne, dann geht es von selbst weiter.' },
     { t: 'join.switch', h: 'Selbst etwas bauen', p: 'Unter „Erstellen“ baust du eigene Präsentationen und Quizze. Zum Mitmachen brauchst du das nicht.' },
+    { t: 'join.sound', h: 'Ton', p: 'Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.' },
     { t: 'join.lang', h: /*@title*/'Sprache', p: 'Hier stellst du die Sprache der Knöpfe und Hinweise um. Fragen und Folien bleiben, wie sie sind.' },
   ] },
   join: { title: 'Name und Avatar', steps: [
@@ -405,6 +406,7 @@ const TUTORIALS = {
     { t: 'join.remember', h: 'Beim nächsten Mal schneller', p: 'Mit dem Haken bei „Namen und Avatar merken“ speichert dieses Gerät beides für 90 Tage. Lass ihn weg, wenn auch andere das Gerät benutzen.' },
     { t: 'join.go', h: 'Mitmachen', p: '„Los geht’s“ bringt dich in die Sitzung.' },
     { t: 'join.other', h: 'Falsche Sitzung?', p: 'Über „Anderer Code“ kommst du zurück zur Eingabe.' },
+    { t: 'join.sound', h: 'Ton', p: 'Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.' },
     { t: 'join.lang', h: /*@title*/'Sprache', p: 'Hier stellst du die Sprache der Knöpfe und Hinweise um. Fragen und Folien bleiben, wie sie sind.' },
   ] },
   joinback: { title: 'Wieder dabei', steps: [
@@ -413,6 +415,7 @@ const TUTORIALS = {
     { t: 'back.other', h: 'Zurück', p: 'Der Pfeil führt zur Eingabe, falls du einen anderen Code hast.' },
     { t: 'back.edit', h: 'Ändern', p: 'Der Stift öffnet die Auswahl von Name, Avatar und Farbe.' },
     { t: 'back.forget', h: /*@title*/'Löschen', p: 'Der Papierkorb löscht den gemerkten Namen und den Avatar von diesem Gerät. Danach wählst du beides neu.' },
+    { t: 'join.sound', h: 'Ton', p: 'Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.' },
   ] },
 };
 

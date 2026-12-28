@@ -34,7 +34,7 @@ Zum Ausprobieren auf dem eigenen Rechner reicht [Node.js](https://nodejs.org) ab
 
 Fehler und Ideen kannst du als [Issue](https://github.com/R-D-Digital/quize/issues) melden. Bitte keine Daten von Schülerinnen und Schülern in Texte oder Bilder aufnehmen. Sicherheitslücken bitte nicht öffentlich melden, sondern an [info@quize.net](mailto:info@quize.net).
 
-Dieses Projekt enthält die ausgelieferte Fassung 1.0.143 und wird mit jeder Version neu geschrieben.
+Dieses Projekt enthält die ausgelieferte Fassung 1.0.144 und wird mit jeder Version neu geschrieben.
 
 ## Lizenz
 

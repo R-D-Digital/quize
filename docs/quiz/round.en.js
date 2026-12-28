@@ -112,7 +112,7 @@ function demoFinished(){
   };
   window.addEventListener('message',e=>{
     if(e.source!==parent || (location.protocol!=='file:' && e.origin!==location.origin) ||
-      ![...DESIGN_LIST,...GROUNDS].some(d=>d[0]===e.data?.design) || !THEME_LIST.some(t=>t[0]===e.data.theme))return;
+      !DESIGN_LIST.some(d=>d[0]===designKey(e.data?.design)) || !THEME_LIST.some(t=>t[0]===e.data.theme))return;
     lesson.theme=e.data.theme;
     lesson.design=e.data.design;
     state.theme=lesson.theme;state.design=lesson.design;
