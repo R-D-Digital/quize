@@ -420,10 +420,10 @@ function soundBar(el) {
   show();
   mute.focus({ preventScroll: true });
 }
-/** Rückfrage: Wer neu beitritt, fängt ohne Punkte an */
+/** Rückfrage; zurück geht es danach über die Karte auf der Beitrittsseite (lgCards in league.js) */
 function leaveBar(el) {
   const stay = optionBtn('.wm-close', 'close', 'Annuler', () => closeOptions(true));
-  optionBar(el, 'Quitter la session ?', h('div.wm-ask', { role: 'status' }, h('b', 'Quitter la session ?'), state?.score > 0 && !state.lg && !state.teamPace ? h('small', 'Vous perdrez vos points.') : null),
+  optionBar(el, 'Quitter la session ?', h('div.wm-ask', { role: 'status' }, h('b', 'Quitter la session ?'), state && state.phase !== 'ended' && !EMBED ? h('small', 'Vous pouvez continuer plus tard, votre progression reste.') : null),
     stay, optionBtn('.wm-go', 'check', 'Quitter', () => leave('')));
   stay.focus({ preventScroll: true });
 }
@@ -674,7 +674,7 @@ function joinHead(tour, logo = logoThemed(), fixed = false) {
   if (lang) lang.dataset.tour = 'join.lang';
   const sound = soundButton('.btn.ghost');
   if (sound) sound.dataset.tour = 'join.sound';
-  return h('header.join-head', logo, h('div.join-tools', joinHelp(tour), sound, lang, themeButton('button.btn.ghost.theme-corner')));
+  return h('header.join-head', logo, h('div.join-tools', tour ? joinHelp(tour) : null, sound, lang, themeButton('button.btn.ghost.theme-corner')));
 }
 /** „?“ beim Beitreten: Texte und Mechanik der Tutorials lädt erst der Klick, damit die Seite am Handy klein bleibt */
 let tourFiles = null;
@@ -717,6 +717,7 @@ function showJoin(prefill = '', err = '') {
     if (code.length !== 6) { errEl.textContent = 'Le code comporte 6 chiffres.'; input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); return; }
     btn.disabled = true;
     try {
+      if (await lgKnown(code)) return;
       const info = await api('/api/s/' + code);
       if (!EMBED && Lang.session(info, '/?c=' + code)) return; // Sprache der Sitzung oder Organisation, dann geht es dort weiter
       showName(code, info);
@@ -733,6 +734,7 @@ function showJoin(prefill = '', err = '') {
     !appPlayer && joinProfile() ? forgetJoin(() => showJoin(input.value.replace(/\D/g, ''))) : null,
   );
   const foot = h('p.s-foot', h('a', { href: QZ.url('/datenschutz') }, 'Confidentialité'), ' · ', h('a', { href: QZ.url('/impressum') }, 'Mentions légales'), ' · ', h('a', { href: QZ.url('/nutzungsbedingungen#melden') }, 'Signaler une infraction'), ' · ', h('a', { href: QZ.url('/licenses/index.html') }, 'Licence et code source'));
+  const again = lgCards();
   // Schülergruppen: auf diesem Gerät gemerkte eigene Präsentationen (Gruppenordner) direkt anbieten
   const mine = h('div.pupil-join-wrap');
   fetch(QZ.url('/api/pupil/items'), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => {
@@ -741,9 +743,9 @@ function showJoin(prefill = '', err = '') {
       me.items.map((x) => h('a.pupil-join-item', { href: '/teacher#/edit/' + x.surveyId },
         h('b', String(x.title || 'Sans titre').replace(/\*\*|__|\$/g, '')), h('small', icon('people'), ` ${x.group} · ${x.folder}`), h('span', icon('arrowRight'))))));
   }).catch(() => {});
-  app.replaceChildren(joinHead('joincode', h('a.logo', { href: '/' }, logoMark(), logoName())), h('main.s-main', h('div.s-center', form, mine, foot)));
+  app.replaceChildren(joinHead('joincode', h('a.logo', { href: '/' }, logoMark(), logoName())), h('main.s-main', h('div.s-center', again.top, form, again.rest, mine, foot)));
   Splash.arrive(); // Ladebild weg, sobald die Ansicht steht
-  if (!prefill) setTimeout(() => input.focus(), 50);
+  if (!prefill && !again.top.firstChild) setTimeout(() => input.focus(), 50); // mit Rückkehr-Karte keine Tastatur darüber
 }
 
 function switchProfile(code, draft = () => ({})) {
@@ -811,9 +813,10 @@ function showName(code, info = {}, edit = false, guest = false) {
 async function joinAs(code, name, avatar, info) {
   const key = info.league ? null : moderationKey(code, info.createdAt);
   const r = await api(`/api/s/${code}/join`, { body: { name, avatar, ...(key ? { dev: sessionId(key) } : {}) } });
-  const resume = { ...(appPlayer ? { since:appPlayer.since } : {}), code, pid: r.pid, token: r.token, key, origin: QZ.origin, until: info.endsAt || Date.now() + 2 * DAY_MS };
+  const resume = { ...(appPlayer ? { since:appPlayer.since } : {}), code, pid: r.pid, token: r.token, key, origin: QZ.origin, until: Date.now() + (info.league ? LG_STORE : 2 * DAY_MS) };
   me = { ...resume, name: r.name };
   store.set(SKEY, resume);
+  if (!EMBED) lgKeep(me, info);
   if (EMBED) parent.postMessage({ type: 'quize-probe-me', me }, location.origin); else history.replaceState(null, '', '/?c=' + code);
   requestWakeLock();
   vibrate(20);
@@ -865,14 +868,16 @@ function connStatus(s) {
     Splash.arrive(null, 0); // Hinweis zeigen statt endlos zu laden
     try {
       const info = await api(`/api/s/${me.code}?pid=${encodeURIComponent(me.pid)}&token=${encodeURIComponent(me.token)}`);
-      if (!info.member) leave('Vous n’êtes plus dans cette session. Rejoignez-la simplement de nouveau.', me.code);
+      if (!info.member) leave('Vous n’êtes plus dans cette session. Rejoignez-la simplement de nouveau.', me.code, true);
     } catch (e) {
-      if (e.status === 404) leave('Cette session est terminée.');
+      if (e.status === 404) leave('Cette session est terminée.', '', true);
     }
   }, 1500);
 }
-function leave(msg, prefill = '') {
+/** gone: Der Server kennt die Teilnahme nicht mehr oder sie soll weg, auch ein gemerktes Tabellen-Spiel (league.js) */
+function leave(msg, prefill = '', gone = false) {
   if (EMBED) return parent.postMessage({ type: 'quize-probe-exit' }, location.origin);
+  if (gone) lgForget(me);
   clearDeck();
   store.del(SKEY);
   if (stream) { stream.close(); stream = null; }
@@ -966,12 +971,14 @@ function onState(st) {
   if (st.w || st.w2) return worldPlayers(st); // 3D-Abenteuer: Positionen der Figuren
   if (st.react) return reactionRain(st.react); // Emojis der anderen im Warteraum
   if (st.arcadeLive) { if (state?.arcade?.id === st.arcadeLive) app.querySelector('.arcade-pad')?.syncLive?.(st.live); return; } // Spiel mit Spielleitung
-  if (st.kicked) return leave(st.banned ? 'Vous avez été exclu de cette session.' : 'Vous avez été retiré de la session.');
+  if (st.kicked) return leave(st.banned ? 'Vous avez été exclu de cette session.' : st.gone ? 'Cette session est terminée.' : 'Vous avez été retiré de la session.', '', true);
   syncClock(st.now);
   if (state && state.seq > st.seq) return; // veraltet
+  LearnMaps.use(st); // Vorschau und Spieler-Test: Stand kommt nicht über den Server
   state = st;
   if (st.phase === 'ended') { clearDeck(); if (st.ephemeral) { stream?.close(); stream = null; } }
   if (st.name && me) me.name = st.name;
+  lgSync(st);
   if (st.phase === 'ended' && me?.key) moderationIds(me.key);
   render();
   Splash.arrive(null, 0); // Neuladen mitten in der Sitzung: keine Zeit verlieren
@@ -1672,10 +1679,12 @@ function renderSlide(q, tasks) {
       h('div.big-emoji', icon('eye')), h('h1.q-title', 'Regardez le grand écran'), h('p', 'Les questions s’affichent ici automatiquement.')), tasks));
   }
   // Eigenes Tempo und Team-Pace: auch das Handy zeigt die Folie genau wie vorne, zum Wiedererkennen
-  const wide = WIDE.matches || !!state.self;
+  // Lernlandkarte: auf jedem Gerät als Karte. Hochkant und auf dem Handy quer stehen die Schilder als Liste über der Landschaft, sonst wären sie zu klein
+  const onMap = agendaMap(q), signs = onMap && (!LAND.matches || FLAT.matches);
+  const wide = WIDE.matches || !!state.self || onMap;
   // Bildschirmfüllend mit flacher Leiste; das Tabellen-Spiel (eigene Kopfleiste) und live das 3D-Abenteuer behalten den Rahmen
   const full = (WIDE.matches || LAND.matches) && !state.lg && (!state.world || !!state.self);
-  const key = `slide:${q.id}:${wide ? (full ? (FLAT.matches ? 'ff' : 'f') : 'w') : 'n'}:${state.self ? 's' : ''}:${(state.slideMaterial || []).map((m) => m.id).join(',')}:${tasks.map((t) => (t.myAnswer == null ? 0 : Array.isArray(t.myAnswer) ? t.myAnswer.length : 1)).join(',')}:${state.qa ? 1 : 0}`;
+  const key = `slide:${q.id}:${wide ? (full ? (FLAT.matches ? 'ff' : 'f') : 'w') + (signs ? 'l' : '') : 'n'}:${state.self ? 's' : ''}:${(state.slideMaterial || []).map((m) => m.id).join(',')}:${tasks.map((t) => (t.myAnswer == null ? 0 : Array.isArray(t.myAnswer) ? t.myAnswer.length : 1)).join(',')}:${state.qa ? 1 : 0}`;
   /** dieselbe Folie wie am Beamer (gleiche Bühne, gleicher Aufbau); Aufzählung im Takt der Lehrkraft.
    *  Was der Host nicht freigibt, bleibt unsichtbar an seinem Platz: titleOnly = nur Überschrift, Abschnitt und Gliederung,
    *  imgFront/frontBg = Bilder bzw. Hintergrundfoto nur vorne (Platzhalter mit denselben Maßen) */
@@ -1693,7 +1702,7 @@ function renderSlide(q, tasks) {
     if (bg && noBg) bg.classList.add('front-only');
     stage.append(h('div.st-inner', ...[bg, slideView(s, { zoomable: full && !noPics, stepped })].filter(Boolean)));
     syncSecBadge(stage, stage.firstChild, s, state.outline || []); // Gliederung: Abschnitt unten links wie vorne
-    return slideScreen(h('div.tab-stage.d-frame.screen-in' + (titleOnly ? '.title-only' : '') + (noPics ? '.no-pics' : ''), stage), tasks, full);
+    return slideScreen(h('div.tab-stage.d-frame.screen-in' + (signs ? '.map-list' : '') + (titleOnly ? '.title-only' : '') + (noPics ? '.no-pics' : ''), stage), tasks, full);
   };
   setScreen(key, () => {
     const agenda = q.layout === 'agenda', sources = q.layout === 'sources';
@@ -2816,3 +2825,17 @@ async function probeMode({ code, info, me: known, state: running }) {
 }
 
 // ---------------------------------------------------------------- Start
+/** Beim Laden keine Verbindung: warten und neu versuchen, statt die Teilnahme zu vergessen. true = neuer Code gewünscht */
+function waitForNet(saved) {
+  return new Promise((done) => {
+    let timer = 0;
+    const go = (stop) => { clearTimeout(timer); removeEventListener('online', again); if (stop) { showJoin(); } done(stop); };
+    const again = () => go(false);
+    setScreen('nonet', () => [joinHead(null, h('a.logo', { href: '/' }, logoMark(), logoName())), h('main.s-main', h('div.s-center', h('div.card.join-card.wb-card',
+      h('h1', 'Pas de connexion'), h('p.wb-kicker', 'Vous participez toujours. Dès que le serveur est joignable, la suite s’affiche ici.'), h('span.spinner'),
+      h('button.btn.primary.block', { type: 'button', onclick: again }, 'Réessayer'), h('button.btn.ghost.block', { type: 'button', onclick: () => go(true) }, 'Nouveau code'))))]);
+    Splash.arrive(Promise.resolve(), 0); // der Kringel hier gehört zur Ansicht
+    addEventListener('online', again);
+    timer = setTimeout(again, 4000);
+  });
+}

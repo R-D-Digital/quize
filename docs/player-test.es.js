@@ -253,6 +253,7 @@ window.PlayerTest = (() => {
     };
     let run = null, joined = null;
     const post = (m) => frame.contentWindow?.postMessage(m, location.origin);
+    const withMaps = (state) => state && { ...state, mapsOn: LearnMaps.on }; // Lernlandkarten gibt es im Test wie in der Sitzung
     const restart = () => { run?.destroy(); run = joined = null; frame.src = playerPage(lang || undefined); };
     /** Server-Rolle im lokalen Test. Die Zeit läuft wie sonst erst ab dem Beitreten */
     const local = (path, body = {}) => {
@@ -260,16 +261,17 @@ window.PlayerTest = (() => {
       if (!path.startsWith(`/api/s/${LOCAL}/`)) throw Object.assign(new Error('Esta sesión no existe (o ya no).'), { status: 404 });
       if (path.endsWith('/join')) {
         run?.destroy();
-        run = engine(deck, { mix, change, name: body.name, avatar: body.avatar, push: (state) => post({ type: 'quize-probe-state', state }) });
+        run = engine(deck, { mix, change, name: body.name, avatar: body.avatar, push: (state) => post({ type: 'quize-probe-state', state: withMaps(state) }) });
         if (account) keepProfile(body);
         return { pid: 'probe', token: '', name: body.name };
       }
-      return run ? run.call(path, body) : {};
+      const r = run ? run.call(path, body) : {};
+      return r.state ? { ...r, state: withMaps(r.state) } : r;
     };
     const onMsg = (e) => {
       const m = e.data;
       if (e.source !== frame.contentWindow || e.origin !== location.origin || !m) return;
-      if (m.type === 'quize-preview-ready') { post({ type: 'quize-probe', code: LOCAL, info: info(), me: joined, state: joined && run?.state() }); frame.focus(); }
+      if (m.type === 'quize-preview-ready') { post({ type: 'quize-probe', code: LOCAL, info: info(), me: joined, state: joined && withMaps(run?.state()) }); frame.focus(); }
       else if (m.type === 'quize-probe-me') joined = m.me; // nach dem Neuladen spielt dieselbe Person weiter
       else if (m.type === 'quize-probe-exit') route();
       else if (m.type === 'quize-probe-call') {

@@ -2340,13 +2340,23 @@ const agendaMap = (q) => !!(LearnMaps.on && q.layout === 'agenda' && q.map && q.
  *  Bilds (1920 × 1080), style.css rechnet sie auf die Bühne um. Die Bilder und das Aussehen der Schilder kommen vom Design (.gm-…) */
 function mapAgenda(q) {
   const items = q.agenda, n = items.length, land = q.map, paint = (box) => {
+    if (box.closest('.map-list')) return paint.list(box);
     const style = box.closest('[data-design]')?.dataset.design || '', R = MapRoutes.route(style, land, n);
-    const k = sizeOf(q.textSize), M = { W: 1920, H: 1080, s: 1, r: MapRoutes.wide(style), l: 3, ...(R.far ? { m: 124, b: 352, f: 33 } : n <= 3 ? { m: 206, b: 430, f: 44 } : { m: 180, b: 326, f: 36 }) };
+    const k = sizeOf(q.textSize), M = { W: 1920, H: 1080, s: 1, r: MapRoutes.wide(style), l: 3, ...(R.far ? n > 9 ? { m: 114, b: 384, f: 33 } : { m: 124, b: 440, f: 36 } : n <= 3 ? { m: 206, b: 430, f: 46 } : { m: 180, b: 332, f: 39 }) };
     MapRoutes.place(R, n, M);
     box.querySelector('.gm-bg').className = `gm-bg ${land}-${R.far ? 'weit' : 'nah'}`;
     for (const [key, v] of Object.entries({ m: M.m, b: M.b, f: M.f * k })) box.style.setProperty('--u' + key, v);
     [...box.querySelectorAll('.gm-spot')].forEach((li, i) => { li.style.setProperty('--px', R.spots[i][0].toFixed(1)); li.style.setProperty('--py', R.spots[i][1].toFixed(1)); });
     paint.fit(box);
+  };
+  // Handy und Tablet hochkant (student.js): Schilder als Liste über der Landschaft. Reicht der Platz nicht, wird der Rahmen höher (Handy) oder alles etwas kleiner
+  paint.list = (box) => {
+    const frame = box.closest('.map-list'), list = box.querySelector('.s-agenda'), fixed = !!frame.closest('.tab-full'), W = box.clientWidth, wide = W > box.clientHeight * 1.2;
+    box.querySelector('.gm-bg').className = `gm-bg ${land}-${n <= 5 ? 'nah' : 'weit'}`;
+    box.style.setProperty('--cols', !wide || n < 4 ? 1 : n < 9 ? 2 : 3);
+    const low = () => list.scrollHeight - list.clientHeight;
+    for (let z = 1; z > .55; z -= .04) { box.style.setProperty('--z', z.toFixed(2)); if (low() <= 1 || (!fixed && z < .93)) break; }
+    if (!fixed && low() > 1) frame.style.height = frame.clientHeight + low() + 4 + 'px';
   };
   // Lange Wörter bleiben ganz (Schrift kleiner), Schilder am unteren Rand rücken ins Bild. Gemessen ohne die Verkleinerung der Vorschaubilder
   paint.fit = (box) => {
@@ -2361,6 +2371,13 @@ function mapAgenda(q) {
       if (getComputedStyle(li).position !== 'absolute') continue;
       const s = li.getBoundingClientRect(), b = box.getBoundingClientRect(), z = b.height / H || 1, low = (Math.max(s.bottom, name.getBoundingClientRect().bottom) - b.bottom) / z + 12 * sk;
       if (low > 0) li.style.setProperty('--py', (parseFloat(li.style.getPropertyValue('--py')) - low / sk).toFixed(1));
+    }
+    // Schild ragt in einen anderen Ort oder ist abgeschnitten: Schrift Schritt für Schritt etwas kleiner
+    const spots = [...box.querySelectorAll('.gm-spot')], R = (e) => e.getBoundingClientRect(), hit = (a, b) => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+    for (let k = 0; k < 6; k++) {
+      const tight = spots.filter((li) => { const name = li.querySelector('.gm-name'), t = name.firstChild, r = R(name); return t.scrollHeight > t.clientHeight + parseFloat(getComputedStyle(t).fontSize) * .5 || spots.some((x) => x !== li && hit(r, R(x.querySelector('.gm-medal')))); });
+      if (!tight.length) break;
+      for (const li of tight) { const name = li.querySelector('.gm-name'); name.style.setProperty('--nf', ((parseFloat(name.style.getPropertyValue('--nf')) || 1) * .95).toFixed(3)); }
     }
   };
   const spots = h('ul.s-agenda.gm-map', items.map((x, i) => { const c = secColor(x); return h('li.gm-spot', { style: { ...c, '--lf': c['--sc'], '--lt': c['--sct'], '--li': i } },

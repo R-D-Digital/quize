@@ -1567,14 +1567,20 @@ function kiImages(tid) {
   return (Array.isArray(list) ? list : []).filter((x) => x && MEDIA_RE.test(x.media) && Date.now() - x.at < KIIMG_TTL && fs.existsSync(path.join(MEDIA, x.media)));
 }
 function saveKiImages(tid, list) { writeJson(kiImgFile(tid), list.slice(-KIIMG_MAX)); }
-/** Bild (schon in data/media) in die Ablage legen; gleiches Bild nur einmal */
-function addKiImage(tid, media, fileName, source) {
+/** Von einer Bild-KI? Übliche Dateinamen oder die Herkunftsangabe (C2PA/IPTC) in der Datei */
+const aiMade = (fileName, buf) => /^(ChatGPT[ _]Image|DALL.?E|Gemini_Generated_Image)/i.test(String(fileName || '')) || !!buf && buf.includes('trainedAlgorithmicMedia');
+/** Bild (schon in data/media) in die Ablage legen; gleiches Bild nur einmal. ai: von der KI erzeugt (wird am Bild gekennzeichnet) */
+function addKiImage(tid, media, fileName, source, ai) {
   const list = kiImages(tid);
+  let dim = null, buf = null;
+  try { buf = fs.readFileSync(path.join(MEDIA, media)); dim = imageSize(buf); } catch { /* egal */ }
+  ai = ai === true || aiMade(fileName, buf);
   const had = list.find((x) => x.media === media);
-  if (had) return had;
-  let dim = null;
-  try { dim = imageSize(fs.readFileSync(path.join(MEDIA, media))); } catch { /* egal */ }
-  const entry = { id: 'b' + crypto.randomBytes(4).toString('hex').slice(0, 6), media, name: str(fileName, 80) || 'Bild', w: dim ? dim.w : 0, h: dim ? dim.h : 0, at: Date.now(), ...(source ? { source } : {}) };
+  if (had) {
+    if (ai && !had.ai) { had.ai = true; saveKiImages(tid, list); }
+    return had;
+  }
+  const entry = { id: 'b' + crypto.randomBytes(4).toString('hex').slice(0, 6), media, name: str(fileName, 80) || 'Bild', w: dim ? dim.w : 0, h: dim ? dim.h : 0, at: Date.now(), ...(source ? { source } : {}), ...(ai ? { ai: true } : {}) };
   list.push(entry);
   saveKiImages(tid, list);
   return entry;
@@ -3865,6 +3871,7 @@ function gcMedia() {
   if (konten.locked.size) return; // Logo einer gesperrten Organisation unbekannt → lieber nichts löschen
   scan(JSON.stringify(konten.orgs)); // Logos der Organisationen
   for (const s of sessions.values()) scan(JSON.stringify(s.survey));
+  if (league.media) scan(league.media()); // Tabellen-Spiele, auch beendete: lassen sich wieder öffnen
   let removed = 0;
   for (const dir of [MEDIA, MATERIAL]) for (const f of fs.readdirSync(dir)) {
     if (used.has(f)) continue;
@@ -4366,6 +4373,7 @@ const league = SESSION_ONLY ? { has: () => false } : require('./league')({
   DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
   deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
+  hostGone: (tid) => !konten.locked.size && !teachers[tid], // Konto gelöscht (auch über admin.js): Spiele samt Ergebnissen weg
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
 const collect = SESSION_ONLY ? { has: () => false } : require('./collect')({
@@ -5629,7 +5637,7 @@ route('GET', '/api/s/:code', (req, res, { params, query, teacher }) => {
   const s = sessions.get(params.code);
   if (!s || (s.phase === 'ended' && !query.get('pid'))) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
   const member = studentAuth(s, query.get('pid'), query.get('token'));
-  send(res, 200, { title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, member: !!member, name: member?.name,
+  send(res, 200, { title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
     theme: s.survey.theme || null, design: s.world ? null : s.survey.design || null, ...playOf(teacher) }); // Design schon beim Beitreten
 });
 route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {

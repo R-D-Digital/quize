@@ -1,6 +1,6 @@
 {
   "name": "quize",
-  "version": "1.0.146",
+  "version": "1.0.147",
   "description": "Datenschutzfreundliches Live-Umfrage- und Quiz-Tool für Schulen",
   "main": "server.js",
   "private": true,

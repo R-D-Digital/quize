@@ -564,12 +564,13 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     {
       name: 'import_chat_images',
       title: 'Bilder aus dem Chat übernehmen',
-      description: 'Übergibt Bilder, die die ‹Lehrkraft:Konto› in diesen Chat hochgeladen hat, an QuizE (Bilder-Ablage). Funktioniert in ChatGPT; liefert je Bild eine ID für "uploadedImage". Klappt es nicht, list_uploaded_images verwenden und die ‹Lehrkraft:Konto› um das Hochladen dort bitten.',
+      description: 'Übergibt Bilder aus diesem Chat an QuizE (Bilder-Ablage): Bilder, die die ‹Lehrkraft:Konto› hochgeladen hat, und Bilder, die du selbst in diesem Chat erzeugt hast (dann generated: true). Möchte die ‹Lehrkraft:Konto› erzeugte Bilder in QuizE, erst die Bilder erzeugen, dann dieses Werkzeug mit den Bilddateien aufrufen. Funktioniert in ChatGPT; liefert je Bild eine ID für "uploadedImage". Klappt es nicht, der Anweisung in der Antwort folgen (Bilder-Ablage).',
       inputSchema: {
         type: 'object',
         properties: {
+          generated: { type: 'boolean', description: 'true = diese Bilder hast du (die KI) erzeugt. QuizE kennzeichnet sie am Bild als „KI-generiert“. Hochgeladene und erzeugte Bilder getrennt übergeben' },
           files: {
-            type: 'array', minItems: 1, maxItems: 20, description: 'Die Bilddateien aus dem Chat',
+            type: 'array', minItems: 1, maxItems: 20, description: 'Die Bilddateien aus dem Chat (hochgeladen oder von dir erzeugt)',
             items: {
               type: 'object',
               properties: { download_url: { type: 'string' }, file_id: { type: 'string' }, mime_type: { type: 'string' }, file_name: { type: 'string' } },
@@ -724,6 +725,17 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       return { type: 'image', data: buf.toString('base64'), mimeType: type };
     } catch { return null; }
   }
+  // Kennzeichnung erzeugter Bilder im Bildnachweis; die KI darf sie in der Sprache des Materials schreiben (AI-generated …)
+  const AI_CREDIT = 'KI-generiert', isAiCredit = (s) => /(^|[^\p{L}])(KI|AI|IA)(?!\p{L})/u.test(String(s || ''));
+  /** Bildnachweis eines Elements um die Kennzeichnung ergänzen. ai: je Bild des Elements, ob es erzeugt ist */
+  function markAi(credit, ai) {
+    const text = String(credit || '').trim();
+    if (!ai.some(Boolean)) return credit;
+    if (!text) return AI_CREDIT;
+    const parts = text.split(' / ');
+    if (parts.length === ai.length) return parts.map((p, i) => (ai[i] && !isAiCredit(p) ? [p.trim(), AI_CREDIT].filter(Boolean).join(' · ') : p)).join(' / ');
+    return isAiCredit(text) ? text : `${text} / ${AI_CREDIT}`;
+  }
   /** Eigene Bilder (uploadedImage, "upload:<ID>") einsetzen, zuschneiden und drehen – vor absorbMedia */
   function resolveUploads(tid, list) {
     const warnings = [];
@@ -733,27 +745,33 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     list.forEach((q, i) => {
       if (!q || typeof q !== 'object') return;
       const warn = (m) => warnings.push(`Element ${i + 1}: ${m}`);
+      let aiMain = false;
+      const aiOptions = [];
       const up = q.uploadedImage != null ? q.uploadedImage : q.uploadId;
       if (up != null && String(up).trim()) {
         const e = inbox.get(String(up).trim());
         if (!e) warn(`Bild „${String(up).slice(0, 30)}“ ist nicht (mehr) in der Bilder-Ablage – list_uploaded_images aufrufen`);
-        else q.image = cut(e.media, q.crop, q.rotate, warn);
+        else { q.image = cut(e.media, q.crop, q.rotate, warn); aiMain = !!e.ai; }
       } else if ((q.crop || q.rotate) && typeof q.image === 'string' && app.MEDIA_RE.test(q.image)) q.image = cut(q.image, q.crop, q.rotate, warn);
       if (q.uploadedImage2 != null && String(q.uploadedImage2).trim()) {
         const e2 = inbox.get(String(q.uploadedImage2).trim());
         if (!e2) warn(`Bild „${String(q.uploadedImage2).slice(0, 30)}“ ist nicht (mehr) in der Bilder-Ablage – list_uploaded_images aufrufen`);
-        else q.image2 = e2.media;
+        else { q.image2 = e2.media; q.credit2 = markAi(q.credit2, [e2.ai]); }
       }
       for (const k of ['uploadedImage', 'uploadId', 'crop', 'rotate', 'uploadedImage2']) delete q[k];
       if (Array.isArray(q.optionImages)) {
-        q.optionImages = q.optionImages.map((x) => {
+        q.optionImages = q.optionImages.map((x, j) => {
           const m = typeof x === 'string' && /^upload:([\w-]+)(?:@([\d.]+),([\d.]+),([\d.]+),([\d.]+))?$/.exec(x.trim());
           if (!m) return x;
           const e = inbox.get(m[1]);
           if (!e) { warn(`Antwortbild „${m[1]}“ ist nicht in der Bilder-Ablage`); return ''; }
+          aiOptions[j] = !!e.ai;
           return m[2] ? cut(e.media, { x: m[2], y: m[3], w: m[4], h: m[5] }, 0, warn) : e.media;
         });
       }
+      // Reihenfolge wie im Bildnachweis: erst das Bild des Elements, dann die Antwortbilder (ohne leere)
+      const hasMain = q.image || q.svg || q.imageUrl;
+      if (aiMain || aiOptions.some(Boolean)) q.credit = markAi(q.credit, [...(hasMain ? [aiMain] : []), ...(Array.isArray(q.optionImages) ? q.optionImages : []).map((x, j) => (x ? !!aiOptions[j] : null)).filter((x) => x !== null)]);
     });
     return warnings;
   }
@@ -803,7 +821,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const list = app.kiImages(tid);
       const lines = list.length
         ? [`${list.length} Bild${list.length === 1 ? '' : 'er'} in der Bilder-Ablage der ‹Lehrkraft:Konto› (neueste zuletzt). Im Element "uploadedImage" mit der ID verwenden, bei Bedarf mit "crop" (Prozent) und "rotate":`, '',
-          ...list.map((x) => `- ${x.id}: ${x.name}${x.w ? ` (${x.w}×${x.h} px${x.w > x.h * 1.15 ? ', Querformat' : x.h > x.w * 1.15 ? ', Hochformat' : ''})` : ''}, hochgeladen ${new Date(x.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`),
+          ...list.map((x) => `- ${x.id}: ${x.name}${x.w ? ` (${x.w}×${x.h} px${x.w > x.h * 1.15 ? ', Querformat' : x.h > x.w * 1.15 ? ', Hochformat' : ''})` : ''}${x.ai ? ', KI-generiert' : ''}, hochgeladen ${new Date(x.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`),
           '', `Weitere Bilder lädt die ‹Lehrkraft:Konto› hier hoch: ${link}`]
         : ['Die Bilder-Ablage ist leer.', `Bitte die ‹Lehrkraft:Konto›, ihre Bilder hier hochzuladen (ziehen oder auswählen): ${link}`, 'Danach auf ihre Rückmeldung warten und list_uploaded_images erneut aufrufen.'];
       const content = [{ type: 'text', text: lines.join('\n') }];
@@ -824,23 +842,31 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const link = `${base(req)}/teacher#/ki-bilder`;
       if (!files.length) return toolError(`Keine Dateien übergeben. Alternativ die ‹Lehrkraft:Konto› bitten, die Bilder hier hochzuladen: ${link}`);
       if (app.limited('mcpimg:' + tid, 150, 3600e3)) return toolError('Zu viele Bilder in kurzer Zeit. Bitte später erneut.');
+      const generated = a.generated === true;
       const done = [], failed = [];
       for (const f of files) {
-        const url = f && typeof f === 'object' ? String(f.download_url || '') : '';
-        const label = (f && (f.file_name || f.file_id)) || 'Bild';
-        if (!/^https:\/\//i.test(url)) { failed.push(`${label}: kein Download-Link`); continue; }
+        // Erzeugte Bilder kommen aus ChatGPT manchmal nur als interner Pfad (/mnt/data/…) oder bloße Datei-ID an
+        const url = f && typeof f === 'object' ? String(f.download_url || '') : String(f || '');
+        const label = String((f && (f.file_name || f.file_id)) || (typeof f === 'string' && f) || 'Bild').slice(0, 120);
+        if (!/^https:\/\//i.test(url)) { failed.push(`${label}: kein Download-Link${url ? ' (nur ein interner Pfad oder eine Datei-ID)' : ''}`); continue; }
         try {
           const media = await app.fetchImage(url);
           if (media.endsWith('.svg')) { failed.push(`${label}: Grafiken (SVG) bitte direkt als "svg" einsetzen`); continue; }
-          done.push(app.addKiImage(tid, media, f.file_name || 'Bild aus dem Chat', 'chat'));
+          done.push(app.addKiImage(tid, media, f.file_name || (generated ? 'Erzeugtes Bild' : 'Bild aus dem Chat'), 'chat', generated));
         } catch (e) { failed.push(`${label}: ${e.message}`); }
       }
       const lines = [];
       if (done.length) {
         lines.push('In QuizE übernommen – im Element "uploadedImage" mit dieser ID verwenden (bei Bedarf "crop"/"rotate"):', ...done.map((x) => `- ${x.id}: ${x.name}${x.w ? ` (${x.w}×${x.h} px)` : ''}`));
-        lines.push('', 'Bitte der ‹Lehrkraft:Konto› mitteilen: Sie darf nur Bilder verwenden, an denen sie die Rechte hat (eigene Fotos, freie Lizenz oder erlaubte Nutzung; erkennbare Personen nur mit Einwilligung). Mit dem Hochladen bestätigt sie das.');
+        if (done.some((x) => x.ai)) lines.push('', `Erzeugte Bilder kennzeichnet QuizE beim Einsetzen selbst im Bildnachweis („${AI_CREDIT}“). Ist das Material nicht auf Deutsch, gib "credit" in dessen Sprache an (z. B. "AI-generated"). Bitte die ‹Lehrkraft:Konto›, die Bilder kurz auf fachliche Fehler zu prüfen.`);
+        if (done.some((x) => !x.ai)) lines.push('', 'Bitte der ‹Lehrkraft:Konto› mitteilen: Sie darf nur Bilder verwenden, an denen sie die Rechte hat (eigene Fotos, freie Lizenz oder erlaubte Nutzung; erkennbare Personen nur mit Einwilligung). Mit dem Hochladen bestätigt sie das.');
       }
-      if (failed.length) lines.push('', 'Nicht übernommen:', ...failed.map((x) => '- ' + x), '', `Dann die ‹Lehrkraft:Konto› bitten, diese Bilder hier hochzuladen: ${link}, und danach list_uploaded_images aufrufen.`);
+      if (failed.length && generated) {
+        lines.push('', 'Nicht übernommen:', ...failed.map((x) => '- ' + x), '',
+          '1. Rufe import_chat_images für diese Bilder genau einmal erneut auf und übergib die Bilddatei selbst, keinen Pfad als Text. Bilder nicht neu erzeugen, nicht als Base64 senden.',
+          `2. Klappt auch das nicht: Lege die Präsentation ohne diese Bilder an und sage der ‹Lehrkraft:Konto› ehrlich, dass die Übergabe nicht geklappt hat. Bitte sie, die Bilder aus dem Chat zu speichern und hier hochzuladen: ${link}`,
+          `3. Nach ihrer Rückmeldung: list_uploaded_images aufrufen und die Bilder mit update_presentation einsetzen, dabei "credit": "${AI_CREDIT}" angeben (in der Sprache des Materials).`);
+      } else if (failed.length) lines.push('', 'Nicht übernommen:', ...failed.map((x) => '- ' + x), '', `Dann die ‹Lehrkraft:Konto› bitten, diese Bilder hier hochzuladen: ${link}, und danach list_uploaded_images aufrufen.`);
       return { content: [{ type: 'text', text: lines.join('\n') }], structuredContent: { images: done.map(({ id, name, w, h }) => ({ id, name, width: w, height: h })), failed, uploadUrl: link }, ...(done.length ? {} : { isError: true }) };
     }
     if (name === 'list_presentations') {
@@ -900,6 +926,8 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           // Titel der Bilder gehört zum Bild: nur behalten, solange es dasselbe ist
           const same = (k) => q[k] === o[k] && JSON.stringify(q[k === 'image' ? 'optionImages' : k]) === JSON.stringify(o[k === 'image' ? 'optionImages' : k]);
           for (const [k, t] of [['image', 'creditTitle'], ['image2', 'credit2Title'], ['optionImages', 'optionCredits']]) if (o[t] && q[t] === undefined && same(k)) keep[t] = o[t];
+          // Kennzeichnung „KI-generiert“ geht nicht verloren, wenn die KI den Nachweis beim Ändern weglässt
+          for (const [k, t] of [['image', 'credit'], ['image2', 'credit2']]) if (isAiCredit(o[t]) && q[t] === undefined && same(k)) keep[t] = o[t];
           return { ...q, ...keep };
         });
         noNotes(questions);
@@ -944,7 +972,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
   const serverInfo = () => ({ name: 'quize', title: `QuizE – ${config.schoolName || 'Plattform'}`, version: require('./package.json').version });
   const instructions = (kind) => Words.text(`QuizE ist das Live-Abstimmungstool der ‹Schule› „${config.schoolName || ''}“. Rufe vor dem Erstellen get_authoring_guide mit ${{ school: 'Thema, Fach, Klasse, Bundesland', uni: 'Thema, Fach, Studienphase' }[kind] || 'Thema'}${kind === 'other' ? '' : ', Niveau'} und art auf (presentation = Folien mit Fragen, slides = nur Folien, quiz, survey = Umfrage, video = Video-Quiz). Folge der Anleitung. Eine Gliederung (outline) hilft bei mehreren Themenblöcken, bei Quizzen meist weglassen. 
 Gibt die ‹Lehrkraft:Konto› ein Video an (Link, Datei oder Transkript), erstelle ein Video-Quiz: get_authoring_guide mit art "video" erklärt den Ablauf und wie du gute Stellen für Fragen findest. Setze Zeitpunkte nur nach Inhalt, den du wirklich kennst. Fehlt er dir, bitte um das Transkript mit Zeitangaben.
-Nutze kontext und einsatz für Material aus dem Gespräch. Verwende Bilder nur, wenn sie das Verständnis fördern. Eigene Bilder der ‹Lehrkraft:Konto› haben Vorrang (import_chat_images oder list_uploaded_images). Zeichne Skizzen als svg und suche Fotos mit search_images. Erfinde keine Dateinamen. Lückentexte als gap mit [Lücken] in text anlegen. Wo der Inhalt es hergibt, statt Multiple Choice auch match (Paare), group (Kategorien), ranking mit quiz: true (richtige Reihenfolge) oder quiz mit multi: true (mehrere richtige) nutzen. Erstelle mit create_presentation und nenne den Editor-Link. Lösche nie etwas.
+Nutze kontext und einsatz für Material aus dem Gespräch. Verwende Bilder nur, wenn sie das Verständnis fördern. Eigene Bilder der ‹Lehrkraft:Konto› haben Vorrang (import_chat_images oder list_uploaded_images). Wünscht sie von dir erzeugte Bilder: erst erzeugen, dann mit import_chat_images (generated: true) übergeben. Zeichne Skizzen als svg und suche Fotos mit search_images. Erfinde keine Dateinamen. Lückentexte als gap mit [Lücken] in text anlegen. Wo der Inhalt es hergibt, statt Multiple Choice auch match (Paare), group (Kategorien), ranking mit quiz: true (richtige Reihenfolge) oder quiz mit multi: true (mehrere richtige) nutzen. Erstelle mit create_presentation und nenne den Editor-Link. Lösche nie etwas.
 Vorhandene Präsentationen siehst und änderst du nur, wenn die ‹Lehrkraft:Konto› sie freigegeben hat; selbst angelegte sind 2 Stunden lang frei. ${HOW_TO_SHARE}`, kind);
   const META = () => ({ 'io.modelcontextprotocol/serverInfo': serverInfo() });
   const rpcError = (id, code, message, data) => ({ jsonrpc: '2.0', id: id == null ? null : id, error: { code, message, ...(data ? { data } : {}) } });

@@ -3703,16 +3703,17 @@ async function dashboard() {
     };
     const chip = (icon, text, title = '') => h('span.lc-chip', { title }, h('span', { 'aria-hidden': 'true' }, icon), text);
     const act = async (card, fn) => { card.classList.add('busy'); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { loadLive(); api('/api/results').then((rs) => { results = rs; if (alive()) { drawTabs(); drawHistory(); } }).catch(() => {}); } };
-    const card = ({ kind, icon, state, stateCls, name, sub, chips, open, openLabel, extra }) => {
+    const card = ({ kind, icon, state, stateCls, name, sub, chips, open, openLabel, extra, done = false }) => {
       const el = h('article.live-card.lc-' + kind,
         h('div.lc-top', h('span.lc-kind', h('span', { 'aria-hidden': 'true' }, icon), kind === 'lg' ? 'Tabellen-Spiel' : kind === 'col' ? 'Einsammeln' : kind === 'self' ? 'Eigenes Tempo' : 'Live'),
           h('span.lc-state.' + stateCls, h('i', { 'aria-hidden': 'true' }), state)),
         h('button.lc-name', { type: 'button', onclick: open, title: openLabel }, h('b', name), sub ? h('small', sub) : null),
         h('div.lc-chips', chips.filter(Boolean)),
         h('div.lc-acts', h('button.btn.primary.small', { type: 'button', onclick: open }, openLabel), extra ? extra(() => el) : null));
+      el.done = done;
       return el;
     };
-    const cards = [
+    const all = [
       ...sess.map((s) => card({
         kind: s.mode === 'self' ? 'self' : 'live', icon: s.mode === 'self' ? icon('pace') : icon('zap'),
         state: s.phase === 'lobby' ? 'Warteraum' : 'läuft', stateCls: s.phase === 'lobby' ? 'wait' : 'on',
@@ -3732,19 +3733,19 @@ async function dashboard() {
       ...lgs.map((l) => {
         const ended = l.phase === 'ended';
         return card({
-          kind: 'lg', icon: ended ? icon('flag') : icon('trophy'), state: ended ? 'beendet' : 'läuft', stateCls: ended ? 'off' : 'on',
+          kind: 'lg', done: ended, icon: ended ? icon('flag') : icon('trophy'), state: ended ? 'beendet' : 'läuft', stateCls: ended ? 'off' : 'on',
           name: plain(l.title), sub: l.tiers && l.tiers.length ? l.tiers.join(' · ') : '',
           chips: [ended ? null : chip(icon('key-round'), formatCode(l.code), 'Beitritts-Code'), chip(icon('person'), `${l.players} dabei`), l.createdAt && !ended ? chip(icon('clock'), since(l.createdAt)) : null,
-            ended ? chip(icon('hourglass'), 'Auswertung bis ' + when(l.endedAt + 24 * 3600e3, { weekday: 'short', hour: '2-digit', minute: '2-digit' }), 'Danach wird sie automatisch gelöscht')
+            ended ? chip(icon('hourglass'), 'Auswertung bis ' + when(l.keepUntil || l.endedAt + 24 * 3600e3, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'Danach wird sie automatisch gelöscht')
               : chip(icon('hourglass'), 'bis ' + when(l.endsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))],
           open: () => go('#/league/' + l.code), openLabel: ended ? 'Auswertung' : 'Öffnen',
           extra: (el) => ended
             ? h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Auswertung jetzt löschen', onclick: async () => {
-              if (!(await confirmBox(`Auswertung von „${plain(l.title)}“ jetzt löschen? Das lässt sich nicht rückgängig machen.`))) return;
+              if (!(await confirmBox(`Auswertung von „${plain(l.title)}“ jetzt löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.`))) return;
               act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'delete' } }));
             } }, icon('trash'), ' Löschen')
-            : h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Tabellen-Spiel beenden – die Auswertung bleibt 24 Stunden', onclick: async () => {
-              if (!(await confirmBox(`Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt 24 Stunden.`, 'Beenden'))) return;
+            : h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Tabellen-Spiel beenden – die Auswertung bleibt 14 Tage', onclick: async () => {
+              if (!(await confirmBox(`Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt 14 Tage.`, 'Beenden'))) return;
               act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')));
             } }, '■ Beenden'),
         });
@@ -3760,10 +3761,11 @@ async function dashboard() {
         } }, '■ Beenden'),
       })),
     ];
+    const cards = all.filter((c) => !c.done), doneCards = all.filter((c) => c.done); // beendete Tabellen-Spiele bleiben 14 Tage und stehen für sich
     const long = sess.some((s) => s.mode === 'self') || lgs.some((l) => l.phase !== 'ended');
     live.replaceChildren(...(cards.length ? [h('div.live-head', h('h2', h('span.dot-live'), 'Läuft gerade'), h('span.lc-count', String(cards.length))),
-      !window.LocalWork && long ? h('p.muted.live-note', 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende.') : null,
-      h('div.live-grid', cards)] : []));
+      !window.LocalWork && long ? h('p.muted.live-note', 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Nach dem Ende bleiben Ergebnisse 24 Stunden, bei Tabellen-Spielen 14 Tage.') : null,
+      h('div.live-grid', cards)] : []), ...(doneCards.length ? [h('div.live-head', h('h2', 'Beendete Tabellen-Spiele'), h('span.lc-count', String(doneCards.length))), h('div.live-grid', doneCards)] : []));
     liveItems = [
       ...sess.map((s) => ({ id: 's:' + s.code, kind: s.mode === 'self' ? 'Eigenes Tempo' : 'Live', name: plain(s.name || s.survey || s.title),
         sub: s.mode === 'self' ? `${s.participants} teilgenommen · ${s.online || 0} aktiv` : s.phase === 'lobby' ? `Warteraum · ${s.participants} dabei` : `${s.participants} dabei`, open: () => go('#/present/' + s.code), openLabel: 'Fortsetzen' })),
@@ -8206,7 +8208,7 @@ function previewDeck() {
 function studentPreviewState(list, i, survey, full = false) {
   const pub = (x) => { const { correct, keptCorrect, notes, video, start, end, ...rest } = publicTask(x); return rest; };
   const q = list[i];
-  const st = { role: 'student', world: false, title: survey.title, theme: survey.theme, design: survey.design || null, qa: false, name: 'Max', ...(user?.answersFree ? { answersFree: true } : {}),
+  const st = { role: 'student', mapsOn: LearnMaps.on, world: false, title: survey.title, theme: survey.theme, design: survey.design || null, qa: false, name: 'Max', ...(user?.answersFree ? { answersFree: true } : {}),
     ...(full ? { fullSlides: true, outline: sectionList(survey.outline, list) } : {}),
     index: i, total: list.length, no: slideNo(list, i), count: slideCount(list), phase: 'open', question: pub(q), deadline: 0, startsAt: 0, score: 0, myAnswer: null };
   if (q.type === 'content' && q.mini) { st.phase='mini'; st.miniBreak='intro'; }

@@ -224,7 +224,7 @@ function lgEnded() {
   const lg = state.lg;
   const tb = lg.table;
   const medal = tb && tb.rank <= 3 && tb.score > 0;
-  if (setScreen('lg:end:' + JSON.stringify([tb, lg.surveys]), () => shell(h('div.lg-home.screen-in.lg-end' + (medal ? '.winner' : ''),
+  if (setScreen('lg:end:' + JSON.stringify([tb, lg.surveys, lg.keepUntil]), () => shell(h('div.lg-home.screen-in.lg-end' + (medal ? '.winner' : ''),
     h('div.s-center', h('div.big-emoji' + (medal ? '.medal' : ''), medal ? ['🥇', '🥈', '🥉'][tb.rank - 1] : '🏁'), h('h2', medal ? (tb.rank === 1 ? 'Platz 1 – gewonnen!' : `Platz ${tb.rank}!`) : 'Das Tabellen-Spiel ist vorbei'),
       tb ? null : h('p', 'Du hast kein Ergebnis abgegeben.')),
     lgTableCard(true),
@@ -235,9 +235,126 @@ function lgEnded() {
         h('div.lg-q-t', rich('b', s.title), lg.levels ? h('small', t.name + (t.w < 1 ? ` · zählt ${lgShare(t.w)} %` : '')) : null,
           h('small.lg-q-best', '⭐ ', h('b', lgN(x.best.pts)), ` / ${lgN(x.max)} Punkte`)));
     }))),
-    h('div.s-center', h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code')))))) {
+    h('div.s-center', lg.keepUntil && !EMBED ? h('p.muted.lg-keep', `Dein Ergebnis kannst du auf diesem Gerät bis ${lgDay(lg.keepUntil)} wieder ansehen.`) : null,
+      h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'),
+      lg.keepUntil && !EMBED ? h('button.btn.ghost.lg-drop', { type: 'button', onclick: () => { const g = me; lgRemove(g, () => leave('', '', true)); } }, icon('trash'), ' Vom Gerät entfernen') : null))))) {
     if (medal) { confetti({ count: tb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
     store.del(SKEY);
     if (wakeLock) wakeLock.release().catch(() => {});
   }
+}
+
+// ===================================================== Wieder einsteigen: auf diesem Gerät gemerkte Tabellen-Spiele und Sitzungen
+/* Ein Tabellen-Spiel läuft über Tage und die Ergebnisse bleiben danach noch eine Weile auf dem Server. Deshalb merkt sich das Gerät jede
+ * Teilnahme für sich (Code, Titel, zufällige Zugangsdaten, kein Name), auch wenn es zwischendurch in einer anderen Sitzung war.
+ * Dasselbe gilt für laufende Sitzungen (live: true), aber nur bis zu deren Ende und höchstens 2 Tage nach dem Beitritt.
+ * Gelöscht wird ein Eintrag, sobald der Server ihn nicht mehr kennt, ein Tabellen-Spiel sonst spätestens LG_STORE nach dem letzten Kontakt
+ * (längste Spielzeit + Aufbewahrung, siehe MAX_MIN und KEEP_MS in league.js auf dem Server). */
+const LG_GAMES = 'ms:games', LG_KEEP = 14 * 864e5, LG_STORE = 44 * 864e5, LG_LIVE = 2 * 864e5;
+/** In der App sieht jedes Profil nur seine Einträge, ein Gast nur die seit seiner Auswahl */
+const lgWho = () => (appPlayer ? appPlayer.id || 'gast:' + (appPlayer.since || 0) : '');
+const lgStored = () => { const l = store.get(LG_GAMES, []); return Array.isArray(l) ? l.filter((g) => g && g.pid && g.until > Date.now()) : []; };
+const lgSame = (a, b) => a.code === b.code && a.pid === b.pid && a.origin === b.origin;
+const lgGames = (code) => lgStored().filter((g) => g.origin === QZ.origin && (g.who || '') === lgWho() && (!code || g.code === code));
+function lgWrite(list) { if (list.length) store.set(LG_GAMES, list.slice(-30)); else store.del(LG_GAMES); }
+const lgForget = (g) => { if (g && lgStored().some((x) => lgSame(x, g))) lgWrite(lgStored().filter((x) => !lgSame(x, g))); };
+/** Teilnahme merken oder auffrischen; info = Stand vom Server ({ league, title, endsAt, over, keepUntil }) */
+function lgKeep(g, info) {
+  const all = lgStored(), old = all.find((x) => lgSame(x, g)), live = !info.league, now = Date.now();
+  const over = !!info.over, ends = live ? 0 : info.endsAt || old?.endsAt || now, until = live ? old?.until || now + LG_LIVE : now + LG_STORE;
+  const next = { code: g.code, pid: g.pid, token: g.token, origin: g.origin, who: lgWho(), title: info.title || old?.title || '', over, endsAt: ends, keep: live ? until : info.keepUntil || ends + LG_KEEP, until, ...(live ? { live, key: g.key } : {}) };
+  const same = old && ['title', 'over', 'endsAt', 'keep'].every((k) => old[k] === next[k]) && next.until - old.until < 36e5;
+  if (!same) lgWrite(old ? all.map((x) => (x === old ? next : x)) : [...all, next]);
+  return next;
+}
+/** Neuer Stand: Endzeit, Verlängerung und Ende des Tabellen-Spiels übernehmen. Läuft es (wieder), geht es nach dem Neuladen hier weiter.
+ *  Eine beendete Sitzung wird vergessen */
+function lgSync(st) {
+  if (EMBED || PREVIEW || !me?.token || !me.origin) return;
+  if (!st.lg) { if (st.phase === 'ended') lgForget(me); return; }
+  const g = lgKeep(me, { league: true, title: st.lg.title, endsAt: st.lg.endsAt, over: st.lg.ended, keepUntil: st.lg.keepUntil });
+  if (g.over) return;
+  const cur = store.get(SKEY);
+  if (!cur || (lgSame(cur, g) && g.until - cur.until > 36e5)) store.set(SKEY, lgResume(g));
+}
+const lgResume = (g) => ({ ...(appPlayer ? { since: appPlayer.since } : {}), code: g.code, pid: g.pid, token: g.token, key: g.key ?? null, origin: g.origin, until: g.live ? g.until : Date.now() + LG_STORE });
+/** Gibt es die Teilnahme noch? { info } vom Server, null = beendet, gelöscht oder entfernt (Eintrag verschwindet). Ohne Verbindung wirft es */
+async function lgPeek(g) {
+  try {
+    const info = await api(`/api/s/${g.code}?pid=${encodeURIComponent(g.pid)}&token=${encodeURIComponent(g.token)}`);
+    if (info.member && !info.ended) { lgKeep(g, info); return info; }
+  } catch (e) { if (e.status !== 404) throw e; }
+  lgForget(g);
+  return null;
+}
+/** Zurück ins Spiel, in die Sitzung bzw. zum Ergebnis */
+function lgOpen(g, info) {
+  if (Lang.session(info, '/?c=' + g.code)) return store.set(SKEY, lgResume(g));
+  me = { ...lgResume(g), name: info.name };
+  store.set(SKEY, lgResume(g));
+  history.replaceState(null, '', '/?c=' + g.code);
+  requestWakeLock();
+  vibrate(20);
+  connect();
+}
+const lgDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+/** Bild oben auf der Karte: die Landschaft des Designs, wenn das Spiel mit Lernlandkarten läuft (Bilder wie in style.css) */
+const LG_COVER = { campus: 'formen', klar: 'magazin', 'pixel-abenteuer': 'pixelnacht' };
+const lgLand = (d) => (!d ? 'pop-' : d.startsWith('legende') ? '' : (LG_COVER[d] || d.split('-')[0]) + '-');
+const lgCover = (info) => (info?.maps ? `url("${QZ.url(`/img/landkarte-${lgLand(info.design)}dorf-nah.webp`)}")` : null);
+/** Rückkehr-Karte in der Farbe der Sitzung. info = null: Stand noch nicht da (oder offline), dann nur Titel und Knopf */
+function lgCard(g, info, open, remove) {
+  const over = info ? !!info.over : g.over, img = lgCover(info), s = info?.stand;
+  if (info?.now) syncClock(info.now);
+  const kind = !g.live ? [icon('trophy'), ' Tabellen-Spiel'] : info?.self ? [icon('pace'), ' Eigenes Tempo'] : [icon('zap'), ' Live'];
+  const face = info?.name ? h('span.rj-face', { 'aria-hidden': 'true' }, over && s && s.rank <= 3 && s.score > 0 ? h('i.rj-medal', ['🥇', '🥈', '🥉'][s.rank - 1]) : null, avatar(info.name, info.avatar)) : null;
+  const facts = [s ? h('span', icon('medal'), ` Platz ${s.rank} von ${s.n}`) : null, s ? h('span', icon('star'), ` ${lgN(s.score)} Punkte`) : null,
+    g.live ? null : h('span', icon('hourglass'), over ? ` Ergebnis bis ${lgDay(g.keep)}` : [' ', lgLeftText(g.endsAt - serverTime())])].filter(Boolean);
+  const el = h('article.rj' + (over ? '.over' : '') + (info ? '' : '.wait'),
+    h('div.rj-top' + (img ? '.pic' : ''), { style: img ? { backgroundImage: img } : {} }, h('span.rj-kind', kind), h('span.rj-state', over ? null : h('i', { 'aria-hidden': 'true' }), over ? 'beendet' : 'läuft')),
+    h('div.rj-body', face, h('div.rj-t', rich('b', g.title || info?.title || ''), info?.name ? h('small', info.name) : null), facts.length ? h('div.rj-facts', facts) : null,
+      h('div.rj-acts', h('button.btn.primary.big.rj-go', { type: 'button', onclick: (e) => open(e.currentTarget) }, over ? 'Ergebnis ansehen ' : 'Weitermachen ', icon('arrowRight')),
+        remove ? h('button.btn.icon.ghost.rj-x', { type: 'button', title: 'Vom Gerät entfernen', 'aria-label': 'Vom Gerät entfernen', onclick: remove }, icon('trash')) : null)));
+  if (info) applyAccent(el, info.theme);
+  return el;
+}
+/** Code einer Sitzung, in der dieses Gerät schon dabei ist: weitermachen statt ohne Punkte neu anfangen. false = nicht dabei */
+async function lgKnown(code) {
+  const mine = [];
+  for (const g of EMBED ? [] : lgGames(code)) { const info = await lgPeek(g); if (info) mine.push([g, info]); }
+  if (!mine.length) return false;
+  if (mine.length === 1 && mine[0][1].over) { lgOpen(...mine[0]); return true; }
+  const info = mine[0][1];
+  screenKey = 'known';
+  app.replaceChildren(joinHead(null, undefined, info.langFixed), h('main.s-main', h('div.s-center', h('div.rj-list.screen-in', h('h1', info.over ? 'Das Tabellen-Spiel ist vorbei' : 'Du bist hier schon dabei'),
+    mine.map(([g, i]) => lgCard(g, i, () => lgOpen(g, i))),
+    info.over ? null : h('button.btn.block.lg-other', { type: 'button', onclick: () => showName(code, info) }, icon('people'), ' Als andere Person beitreten'),
+    h('button.btn.ghost.block', { type: 'button', onclick: () => showJoin() }, icon('arrowLeft'), ' Anderer Code')))));
+  Splash.arrive();
+  return true;
+}
+/** Eintrag vom Gerät nehmen (geteilte Geräte). Der Server und die Lehrkraft behalten das Ergebnis bis zur Löschfrist */
+const lgRemove = (g, done) => lgSheet('Vom Gerät entfernen?', 'Auf diesem Gerät kommst du dann nicht mehr an dein Ergebnis und kannst nicht weitermachen.', 'Entfernen', () => { lgForget(g); done(); }, '.danger');
+/** Karten auf der Beitrittsseite: die neueste laufende Teilnahme über der Code-Eingabe, alles andere darunter. Erst die gemerkten, dann der Stand vom Server */
+function lgCards() {
+  const top = h('div.rj-list'), rest = h('div.rj-list');
+  if (EMBED || PREVIEW) return { top, rest };
+  const msg = h('div.error-msg.rj-msg', { role: 'alert' }), infos = new Map();
+  const draw = () => {
+    const list = lgGames().filter((g) => g.keep > Date.now()).reverse().sort((a, b) => a.over - b.over); // zuletzt beigetreten zuerst
+    const cards = list.map((g) => lgCard(g, infos.get(g.pid) || null, (btn) => open(g, btn), () => lgRemove(g, draw))), first = list.length && !list[0].over ? 1 : 0;
+    if (cards.length) cards[0].dataset.tour = 'join.games';
+    top.replaceChildren(...cards.slice(0, first), ...(first ? [msg] : [])); rest.replaceChildren(...(first || !cards.length ? [] : [msg]), ...cards.slice(first));
+  };
+  async function open(g, btn) {
+    btn.disabled = true; msg.textContent = '';
+    try {
+      const info = await lgPeek(g);
+      if (info) return lgOpen(g, info);
+      draw(); toast(g.live ? 'Diese Sitzung ist beendet.' : 'Das Ergebnis ist nicht mehr gespeichert.', 'error');
+    } catch { msg.textContent = 'Keine Verbindung. Bitte nochmal versuchen.'; btn.disabled = false; }
+  }
+  draw();
+  Promise.allSettled(lgGames().map((g) => lgPeek(g).then((i) => { if (i) infos.set(g.pid, i); }))).then(() => { if (screenKey === 'join' && top.isConnected && !$('.rj-go[disabled]')) draw(); });
+  return { top, rest };
 }

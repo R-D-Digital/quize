@@ -303,8 +303,8 @@ async function leagueHost(code) {
       [icon('fullscreen'), 'Vollbild', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }],
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
       null,
-      ended ? [icon('trash'), 'Auswertung jetzt löschen', async () => { if (await confirmBox('Tabellen und Auswertung jetzt endgültig löschen?')) { await ctl('delete'); go(homeHash()); } }, true]
-        : ['■', 'Beenden', async () => { if (await confirmBox('Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr.', 'Beenden')) ctl('end'); }, true],
+      ended ? [icon('trash'), 'Auswertung jetzt löschen', async () => { if (await confirmBox('Tabellen und Auswertung jetzt endgültig löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.')) { await ctl('delete'); go(homeHash()); } }, true]
+        : ['■', 'Beenden', async () => { if (await confirmBox('Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung bleibt 14 Tage.', 'Beenden')) ctl('end'); }, true],
     ];
   }
   function timeDialog() {
@@ -342,7 +342,7 @@ async function leagueHost(code) {
   // ---- Uhr
   function tickClock() {
     if (!st) return;
-    if (st.phase === 'ended') { clock.replaceChildren(icon('flag'), ' Beendet'); clock.title = `Auswertung bis ${lgWhen(st.endedAt + 24 * 3600e3)}`; clock.classList.remove('low'); return; }
+    if (st.phase === 'ended') { clock.replaceChildren(icon('flag'), ' Beendet'); clock.title = `Auswertung bis ${lgWhen(st.keepUntil)}`; clock.classList.remove('low'); return; }
     const left = st.endsAt - serverTime();
     clock.replaceChildren(icon('hourglass'), h('b', lgLeft(left)));
     clock.title = `Endet ${lgWhen(st.endsAt)}`;

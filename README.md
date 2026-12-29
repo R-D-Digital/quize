@@ -455,8 +455,10 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   standardmäßig „Gliederung“ und lässt sich im Dialog **Gliederung** oder rechts im Inspektor der Gliederungsfolie („Überschrift der Gliederung“) ändern. Die Farbwerte stehen als
   `--sec-…` in `style.css`.
   **Als Lernlandkarte:** Unter „Darstellung“ (Inspektor und Dialog **Gliederung**) wird aus der Liste eine Landkarte (Dorf, Wald, Wüste oder Dschungel) im Design der Präsentation, jedes Thema ist ein Ort am Weg
-  (`q.map`, `mapAgenda` in `shared.js`, `.gmx` in `style.css`). Bis 5 Themen Nahansicht, bis 12 Weitansicht, hochkant als Liste über dem Bild; Bilder der Folie sind dann ausgeblendet. Nur mit dem Feature-Paket „Lernlandkarten“,
-  sonst erscheint die Liste, die Wahl bleibt gespeichert. Prüfen: `node test/maps-browser.js`.
+  (`q.map`, `mapAgenda` in `shared.js`, `.gmx` in `style.css`). Bis 5 Themen Nahansicht, bis 12 Weitansicht; Bilder der Folie sind dann ausgeblendet. Nur mit dem Feature-Paket „Lernlandkarten“,
+  sonst erscheint die Liste, die Wahl bleibt gespeichert. Die Karte gibt es überall gleich: Editor, Testen (Host und Spieler), Presenter und Geräte, auch wenn dort sonst nur der Titel steht.
+  Handys und Tablets hochkant zeigen die Schilder als Liste über der Landschaft (`.map-list`), damit sie groß genug sind. Nummern und Zusätze haben in jedem Design einen Kontrast von mindestens 4,5 (`--weg` in `style.css`).
+  Prüfen: `node test/maps-browser.js` (Abläufe) und `node test/map-badges-browser.js` (Größe und Kontrast in allen Designs).
 - **Quellen:** Im Editor unter der Folienliste **Quellen verwalten** (Buch-Symbol). Bilder mit Bildnachweis stehen dort von
   selbst, mit Titel, Urheber, Lizenz und Foliennummer; dazu kommen eigene Einträge als Text, Text mit Link oder nur Link.
   Beim Präsentieren öffnet **Quellen** in der unteren Leiste (Taste S) das Verzeichnis jederzeit; auf der Folie selbst stehen vorne keine
@@ -602,7 +604,7 @@ eigenem Tempo zusätzlich „bis spätestens …“; beendete Sitzungen zeigen i
 Im eigenen Tempo kommen die Teilnehmenden zu unterschiedlichen Zeiten: Karte und Leiste zeigen deshalb „x teilgenommen“,
 dazu „y gerade aktiv“ und „z fertig“ (API: `online`, `done` bei `GET /api/sessions`); am Beamer steht unten rechts
 „N teilgenommen“.
-Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
+Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende. Beendete Tabellen-Spiele bleiben 14 Tage und stehen dort für sich. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
 (⚡ Live, 👣 Eigenes Tempo, 🏆 Tabellen-Spiel) und Status, groß der Name, darunter Umfrage/Stufen, dann Code,
 Teilnehmende, 3D/Teams/Zeit als Chips. **Fortsetzen/Öffnen** oder direkt **■ Beenden** (mit Rückfrage; die Ergebnisse
 landen unter „Sitzungen“); ein beendetes Tabellen-Spiel bietet Auswertung oder **🗑 Löschen**.
@@ -891,9 +893,19 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
 
 Nur der Beamer ist live verbunden; die Schülergeräte senden nur beim Abschicken. Läuft die Zeit ab, zählen fertige
-Versuche, angefangene nicht. Die Auswertung bleibt danach 24 h abrufbar (**⋯ → Weiter trainieren** öffnet das Spiel
-wieder) und wird dann samt Namen gelöscht. Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
-30 Quizze. Daten: `data/leagues.json`.
+Versuche, angefangene nicht. Die Auswertung bleibt danach 14 Tage abrufbar (**⋯ → Weiter trainieren** öffnet das Spiel
+wieder) und wird dann samt Namen gelöscht (`KEEP_MS` in `league.js`). Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
+30 Quizze. Daten: `data/leagues.json`, beendete Spiele in
+`data/leagues-ended.json`.
+
+**Wieder einsteigen:** Jedes Gerät merkt sich seine Tabellen-Spiele und laufenden Sitzungen (`ms:games`: Code, Titel, Fristen, zufällige
+Zugangsdaten, kein Name) und zeigt sie auf der Beitrittsseite als Karte in der Farbe der Sitzung, mit Avatar, Name und bei
+Tabellen-Spielen Platz und Punkten (`lgCard` in `public/league.js`): die neueste laufende über der Code-Eingabe, der Rest darunter.
+Läuft das Spiel mit Lernlandkarten, zeigt sie die Landschaft des Designs. Wer den Code noch einmal eingibt, macht als dieselbe Person
+weiter oder tritt als andere bei. Sitzungen verschwinden mit ihrem Ende, spätestens nach 2 Tagen. „Vom Gerät entfernen“ löscht nur den Eintrag. Ist der Server beim Laden nicht erreichbar,
+bleibt der Zugang erhalten und die Seite versucht es von selbst erneut (gilt für alle Sitzungen). Nach dem Ende löscht der Server
+Einzelantworten sofort, den Verlauf der Durchläufe nach 24 h; ab dann sehen Mitspielende nur noch die eigene Zeile. In der App
+hat jedes Profil seine eigenen Spiele. Prüfen: `node test/league-keep-browser.js`.
 
 ## Minispiele im Live-Quiz
 
@@ -1291,6 +1303,13 @@ nennt den Link selbst): Die KI sieht die Bilder mit Kürzel und Vorschau (`list_
 Stelle ein und schneidet sie zu bzw. dreht sie (`crop`, `rotate` – ohne Bildbibliothek als SVG-Ausschnitt gespeichert).
 Bilder bleiben 14 Tage in der Ablage (höchstens 60); was in einer Präsentation steckt, bleibt dort erhalten.
 Vor dem Hochladen bestätigt die Lehrkraft, dass sie die Rechte an den Bildern hat.
+
+**Von der KI erzeugte Bilder (ChatGPT):** Auf Wunsch („Erzeuge Bilder passend zur Aufgabe“) erzeugt ChatGPT die Bilder im Chat und
+übergibt sie mit `import_chat_images` und `generated: true`. Das kostet keine API-Gebühren, ist aber von OpenAI nicht dokumentiert:
+Manchmal liefert ChatGPT nur einen internen Pfad (`/mnt/data/…`) statt eines Download-Links. Dann versucht die KI es einmal erneut, legt
+die Präsentation sonst ohne Bild an und nennt den Link zur Bilder-Ablage. QuizE schreibt „KI-generiert“ in den Bildnachweis
+(`markAi` in `mcp.js`), auch bei hochgeladenen Bildern mit typischem Dateinamen („ChatGPT Image …“) oder Herkunftsangabe in der Datei.
+Nach einem Update muss die Werkzeugliste in ChatGPT aktualisiert werden (Plugin-Einstellungen → *Refresh*, sonst neu verbinden).
 
 **Rechte an Bildern:** An jeder Stelle, an der Bilder hochgeladen werden (Bildfeld im Editor, Folien aus PDF/Bildern,
 Bilder-Ablage), steht der Hinweis *„Nur Bilder hochladen, an denen du die Rechte hast“* mit Einzelheiten zum Aufklappen:
@@ -1695,7 +1714,7 @@ abgelehnt.
 
 - Schüler: kein Konto, nur ein frei gewählter Spitzname. Der freiwillige Schnellbeitritt speichert Name und Figur lokal für 90 Tage. Für Sperren und Umbenennungen hat jede Sitzung ihre eigene Zufallskennung. Antworten liegen während der Sitzung im RAM
   (plus Ausfall-Sicherungsdatei `data/sessions.json`). Nach Sitzungsende werden Namen und Einzelantworten
-  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele 24 h nach dem Ende).
+  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele 14 Tage nach dem Ende, Einzelantworten sofort).
 - Das Archiv enthält **zusammengefasste Ergebnisse ohne Namen**. Der direkte Export kann eine Bestenliste mit Spitznamen enthalten. Ausnahme: **eingesammelte Präsentationen**. Der eingetragene Name steht im
   Titel der Kopie, bis die Lehrkraft sie löscht oder umbenennt. Die Liste der Abgaben (`data/collects.json`) verschwindet mit dem Ende, spätestens nach 24 h.
 - **Teilen in der Sitzung (Link oder Datei):** Hochgeladene Dateien werden nur durchgereicht – sie liegen ausschließlich

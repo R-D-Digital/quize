@@ -14,13 +14,16 @@
  * - Leichtere Stufen bleiben spielbar und zählen mit, je Stufe Abstand zur eigenen Tabelle nur halb so viel
  *   (weight: 50 %, 25 %, 12,5 %). Bei einem Aufstieg gehen Punkte also nicht verloren, sie zählen nur weniger.
  * - Live ist nur die Host-Ansicht; Handys bekommen ihren Stand, wenn sie etwas tun (und bei Platzänderungen).
- * - Läuft über Tage: alles steht in data/leagues.json und übersteht Neustarts. Nach dem Ende bleibt die Auswertung
- *   (mit Spitznamen) 24 Stunden für die Lehrkraft abrufbar, danach wird alles gelöscht.
+ * - Läuft über Tage: alles steht in data/leagues.json und übersteht Neustarts, beendete Spiele in data/leagues-ended.json.
+ * - Nach dem Ende: Antworten zu einzelnen Fragen sind sofort weg, der Verlauf der Durchläufe nach 24 Stunden. Tabellen und
+ *   Bestwerte (mit Spitznamen) bleiben 14 Tage: für die Lehrkraft ganz, für Spieler ab 24 Stunden nur die eigene Zeile.
+ *   Danach wird alles gelöscht. So kommt auch an sein Ergebnis, wer am Ende nicht verbunden war.
  */
 const path = require('path');
 
 const MAX_MIN = 30 * 24 * 60; // höchstens 30 Tage
-const KEEP_MS = 24 * 3600e3; // Auswertung nach dem Ende
+const KEEP_MS = 14 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende
+const DETAIL_MS = 24 * 3600e3; // Verlauf der Durchläufe und fremde Zeilen auf den Handys nach dem Ende
 const MAX_PLAYERS = 500;
 const MAX_SURVEYS = 30;
 const FEED = 100;
@@ -29,10 +32,13 @@ const NO_LEVEL = -1; // Quizze ohne Stufen: eine einzige Tabelle
 module.exports = function league(app) {
   const { route, auth, send, str, int, id, safeEqual, limited, sseOpen, sseSend, sseAll, scored, LEVEL_NAMES } = app;
   const FILE = path.join(app.DATA, 'leagues.json');
+  const ENDED = path.join(app.DATA, 'leagues-ended.json'); // eigene Datei, damit laufende Spiele nicht jedes Mal alte mitschreiben
   const leagues = new Map(); // code -> Tabellen-Spiel
   const lvName = (lv) => (lv === NO_LEVEL ? 'Wertung' : LEVEL_NAMES[lv]);
   const tkey = (sid, lv) => sid + ':' + lv;
   const isOpen = (L) => L.phase !== 'ended';
+  const keepUntil = (L) => (isOpen(L) ? 0 : L.endedAt + KEEP_MS);
+  const isLate = (L) => !isOpen(L) && Date.now() - L.endedAt > DETAIL_MS;
 
   // ------------------------------------------------------------ Durchläufe (je Quiz und Stufe eine Sitzung im eigenen Tempo)
   function makeTrack(L, sid, lv) {
@@ -112,7 +118,7 @@ module.exports = function league(app) {
   function teacherState(L) {
     const tabs = tables(L);
     return {
-      role: 'teacher', league: true, code: L.code, title: L.title, theme: L.theme, design: L.design || null, maps: mapsOf(L), mapsOn: app.mapsOn(), phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, now: Date.now(),
+      role: 'teacher', league: true, code: L.code, title: L.title, theme: L.theme, design: L.design || null, maps: mapsOf(L), mapsOn: app.mapsOn(), phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, keepUntil: keepUntil(L), now: Date.now(),
       levels: L.tiers[0] !== NO_LEVEL,
       tiers: L.tiers.map((lv) => ({ lv, name: lvName(lv), max: tierMax(L, lv), total: tableMax(L, lv), surveys: tierCount(L, lv) })),
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => [lv, { max: x.max, q: x.q }])) })),
@@ -132,13 +138,13 @@ module.exports = function league(app) {
     if (tb) {
       const at = tb.rows.findIndex((r) => r.id === P.id);
       const me = tb.rows[at];
-      const show = tb.rows.map((r, pos) => ({ ...r, pos })).filter((r) => r.pos < 5 || Math.abs(r.pos - at) <= 1);
+      const show = tb.rows.map((r, pos) => ({ ...r, pos })).filter((r) => (isLate(L) ? r.pos === at : r.pos < 5 || Math.abs(r.pos - at) <= 1));
       table = { lv: tb.lv, rank: me.rank, n: tb.rows.length, score: me.score, max: tableMax(L, tb.lv),
         rows: show.map((r) => { const x = L.players.get(r.id); return { id: r.id, name: x.name, avatar: x.avatar || null, score: r.score, rank: r.rank, pos: r.pos }; }) };
     }
     return {
       ...(mapsOf(L) ? { maps: true } : {}),
-      title: L.title, endsAt: L.endsAt, ended: !isOpen(L), levels: L.tiers[0] !== NO_LEVEL,
+      title: L.title, endsAt: L.endsAt, ended: !isOpen(L), keepUntil: keepUntil(L), levels: L.tiers[0] !== NO_LEVEL,
       tiers: L.tiers.map((lv) => ({ lv, name: lvName(lv), max: tierMax(L, lv), w: P.tier == null ? null : weight(lv, P.tier) })),
       tier: P.tier,
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => {
@@ -252,6 +258,7 @@ module.exports = function league(app) {
     L.tracks.clear();
     L.phase = 'ended';
     L.endedAt = at;
+    L.rev = (L.rev || 0) + 1;
     pushTeacher(L);
     pushStudents(L);
   }
@@ -259,14 +266,22 @@ module.exports = function league(app) {
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
   function serialize(L) {
     return {
-      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0,
+      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, rev: L.rev || 0,
       tiers: L.tiers, surveys: L.surveys, evSeq: L.evSeq, feed: L.feed, lastActivity: L.lastActivity,
       players: [...L.players.values()],
       tracks: [...L.tracks.values()].filter((t) => t.participants.size).map((t) => ({ key: t.lgKey, parts: [...t.participants.values()], answers: [...t.answers].map(([qid, m]) => [qid, [...m]]) })),
     };
   }
+  let endedCodes = ''; // Spiele in leagues-ended.json
   function save() {
-    try { app.writeJson(FILE, { savedAt: Date.now(), leagues: [...leagues.values()].map(serialize) }, { sync: false }); } catch (e) { console.error('Tabellen-Spiele nicht gesichert:', e.message); }
+    const open = [], done = [];
+    for (const L of leagues.values()) (isOpen(L) ? open : done).push(L);
+    const write = (file, list) => app.writeJson(file, { savedAt: Date.now(), leagues: list.map(serialize) }, { sync: false });
+    const codes = done.map((L) => L.code).join(), old = endedCodes.split(',');
+    const saveEnded = () => { if (codes !== endedCodes || done.some((L) => L.dirty)) { write(ENDED, done); endedCodes = codes; } };
+    // Wechselt ein Spiel die Datei, steht es erst in der neuen, dann nicht mehr in der alten (bei einem Absturz dazwischen gilt rev)
+    const back = open.some((L) => old.includes(L.code));
+    try { if (!back) saveEnded(); write(FILE, open); if (back) saveEnded(); } catch (e) { console.error('Tabellen-Spiele nicht gesichert:', e.message); }
     for (const L of leagues.values()) L.dirty = false;
   }
   function revive(d) {
@@ -286,16 +301,19 @@ module.exports = function league(app) {
     return L;
   }
   (function restore() {
-    const snap = app.readJson(FILE, null, { lenient: true });
-    if (!snap || !Array.isArray(snap.leagues)) return;
-    for (const d of snap.leagues) {
+    const [open, done] = [FILE, ENDED].map((f) => { const s = app.readJson(f, null, { lenient: true }); return s && Array.isArray(s.leagues) ? s.leagues : []; });
+    endedCodes = done.map((d) => d.code).join();
+    let expired = false;
+    for (const d of [...open, ...done]) {
       try {
-        if (d.phase === 'ended' && Date.now() - d.endedAt > KEEP_MS) continue;
+        if (leagues.has(d.code) && (leagues.get(d.code).rev || 0) >= (d.rev || 0)) continue;
+        if (d.phase === 'ended' && Date.now() - d.endedAt > KEEP_MS) { expired = true; continue; }
         const L = revive(d);
         leagues.set(L.code, L);
         if (isOpen(L) && Date.now() >= L.endsAt) endLeague(L, L.endsAt);
       } catch (e) { console.error('Tabellen-Spiel nicht wiederhergestellt:', e.message); }
     }
+    if (expired) save(); // Frist lief ab, während der Server aus war: gleich auch aus der Datei
     if (leagues.size) console.log(`${leagues.size} Tabellen-Spiel(e) wiederhergestellt.`);
   })();
   // Zeit abgelaufen → beenden; alte Auswertungen löschen; Lebenszeichen für die Verbindungen; geändert → speichern
@@ -306,7 +324,8 @@ module.exports = function league(app) {
     let changed = false;
     for (const [code, L] of leagues) {
       if (isOpen(L) && now >= L.endsAt) { endLeague(L, L.endsAt); changed = true; }
-      if (!isOpen(L) && now - L.endedAt > KEEP_MS) { drop(L); leagues.delete(code); changed = true; continue; }
+      if (isLate(L) && (L.feed.length || [...L.players.values()].some((P) => P.last))) { L.feed = []; for (const P of L.players.values()) P.last = null; L.dirty = true; }
+      if ((!isOpen(L) && now - L.endedAt > KEEP_MS) || app.hostGone(L.teacherId)) { drop(L); leagues.delete(code); changed = true; continue; }
       if (L.dirty) changed = true;
     }
     if (++tick % 5 === 0) for (const L of leagues.values()) {
@@ -389,7 +408,7 @@ module.exports = function league(app) {
   }));
   route('GET', '/api/leagues', auth((req, res, { teacher }) => {
     send(res, 200, [...leagues.values()].filter((L) => L.teacherId === teacher.id).sort((a, b) => b.createdAt - a.createdAt)
-      .map((L) => ({ code: L.code, title: L.title, phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, players: L.players.size, tiers: L.tiers.map(lvName), now: Date.now() })));
+      .map((L) => ({ code: L.code, title: L.title, phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, keepUntil: keepUntil(L), players: L.players.size, tiers: L.tiers.map(lvName), now: Date.now() })));
   }));
   route('GET', '/api/leagues/:code/stream', (req, res, { teacher, params }) => {
     const L = mine(teacher, params.code);
@@ -416,7 +435,7 @@ module.exports = function league(app) {
         // Zeit ändern (+/− Minuten); nach dem Ende geht es damit weiter (neue Endzeit ab jetzt)
         const m = int(body.minutes, -MAX_MIN, MAX_MIN, 0);
         const now = Date.now();
-        if (!isOpen(L)) { if (m <= 0) return send(res, 400, { error: 'Bitte eine Dauer angeben.' }); L.phase = 'open'; L.endedAt = 0; L.endsAt = now + m * 60e3; }
+        if (!isOpen(L)) { if (m <= 0) return send(res, 400, { error: 'Bitte eine Dauer angeben.' }); L.phase = 'open'; L.endedAt = 0; L.rev = (L.rev || 0) + 1; L.endsAt = now + m * 60e3; }
         else L.endsAt = Math.min(L.createdAt + MAX_MIN * 60e3, Math.max(now + 60e3, L.endsAt + m * 60e3));
         pushTeacher(L);
         pushStudents(L);
@@ -451,12 +470,17 @@ module.exports = function league(app) {
 
   // ------------------------------------------------------------ Spieler (dieselben Adressen wie bei Sitzungen, server.js leitet weiter)
   const player = (L, pid, token) => { const P = L && L.players.get(String(pid || '')); return P && safeEqual(P.token, String(token || '')) ? P : null; };
+  /** Platz und Punkte für die Rückkehr-Karte auf dem Gerät */
+  function standOf(L, P) {
+    const tb = P.tier == null ? null : tables(L).find((x) => x.lv === P.tier), me = tb && tb.rows.find((r) => r.id === P.id);
+    return me ? { rank: me.rank, n: tb.rows.length, score: me.score } : null;
+  }
   function peek(req, res, { params, query, more }) {
     const L = leagues.get(params.code);
     const P = player(L, query.get('pid'), query.get('token'));
     if (!isOpen(L) && !P) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
     // ein beendetes Spiel bleibt für Mitspielende sichtbar (Endstand), ended nur für die anderen
-    send(res, 200, { title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...more });
+    send(res, 200, { title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
   }
   function join(req, res, { params, body }) {
     const L = leagues.get(params.code);
@@ -581,6 +605,8 @@ module.exports = function league(app) {
       return { kind: 'league', teacherId: L.teacherId, createdAt: L.createdAt, participants: L.players.size, conns, phase: L.phase, endedAt: L.endedAt || 0 };
     },
     save,
+    /** Bilder der Quizze gelten als benutzt (gcMedia in server.js) */
+    media: () => JSON.stringify([...leagues.values()].map((L) => L.surveys)),
     peek, join, stream, answer, nav,
   };
 };

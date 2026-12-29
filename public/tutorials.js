@@ -270,7 +270,7 @@ const TUTORIALS = {
     { t: 'lg.mix', show: 'lg.s2', h: 'Antworten mischen', p: 'Die Antworten stehen bei jedem Durchlauf an anderer Stelle. So hilft es nicht, sich nur die Position zu merken.' },
     { t: 'lg.style', show: 'lg.s3', h: 'Farbe und Design', p: 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.' },
     { t: 'lg.maps', show: 'lg.s3', h: 'Lernlandkarten', p: 'Ist der Schalter an, sehen alle auf ihrem Gerät eine Karte im Stil des Designs: Jedes Quiz ist ein Punkt am Weg, und die eigene Figur läuft hin. Jede Stufe hat ihre eigene Landschaft. Auf Handys erscheinen die Quizze als Liste. Der Schalter braucht das Feature-Paket „Lernlandkarten“.' },
-    { t: 'lg.go', show: 'lg.s3', h: 'Starten', p: 'Danach siehst du Beitritts-Code und Tabellen. Die Auswertung bleibt nach dem Ende 24 Stunden erhalten.' },
+    { t: 'lg.go', show: 'lg.s3', h: 'Starten', p: 'Danach siehst du Beitritts-Code und Tabellen. Die Auswertung bleibt nach dem Ende 14 Tage erhalten.' },
   ] },
   // Knopf in der Leiste unter den Tabellen: erklärt die Regeln auch vor allen am Beamer, deshalb an die Spielenden gerichtet
   leagueplay: { title: 'So läuft das Tabellen-Spiel', steps: [
@@ -397,6 +397,7 @@ const TUTORIALS = {
   joincode: { title: 'Mitmachen', steps: [
     { t: 'join.code', h: 'Code eingeben', p: 'Den Code mit 6 Ziffern siehst du vorne auf der Leinwand. Nach der letzten Ziffer geht es von selbst weiter. Mit dem QR-Code brauchst du ihn nicht.' },
     { t: 'join.scan', h: 'QR-Code scannen', p: 'Öffnet die Kamera. Halte sie auf den QR-Code vorne, dann geht es von selbst weiter.' },
+    { t: 'join.games', h: /*@title*/'Weitermachen', p: 'Dieses Gerät merkt sich laufende Sitzungen und Tabellen-Spiele. Mit „Weitermachen“ kommst du mit deinen Punkten zurück. Ist ein Tabellen-Spiel vorbei, siehst du hier 14 Tage lang dein Ergebnis. Der Papierkorb entfernt den Eintrag von diesem Gerät.' },
     { t: 'join.switch', h: 'Selbst etwas bauen', p: 'Unter „Erstellen“ baust du eigene Präsentationen und Quizze. Zum Mitmachen brauchst du das nicht.' },
     { t: 'join.sound', h: 'Ton', p: 'Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.' },
     { t: 'join.lang', h: /*@title*/'Sprache', p: 'Hier stellst du die Sprache der Knöpfe und Hinweise um. Fragen und Folien bleiben, wie sie sind.' },
