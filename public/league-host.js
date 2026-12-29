@@ -4,6 +4,8 @@
 const lgColor = (lv) => (lv >= 0 ? LEVEL_COLORS[lv] : 'var(--brand)');
 /** Farben einer Stufe: --lc wie in der Übersicht, --lf = kräftige Fläche (Tabellenkopf), --lt = lesbare Schrift darauf */
 const LG_FILL = ['#2f6fe4', '#17934a', '#f7c81e', '#dc3030'];
+/** Landschaft je Stufe wie auf den Lernlandkarten (league-map.js), ohne Stufen das Dorf */
+const LG_LAND = ['dorf', 'wald', 'wueste', 'dschungel'];
 const lgVars = (lv) => (lv >= 0 ? { '--lc': LEVEL_COLORS[lv], '--lf': LG_FILL[lv], '--lt': lv === 2 ? '#2a1e00' : '#fff' } : { '--lc': 'var(--brand)' });
 const lgName = (lv) => (lv >= 0 ? LEVEL_LABELS[lv] : 'Wertung');
 const LG_DUR = [[45, '45 Min.'], [90, '90 Min.'], [1440, '1 Tag'], [4320, '3 Tage'], [10080, '1 Woche']];
@@ -34,6 +36,14 @@ function lgStylePicker(cur, onChange) {
   }
   draw();
   return box;
+}
+
+/** Schalter „Lernlandkarten“: nur mit dem Feature-Paket wählbar, sonst steht darunter, wo es das gibt */
+function mapsRow(cur, onChange) {
+  const on = LearnMaps.on, sw = switchEl(on && cur, onChange);
+  sw.querySelector('input').disabled = !on;
+  return h('div.sd-opts.lg-maps', h('label.toggle-row.sd-opt' + (on ? '' : '.off'), { 'data-tour': 'lg.maps' },
+    h('span.sd-opt-t', h('span.sd-opt-ic', icon('map')), h('span', 'Lernlandkarten', h('small', on ? 'Quizze als Orte auf einer Karte, Tabellen mit Landschaft' : MAPS_MISSING))), sw));
 }
 
 /** verbleibende Zeit: unter einem Tag als Uhr (1:05:09), sonst „2 Tage 4 Std.“ */
@@ -69,6 +79,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   let minutes = Number(prefs.minutes) || 90;
   const style = { theme: prefs.theme || null, design: prefs.design || null }; // null = wie das erste gewählte Quiz
   let styleTouched = !!prefs.theme;
+  let maps = prefs.maps !== false; // Lernlandkarten (Standard: an, wenn das Feature-Paket da ist)
   let mix = prefs.mix !== false; // Antworten mischen (Standard: an)
   let lang = Lang.list.includes(prefs.lang) ? prefs.lang : '';
   const langBtn = langChoice(lang, (l) => { lang = l; }, 'lg.lang');
@@ -122,7 +133,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
       const off = !allowed(s);
       const on = sel.has(s.id);
       const lvPick = on && mode === 'plain' && hasLv(s); // eine Tabelle: welche Stufe dieses Quizzes?
-      return h('div.lg-pick-row' + (on ? '.on' : '') + (off ? '.off' : '') + (lvPick && pick[s.id] == null ? '.need' : ''), { title: off ? 'Je Stufe eine Tabelle: hier spielen nur Quizze mit Schwierigkeitsstufen mit' : '' },
+      return h('div.lg-pick-row' + (on ? '.on' : '') + (off ? '.off' : '') + (lvPick && pick[s.id] == null ? '.need' : ''), { title: off ? 'Je Stufe eine Tabelle: hier gehen nur Quizze mit Schwierigkeitsstufen' : '' },
         h('label.lg-pick-main',
           h('input', { type: 'checkbox', checked: on, disabled: off, onchange: (e) => { toggle(s, e.target.checked); drawPick(); } }),
           h('span.lg-pick-t', h('b', plain(s.title) || 'Ohne Titel'), h('small', lvDots(s.levels), contentLabel(s))),
@@ -131,7 +142,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
           h('span.lg-pick-lv-l', pick[s.id] == null ? [icon('pointer'), ' Welche Stufe?'] : 'Stufe:'),
           [0, 1, 2, 3].map((l) => h('button.lg-lv-chip.small' + (pick[s.id] === l ? '.on' : ''), {
             type: 'button', style: { '--lc': LEVEL_COLORS[l] }, 'aria-pressed': String(pick[s.id] === l), disabled: !lvQs(s, l),
-            title: lvQs(s, l) ? `Stufe „${LEVEL_LABELS[l]}“ spielen` : 'Diese Stufe hat keine Quizfragen',
+            title: lvQs(s, l) ? `Stufe „${LEVEL_LABELS[l]}“ trainieren` : 'Diese Stufe hat keine Quizfragen',
             onclick: () => { pick[s.id] = l; drawPick(); },
           }, lvSig(l), ' ', LEVEL_LABELS[l]))) : null);
     }));
@@ -139,9 +150,9 @@ function leagueDialog({ dir, dirTitle, surveys }) {
       lvBox.replaceChildren(h('h3', /*@title*/'Tabellen'), h('div.lg-lv-chips', used().map((l) => h('button.lg-lv-chip' + (lvOff.has(l) ? '' : '.on'), {
         type: 'button', style: { '--lc': LEVEL_COLORS[l] }, 'aria-pressed': String(!lvOff.has(l)),
         onclick: () => { if (lvOff.has(l)) lvOff.delete(l); else lvOff.add(l); drawPick(); },
-      }, lvSig(l), ' ', LEVEL_LABELS[l]))), h('p.muted.lg-hint', 'Je Stufe eine Tabelle. Abgewählte Stufen werden nicht gespielt. Quizze ohne Stufen können hier nicht mitspielen.'));
+      }, lvSig(l), ' ', LEVEL_LABELS[l]))), h('p.muted.lg-hint', 'Je Stufe eine Tabelle. Abgewählte Stufen werden nicht trainiert. Quizze ohne Stufen gehen hier nicht.'));
     } else lvBox.replaceChildren(h('p.muted.lg-hint', mode === 'plain'
-      ? [icon('clipboard-list'), ' Eine gemeinsame Tabelle. Bei Quizzen mit Stufen wählst du, welche Stufe gespielt wird.']
+      ? [icon('clipboard-list'), ' Eine gemeinsame Tabelle. Bei Quizzen mit Stufen wählst du, welche Stufe trainiert wird.']
       : [icon('pointer'), ' Das erste gewählte Quiz entscheidet: mit Stufen → je Stufe eine Tabelle, ohne Stufen → eine gemeinsame Tabelle.']));
     drawHead();
     drawFoot();
@@ -190,7 +201,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     if (step === 1) {
       body.replaceChildren(
         nameBox,
-        h('p.muted.lg-intro', { 'data-tour': 'lg.rules' }, 'Alle spielen im eigenen Tempo: Stufe wählen, Quiz wählen, beliebig oft spielen – je Quiz zählt das beste Ergebnis. Wer in einer höheren Stufe ein Ergebnis abgibt, steigt in deren Tabelle auf. Punkte aus leichteren Stufen zählen dort mit, je Stufe Abstand halb so viel (50 %, 25 %, 12,5 %).'),
+        h('p.muted.lg-intro', { 'data-tour': 'lg.rules' }, 'Alle trainieren im eigenen Tempo: Stufe wählen, Quiz wählen, beliebig oft trainieren – je Quiz zählt das beste Ergebnis. Wer in einer höheren Stufe ein Ergebnis abgibt, steigt in deren Tabelle auf. Punkte aus leichteren Stufen zählen dort mit, je Stufe Abstand halb so viel (50 %, 25 %, 12,5 %).'),
         h('div.row-between.lg-pick-head', h('h3', 'Quizze'), h('button.btn.ghost.small', { type: 'button', onclick: () => {
           // ohne Auswahl: die häufigere Art; je Stufe eine Tabelle: alle mit Stufen; eine Tabelle: alle
           const k = mode || (lvFirst ? 'lv' : 'plain');
@@ -218,6 +229,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
         summary(),
         h('h3', 'Farbe und Design'),
         h('p.muted.lg-hint.lg-hint-top', 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.'),
+        mapsRow(maps, (v) => { maps = v; }),
         tourMark('lg.style', lgStylePicker({ theme: style.theme || 'violett', design: style.design }, (c) => { styleTouched = true; Object.assign(style, c); })));
       drawHead(); drawFoot();
     }
@@ -232,8 +244,8 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     try {
       const picks = {};
       for (const s of chosen()) if (hasLv(s) && mode === 'plain') { picks[s.id] = pick[s.id]; store.set('ms:lvl:' + s.id, pick[s.id]); } // Stufe je Präsentation merken (wie beim Sitzungsstart)
-      store.set('ms:lgPrefs', { minutes, mix, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
-      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }) } });
+      store.set('ms:lgPrefs', { minutes, mix, maps, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
+      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }), maps: maps && LearnMaps.on } });
       close();
       go('#/league/' + r.code);
     } catch (e) { toast(e.message, 'error'); drawFoot(); }
@@ -285,7 +297,7 @@ async function leagueHost(code) {
   function menu() {
     const ended = st && st.phase === 'ended';
     return [
-      [icon('timer'), ended ? 'Weiterspielen …' : 'Zeit ändern …', timeDialog],
+      [icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog],
       [icon('palette'), 'Design ändern …', styleDialog],
       [icon('qr'), 'QR-Code groß', bigQr],
       [icon('fullscreen'), 'Vollbild', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }],
@@ -300,17 +312,19 @@ async function leagueHost(code) {
     const opts = ended ? [[15, '15 Min.'], [45, '45 Min.'], [90, '90 Min.'], [1440, '1 Tag'], [10080, '1 Woche']]
       : [[-15, '− 15 Min.'], [15, '+ 15 Min.'], [30, '+ 30 Min.'], [60, '+ 1 Std.'], [1440, '+ 1 Tag'], [10080, '+ 1 Woche']];
     modal((close) => [
-      h('h2', ended ? [icon('play'), ' Weiterspielen'] : [icon('timer'), ' Zeit ändern']),
+      h('h2', ended ? [icon('play'), ' Weiter trainieren'] : [icon('timer'), ' Zeit ändern']),
       h('p.muted', ended ? 'Das Spiel geht mit allen Ergebnissen weiter – für:' : `Endet jetzt ${lgWhen(st.endsAt)}.`),
       h('div.lg-time-btns', opts.map(([m, l]) => h('button.btn' + (m > 0 ? '' : '.ghost'), { type: 'button', onclick: async () => { await ctl('extend', { minutes: m }); close(); toast(ended ? 'Es geht weiter!' : 'Zeit geändert', 'ok'); } }, l))),
       h('div.row-between', { style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button.btn', { onclick: close }, 'Schließen')),
     ]);
   }
   function styleDialog() {
+    let maps = !!st.maps;
     const cur = { theme: st.theme, design: st.design || null };
     modal((close) => [
       h('h2', icon('palette'), ' Design'),
       h('p.muted', 'Gilt sofort für die Tabellen, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.'),
+      mapsRow(maps, (v) => { maps = v; ctl('style', { maps: v }).catch(() => {}); }),
       lgStylePicker(cur, (c) => { ctl('style', { theme: c.theme, design: c.design || '' }).catch(() => {}); }),
       h('div.row-between', { style: { justifyContent: 'flex-end', marginTop: '14px' } }, h('button.btn.primary', { onclick: close }, 'Fertig')),
     ], { wide: true });
@@ -345,7 +359,7 @@ async function leagueHost(code) {
   function tableCard(t) {
     const body = h('div.lg-body');
     const count = h('small.lg-count');
-    const card = h('section.lg-table', { style: lgVars(t.lv) },
+    const card = h('section.lg-table', { style: lgVars(t.lv), 'data-land': st.maps ? LG_LAND[Math.max(0, t.lv)] : null, 'data-eine': t.lv < 0 ? '' : null },
       h('header.lg-th', { 'data-tour': st.levels ? 'lp.levels' : 'lp.single' }, h('span.lg-th-ic', st.levels ? lvSig(t.lv) : icon('trophy')), h('span.lg-th-t', h('b', st.levels ? t.name : plain(st.title)), count)),
       body, h('div.lg-empty', h('span.lg-empty-ic', icon('flag')), h('span', 'Noch niemand hier'), h('small', 'Wer ein Quiz dieser Stufe abschließt, erscheint in der Tabelle.')));
     const x = { card, body, count, rows: new Map(), pauseUntil: 0 };
@@ -366,7 +380,7 @@ async function leagueHost(code) {
     if (r.dataset.ak !== ak) { r.dataset.ak = ak; r.querySelector('.lg-ava').replaceChildren(avatar(P.name, P.avatar)); }
     r.querySelector('.lg-n').textContent = P.name;
     const sub = r.querySelector('.lg-sub');
-    if (P.cur) { sub.textContent = `✎ spielt ${survTitle(P.cur.sid)}${P.cur.lv !== t.lv && st.levels ? ' · ' + lgName(P.cur.lv) : ''}`; sub.classList.add('playing'); }
+    if (P.cur) { sub.textContent = `✎ trainiert ${survTitle(P.cur.sid)}${P.cur.lv !== t.lv && st.levels ? ' · ' + lgName(P.cur.lv) : ''}`; sub.classList.add('playing'); }
     else { sub.textContent = `${x.played}/${t.surveys} ${t.surveys === 1 ? 'Quiz' : 'Quizze'}`; sub.classList.remove('playing'); }
     r.classList.toggle('off', !P.online);
     r.classList.toggle('top', x.rank <= 3 && x.score > 0);
@@ -382,7 +396,9 @@ async function leagueHost(code) {
     const room = matchMedia('(max-width: 900px) and (max-height: 899px)').matches ? innerHeight * 0.7 // Handy: die Seite scrollt
       : (tablesEl.clientHeight - px(box.paddingTop) - px(box.paddingBottom) - px(box.rowGap) * (lines - 1)) / lines;
     const pad = px(cs.paddingTop) + px(cs.paddingBottom);
+    x.card.style.alignSelf = 'start'; // Höhe ohne Zeilen messen, auch wenn die Tabelle die ganze Spalte füllt („Legende“)
     const avail = Math.max(120, Math.floor(room - (x.card.offsetHeight - x.body.offsetHeight) - pad));
+    x.card.style.alignSelf = '';
     const W = x.body.clientWidth || 400, max = Math.max(44, Math.min(innerHeight * 0.1, W * 0.17, 104));
     const min = Math.max(40, Math.min(54, innerHeight * 0.047)); // auf großen Bildschirmen größer, von hinten noch lesbar
     const over = n * min > avail;
@@ -410,6 +426,7 @@ async function leagueHost(code) {
       const x = T.get(t.lv);
       const meta = st.tiers.find((m) => m.lv === t.lv);
       x.count.textContent = `max. ${lgN(meta.total)} Punkte · ${meta.surveys} ${meta.surveys === 1 ? 'Quiz' : 'Quizze'}`;
+      if (st.maps) x.card.dataset.land = LG_LAND[Math.max(0, t.lv)]; else delete x.card.dataset.land;
       x.card.classList.toggle('is-empty', !t.rows.length);
       const keep = new Set(t.rows.map((r) => r.id));
       for (const [pid, r] of x.rows) if (!keep.has(pid)) { r.remove(); x.rows.delete(pid); }
@@ -629,7 +646,7 @@ async function leagueHost(code) {
     if (!b) return h('td.lg-c.none', '–');
     const pct = b.max ? b.pts / b.max : 0;
     const w = weightOf(p, c.lv);
-    return h('td.lg-c' + (w < 1 ? '.part' : ''), { style: { '--p': pct.toFixed(2) }, title: `${lgN(b.pts)} von ${lgN(b.max)} Punkten · ${b.tries}× gespielt${w < 1 ? ` · zählt ${share(w)} % = ${lgN(Math.round(b.pts * w))}` : ''}` },
+    return h('td.lg-c' + (w < 1 ? '.part' : ''), { style: { '--p': pct.toFixed(2) }, title: `${lgN(b.pts)} von ${lgN(b.max)} Punkten · ${b.tries}× trainiert${w < 1 ? ` · zählt ${share(w)} % = ${lgN(Math.round(b.pts * w))}` : ''}` },
       h('b', `${lgN(b.pts)}/${lgN(b.max)}`), b.tries > 1 ? h('small', `×${b.tries}`) : null, w < 1 ? h('small.lg-share', `${share(w)} %`) : null);
   }
   function drawReport() {
@@ -642,14 +659,14 @@ async function leagueHost(code) {
       ...st.surveys.map((s) => { const n = cols.filter((c) => c.sid === s.sid).length; return n ? h('th.lg-h-s', { colspan: n, title: plain(s.title) }, plain(s.title)) : null; }));
     const head2 = st.levels ? h('tr', cols.map((c) => h('th.lg-h-lv', { style: lgVars(c.lv), title: `${lgName(c.lv)} · max. ${lgN(c.max)} Punkte` }, lvSig(c.lv), h('span', lgName(c.lv).slice(0, 1))))) : null;
     const body = rows.map(({ p, place }) => h('tr', { onclick: () => playerDialog(p.id) },
-      h('th.lg-r-name', avatar(p.name, p.avatar), h('span', p.name), p.cur ? h('i.lg-playing', { title: 'spielt gerade' }, '✎') : null),
+      h('th.lg-r-name', avatar(p.name, p.avatar), h('span', p.name), p.cur ? h('i.lg-playing', { title: 'trainiert gerade' }, '✎') : null),
       h('td', p.tier != null ? h('span.lg-tier', { style: lgVars(p.tier) }, lgName(p.tier)) : h('span.muted', '–')),
       h('td', place ? `${place.rank}. / ${place.n}` : '–'),
       h('td.lg-total', place ? h('b', `${lgN(place.score)}/${lgN(place.max)}`) : '–'),
       ...cols.map((c) => cell(p, c))));
     rTable.replaceChildren(h('div.lg-rep-scroll', h('table.lg-rep', h('thead', head1, head2), h('tbody', body))),
       rows.length ? null : h('p.muted.lg-rep-note', { style: { padding: '20px' } }, st.players.length ? 'Niemand gefunden.' : 'Noch niemand dabei.'),
-      h('p.muted.lg-rep-note', 'Es zählt je Quiz und Stufe nur das beste Ergebnis (×n = so oft gespielt). Werte mit Prozentzahl stammen aus leichteren Stufen und zählen nur zu diesem Anteil. Zeile antippen für Details.'));
+      h('p.muted.lg-rep-note', 'Es zählt je Quiz und Stufe nur das beste Ergebnis (×n = so oft trainiert). Werte mit Prozentzahl stammen aus leichteren Stufen und zählen nur zu diesem Anteil. Zeile antippen für Details.'));
     if (keep) { const s2 = rTable.querySelector('.lg-rep-scroll'); s2.scrollLeft = keep[0]; s2.scrollTop = keep[1]; }
   }
   function playerDialog(pid) {
@@ -659,14 +676,14 @@ async function leagueHost(code) {
     modal((close) => [
       h('h2.lg-pd-h', avatar(p.name, p.avatar), p.name),
       h('p.lg-pd-sum', p.tier != null ? [h('span.lg-tier', { style: lgVars(p.tier) }, lgName(p.tier)), place ? ` Platz ${place.rank} von ${place.n} · ${lgN(place.score)} von ${lgN(place.max)} Punkten` + (place.extra ? ` · davon ${lgN(place.extra)} aus leichteren Stufen` : '') : ''] : 'Noch kein Ergebnis abgegeben.',
-        p.cur ? h('span.muted', ` · spielt gerade ${survTitle(p.cur.sid)}${st.levels ? ' (' + lgName(p.cur.lv) + ')' : ''}`) : null),
+        p.cur ? h('span.muted', ` · trainiert gerade ${survTitle(p.cur.sid)}${st.levels ? ' (' + lgName(p.cur.lv) + ')' : ''}`) : null),
       h('div.lg-pd-list', st.surveys.map((s) => h('div.lg-pd-s', h('b', plain(s.title)),
         h('div.lg-pd-lvs', st.tiers.filter((t) => s.lv[t.lv]).map((t) => {
           const b = p.best[s.sid] && p.best[s.sid][t.lv];
           return h('div.lg-pd-lv' + (b ? '' : '.none') + (b && weightOf(p, t.lv) < 1 ? '.part' : ''), { style: { '--lc': lgColor(t.lv), '--p': b && b.max ? (b.pts / b.max).toFixed(2) : 0 } },
             st.levels ? h('span', lvSig(t.lv), ' ', t.name) : null,
             h('strong', b ? `${lgN(b.pts)}/${lgN(b.max)}` : '–'),
-            h('small', b ? `${b.tries}× gespielt · ${new Date(b.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'nicht gespielt'),
+            h('small', b ? `${b.tries}× trainiert · ${new Date(b.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'nicht trainiert'),
             b && weightOf(p, t.lv) < 1 ? h('small.lg-share', `zählt ${share(weightOf(p, t.lv))} % = ${lgN(Math.round(b.pts * weightOf(p, t.lv)))}`) : null,
             h('i', { 'aria-hidden': 'true' }));
         }))))),

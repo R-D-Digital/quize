@@ -105,11 +105,14 @@ module.exports = function league(app) {
   const tableMax = (L, tier) => L.surveys.reduce((s, v) => s + L.tiers.reduce((n, lv) => n + (v.versions[lv] ? worth(v.versions[lv].max, lv, tier) : 0), 0), 0);
   const tierCount = (L, lv) => L.surveys.filter((v) => v.versions[lv]).length;
 
+  /** Lernlandkarten: vom Host gewählt und Feature-Paket vorhanden. Sonst Listen auf den Geräten, Tabellen ohne Landschaft */
+  const mapsOf = (L) => !!L.maps && app.mapsOn();
+
   // ------------------------------------------------------------ Zustand für den Host
   function teacherState(L) {
     const tabs = tables(L);
     return {
-      role: 'teacher', league: true, code: L.code, title: L.title, theme: L.theme, design: L.design || null, phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, now: Date.now(),
+      role: 'teacher', league: true, code: L.code, title: L.title, theme: L.theme, design: L.design || null, maps: mapsOf(L), mapsOn: app.mapsOn(), phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, now: Date.now(),
       levels: L.tiers[0] !== NO_LEVEL,
       tiers: L.tiers.map((lv) => ({ lv, name: lvName(lv), max: tierMax(L, lv), total: tableMax(L, lv), surveys: tierCount(L, lv) })),
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => [lv, { max: x.max, q: x.q }])) })),
@@ -134,6 +137,7 @@ module.exports = function league(app) {
         rows: show.map((r) => { const x = L.players.get(r.id); return { id: r.id, name: x.name, avatar: x.avatar || null, score: r.score, rank: r.rank, pos: r.pos }; }) };
     }
     return {
+      ...(mapsOf(L) ? { maps: true } : {}),
       title: L.title, endsAt: L.endsAt, ended: !isOpen(L), levels: L.tiers[0] !== NO_LEVEL,
       tiers: L.tiers.map((lv) => ({ lv, name: lvName(lv), max: tierMax(L, lv), w: P.tier == null ? null : weight(lv, P.tier) })),
       tier: P.tier,
@@ -164,11 +168,12 @@ module.exports = function league(app) {
       if (st.reveal) { delete st.reveal.rank; delete st.reveal.players; }
       st.words = app.wordsOf(L.teacherId);
       st.lg = menuInfo(L, P, tabs);
+      st.mapsOn = app.mapsOn();
       st.lg.attempt.max = tl.max;
       return st;
     }
     return {
-      seq: app.nextSeq(), role: 'student', words: app.wordsOf(L.teacherId), title: L.title, theme: L.theme, design: L.design || null, name: P.name, avatar: P.avatar || null,
+      seq: app.nextSeq(), role: 'student', mapsOn: app.mapsOn(), words: app.wordsOf(L.teacherId), title: L.title, theme: L.theme, design: L.design || null, name: P.name, avatar: P.avatar || null,
       phase: isOpen(L) ? 'open' : 'ended', now: Date.now(), score: 0, lg: menuInfo(L, P, tabs),
     };
   }
@@ -254,7 +259,7 @@ module.exports = function league(app) {
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
   function serialize(L) {
     return {
-      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0,
+      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0,
       tiers: L.tiers, surveys: L.surveys, evSeq: L.evSeq, feed: L.feed, lastActivity: L.lastActivity,
       players: [...L.players.values()],
       tracks: [...L.tracks.values()].filter((t) => t.participants.size).map((t) => ({ key: t.lgKey, parts: [...t.participants.values()], answers: [...t.answers].map(([qid, m]) => [qid, [...m]]) })),
@@ -373,7 +378,7 @@ module.exports = function league(app) {
     if (!tiers.length) return send(res, 400, { error: 'In den gewählten Stufen gibt es keine Quizfragen.' });
     const now = Date.now();
     const L = {
-      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}),
+      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}), ...(body.maps === true && app.mapsOn() ? { maps: true } : {}),
       createdAt: now, endsAt: now + minutes * 60e3, phase: 'open', endedAt: 0, tiers, surveys, players: new Map(), tracks: new Map(),
       teacherClients: new Set(), studentClients: new Map(), feed: [], evSeq: 0, lastActivity: now, dirty: true,
     };
@@ -401,6 +406,7 @@ module.exports = function league(app) {
       case 'end': endLeague(L); break;
       case 'style': {
         Object.assign(L, styleOf(body, L));
+        if (typeof body.maps === 'boolean') L.maps = body.maps && app.mapsOn();
         L.dirty = true;
         pushTeacher(L);
         pushStudents(L);

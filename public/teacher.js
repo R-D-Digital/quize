@@ -354,6 +354,26 @@ function switchEl(checked, onChange) {
   return h('span.switch', input, h('i'));
 }
 
+/** Lernlandkarten ohne Feature-Paket: nicht wählbar, dieser Hinweis steht daneben */
+const MAPS_MISSING = 'Nur mit dem Feature-Paket „Lernlandkarten“. Admins installieren es unter Verwaltung → Update.';
+const MAP_NAMES = [['dorf', 'Dorf'], ['wald', 'Wald'], ['wueste', 'Wüste'], ['dschungel', 'Dschungel']];
+/** Darstellung der Gliederungsfolie: Liste oder Lernlandkarte, dazu die Landschaft im Design der Präsentation. set(Landschaft oder '') */
+function agendaLook(cur, { theme, design }, set) {
+  const box = h('div.field.ag-look', { 'data-tour': 'outline.look' });
+  const draw = () => {
+    const pick = (v) => { cur = v; set(v); draw(); }, on = LearnMaps.on && !!cur;
+    const bar = seg([['list', [icon('list'), ' Liste']], ['map', [icon('map'), ' Lernlandkarte']]], on ? 'map' : 'list', (k) => pick(k === 'map' ? cur || 'dorf' : ''));
+    if (!LearnMaps.on) bar.querySelectorAll('button')[1].disabled = true;
+    box.replaceChildren(h('span', 'Darstellung'), bar, ...(on ? [h('div.map-pick', { role: 'group', 'aria-label': 'Landschaft' }, MAP_NAMES.map(([k, name]) => {
+      const pic = h('div.stage', h(`div.gm-bg.${k}-nah`));
+      applyAccent(pic, theme, design || null);
+      return h('button' + (cur === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(cur === k), onclick: () => pick(k) }, h('span', pic), h('b', name));
+    }))] : LearnMaps.on ? [] : [h('small.muted', MAPS_MISSING)]));
+  };
+  draw();
+  return box;
+}
+
 /** Einstellungen für eine Inhaltsfolie mit Hintergrundbild. */
 function backgroundControls(q, onChange) {
   const overlay = { enabled: false, color: 'black', opacity: 35, blur: 6, ...q.bgOverlay };
@@ -3724,7 +3744,7 @@ async function dashboard() {
               act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'delete' } }));
             } }, icon('trash'), ' Löschen')
             : h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Tabellen-Spiel beenden – die Auswertung bleibt 24 Stunden', onclick: async () => {
-              if (!(await confirmBox(`Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertig gespielte Durchläufe zählen noch, die Auswertung bleibt 24 Stunden.`, 'Beenden'))) return;
+              if (!(await confirmBox(`Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt 24 Stunden.`, 'Beenden'))) return;
               act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')));
             } }, '■ Beenden'),
         });
@@ -6158,6 +6178,8 @@ async function editor(id) {
     const headIn = h('input.input', { value: agendas.length ? plain(agendas[0].title) : 'Gliederung', maxlength: 100, placeholder: 'Gliederung', 'aria-label': 'Überschrift der Gliederungsfolie' });
     const headRow = h('label.field.ol-slide-head', { hidden: !agendas.length && !addSlide }, h('span', 'Überschrift der Gliederungsfolie'), headIn);
     const headText = () => headIn.value.trim() || 'Gliederung';
+    let map = agendas.length ? agendas[0].map || '' : '', mapSet = false; // Darstellung der Gliederungsfolie: '' = Liste, sonst Landschaft
+    const lookRow = h('div', { hidden: headRow.hidden }, window.LocalWork ? null : agendaLook(map, survey, (v) => { map = v; mapSet = true; }));
     const problem = (r) => {
       if (!r.title.trim()) return 'Bitte einen Titel eingeben.';
       if (r.from < 0) return '';
@@ -6211,9 +6233,10 @@ async function editor(id) {
       if (addSlide && rows.length) {
         const starts = rows.filter((r) => r.from >= 0).map((r) => r.from);
         const cur = L[sel], at = starts.length ? Math.min(...starts) : L.length;
-        insertAt(at, [blankQuestion('content', { layout: 'agenda', title: headText() })]);
+        insertAt(at, [blankQuestion('content', { layout: 'agenda', title: headText(), ...(map ? { map } : {}) })]);
         sel = Math.max(0, L.indexOf(cur));
       }
+      if (mapSet) for (const q of agendas) { if (map) q.map = map; else delete q.map; }
       if (agendas.length && headText() !== plain(agendas[0].title)) for (const q of agendas) q.title = headText();
       close(); changed(); drawAll();
     };
@@ -6221,8 +6244,8 @@ async function editor(id) {
       h('h2', icon('outline'), ' Gliederung'),
       h('p.muted', { style: { margin: '-4px 0 14px' } }, 'Steht beim Präsentieren unten links.' + (pools ? ` Die Folien beziehen sich auf die Stufe ${lvName(lv)}.` : '')),
       box,
-      agendas.length ? null : h('label.toggle-row', { 'data-tour': 'outline.slide' }, h('span', 'Gliederungsfolie einfügen'), switchEl(addSlide, (v) => { addSlide = v; headRow.hidden = !v; })),
-      headRow,
+      agendas.length ? null : h('label.toggle-row', { 'data-tour': 'outline.slide' }, h('span', 'Gliederungsfolie einfügen'), switchEl(addSlide, (v) => { addSlide = v; headRow.hidden = lookRow.hidden = !v; })),
+      headRow, lookRow,
       h('div.insp-actions', h('button.btn', { type: 'button', onclick: close }, 'Abbrechen'), h('button.btn.primary', { 'data-tour': 'outline.apply', type: 'button', onclick: () => apply(close) }, 'Übernehmen')),
     ], { wide: true, tour: noTour ? null : 'outline' });
   }
@@ -7395,7 +7418,7 @@ async function editor(id) {
       const layoutSum = [(LAYOUTS.find(([k]) => k === (q.layout || 'auto')) || LAYOUTS[0])[1]];
       // Anordnung Text/Bild – nur bei „Text + Bild“ (oder Auto mit Bild); gilt am Beamer (links/rechts) und auf den Handys (oben/unten)
       const isAgenda = q.layout === 'agenda', auto = AUTO_TITLES[q.layout];
-      if (q.layout === 'split' || (isAgenda && q.image) || ((q.layout || 'auto') === 'auto' && q.image)) {
+      if (q.layout === 'split' || (isAgenda && q.image && !agendaMap(q)) || ((q.layout || 'auto') === 'auto' && q.image)) {
         const arrSum = h('span', q.imageFirst ? 'Bild zuerst' : 'Text zuerst');
         layoutKids.push(h('div.field', h('span', 'Anordnung'), seg([['text', [icon('file-pen-line'), ' Text, dann Bild']], ['image', [icon('image'), ' Bild, dann Text']]], q.imageFirst ? 'image' : 'text', (k) => { q.imageFirst = k === 'image'; arrSum.textContent = q.imageFirst ? 'Bild zuerst' : 'Text zuerst'; changed({ list: false }); })));
         layoutSum.push(' · ', arrSum);
@@ -7421,7 +7444,9 @@ async function editor(id) {
         const headIn = h('input.input', { value: plain(q.title), maxlength: 100, placeholder: 'Gliederung', 'aria-label': 'Überschrift der Gliederungsfolie' });
         headIn.addEventListener('input', () => { q.title = headIn.value.trim(); changed({ typing: true, list: false }); });
         headIn.addEventListener('change', () => { if (!q.title) { q.title = headIn.value = 'Gliederung'; changed({ list: false }); } });
-        parts.push(h('label.field', h('span', 'Überschrift der Gliederung'), headIn), agendaEdit());
+        parts.push(...[h('label.field', h('span', 'Überschrift der Gliederung'), headIn),
+          window.LocalWork ? null : agendaLook(q.map || '', survey, (v) => { if (v) q.map = v; else delete q.map; changed(); drawInspector(); }),
+          agendaMap(q) && (q.image || q.image2 || q.bg) ? h('p.muted', { style: { margin: 0 } }, 'Bilder und Hintergrundbild dieser Folie sind auf der Lernlandkarte ausgeblendet.') : null, agendaEdit()].filter(Boolean));
       } else if (isSources(q)) {
         const headIn = h('input.input', { value: plain(q.title), maxlength: 100, placeholder: 'Quellen', 'aria-label': 'Überschrift der Quellenfolie' });
         headIn.addEventListener('input', () => { q.title = headIn.value.trim(); changed({ typing: true, list: false }); });
@@ -10755,9 +10780,6 @@ const barSwitch = () => h('label.menu-switch', h('span.mr-ic', { 'aria-hidden': 
 /** Menüzeile mit Schalter für Hell und Dunkel (Konto-Menü und Menü „Lokal“) */
 const themeSwitch = () => h('label.menu-switch', h('span.mr-ic', { 'aria-hidden': 'true', 'data-tone': 'gold' }, icon('moon')), h('b', 'Dunkle Darstellung'),
   switchEl(isDark(), (on) => { store.set('ms:theme', on ? 'dark' : 'light'); applyTheme(); appNotify('look', { dark: on }); }));
-/** Menüzeile mit Schalter für den Abgleich lokaler Präsentationen (local-import.js), Standard: an */
-const syncSwitch = () => h('label.menu-switch', { title: 'Lokale Präsentationen von selbst hochladen und auf anderen Geräten Gelöschtes auch hier entfernen' }, h('span.mr-ic', { 'aria-hidden': 'true', 'data-tone': 'teal' }, icon('refresh-cw')), h('b', 'Automatisch synchronisieren'),
-  switchEl(LocalImport.auto(user), (on) => LocalImport.setAuto(user, on)));
 /** Menüeintrag „Sprache“ (Konto-Menü und lokaler Modus): öffnet die Auswahl am selben Knopf */
 const langItem = (btn) => (Lang.list.length > 1 ? [{ ic: icon('globe'), label: 'Sprache', hint: Lang.name(Lang.now), tone: 'teal', fn: () => menuAt(btn, Lang.list.map((l) => [icon(l === Lang.now ? 'check' : 'globe'), Lang.name(l), () => Lang.set(l)])) }] : []);
 /** Schmale Kopfzeile: Das „?“ ist dort ausgeblendet (style.css) und steht als Eintrag im Menü ganz rechts (Konto oder „Lokal“) */
@@ -10778,7 +10800,6 @@ function accountMenu(btn) {
     ...langItem(btn),
     ...(canConnectAI() ? [{ ic: icon('plug'), label: 'KI verbinden', hint: 'Claude, ChatGPT, Gemini oder andere', tone: 'ai', fn: connectDialog }] : []),
     themeSwitch(),
-    window.LocalWork ? null : syncSwitch(),
     barSwitch(),
     ...(user.admin ? [{ ic: icon('settings'), label: 'Verwaltung', hint: 'Konten, Server und Sicherheit', tone: 'pink', fn: () => go('#/admin') }] : []),
     ...(!user.admin && (user.orgs || []).some((o) => o.lead) ? [{ ic: icon('groups'), label: (user.orgs || []).filter((o) => o.lead).length > 1 ? 'Meine Organisationen' : 'Meine Organisation', hint: 'Mitglieder verwalten', tone: 'pink', fn: () => go('#/org') }] : []),
@@ -11213,12 +11234,14 @@ async function updateHint() {
 async function featureHint() {
   let f;
   try { f = await api('/api/admin/features'); } catch { return; }
-  const fresh = f.packages.filter((p) => p.update), none = f.packages.length && !f.packages.some((p) => p.installed);
-  if (!fresh.length && !none) return;
-  const seen = fresh.length ? fresh.map((p) => p.id + p.offer.version).join() : 'none';
+  const fresh = f.packages.filter((p) => p.update), luma = f.packages.filter((p) => p.id !== 'karten'), none = luma.length && !luma.some((p) => p.installed);
+  const maps = f.packages.some((p) => p.id === 'karten' && !p.installed);
+  if (!fresh.length && !none && !maps) return;
+  const seen = fresh.length ? fresh.map((p) => p.id + p.offer.version).join() : (none ? 'none' : '') + (maps ? 'karten' : '');
   if (store.get('quize:feat-hint') === seen || /^#\/admin\/update/.test(location.hash)) return;
   const done = () => store.set('quize:feat-hint', seen);
-  snackbar(fresh.length ? 'Für Lumas Stimme gibt es neuere Aufnahmen.' : 'Neu: Luma kann die Tutorials vorlesen. Die Stimme gibt es als Feature-Paket.', { label: 'Ansehen', run: () => { done(); go('#/admin/update'); }, dismiss: done });
+  snackbar(fresh.length ? (fresh.every((p) => p.id !== 'karten') ? 'Für Lumas Stimme gibt es neuere Aufnahmen.' : 'Für deine Feature-Pakete gibt es einen neueren Stand.')
+    : maps ? 'Neu: Lernlandkarten für das Tabellen-Spiel und die Gliederung. Es gibt sie als Feature-Paket.' : 'Neu: Luma kann die Tutorials vorlesen. Die Stimme gibt es als Feature-Paket.', { label: 'Ansehen', run: () => { done(); go('#/admin/update'); }, dismiss: done });
 }
 // ---- Verwaltung → Auslastung: Traffic und Last je Sitzung (Messung in metrics.js)
 const ldDec = (n, d) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
@@ -12303,7 +12326,8 @@ async function adminView(tab, sub) {
   let upd = null; // Stand des Updates (lädt nach, damit die Verwaltung nicht auf die Update-Adresse wartet)
 
   let feats = null, featBusy = ''; // Feature-Pakete; featBusy: Kennung des Pakets, 'check' oder 'upload'
-  const featName = (id) => `Lumas Stimme: ${Lang.name(id.slice(-2), document.documentElement.lang)}`;
+  const isKarten = (id) => id === 'karten';
+  const featName = (id) => (isKarten(id) ? 'Lernlandkarten' : `Lumas Stimme: ${Lang.name(id.slice(-2), document.documentElement.lang)}`);
 
   // Alles aktualisieren: erst die installierten Feature-Pakete, zuletzt QuizE selbst, weil es danach neu startet
   let allBusy = false, allNote = null; // allNote: Ergebnis des letzten Laufs
@@ -12478,13 +12502,13 @@ async function adminView(tab, sub) {
     const off = !!featBusy || allBusy, err = note || (feats.enabled ? feats.error : '');
     const size = (p) => Math.max(1, Math.round((p.offer && (p.update || !p.installed) ? p.offer : p.installed).size / 1048576)).toLocaleString('de-DE') + ' MB';
     const row = (p) => h('div.adm-row.feat-row', { 'data-feat': p.id },
-      h('div.adm-who', h('b', featName(p.id)), h('small.muted', 'Luma liest die Tutorials in dieser Sprache vor.'),
+      h('div.adm-who', h('b', featName(p.id)), h('small.muted', isKarten(p.id) ? 'Karten in allen Designs, für das Tabellen-Spiel und die Gliederung.' : 'Luma liest die Tutorials in dieser Sprache vor.'),
         h('small' + (p.installed && !p.update ? '.adm-ok' : '.muted'), featBusy === p.id ? [h('span.spinner.sm'), ' Bitte warten …']
-          : `${p.update ? 'Neuere Aufnahmen verfügbar' : p.installed ? 'Installiert' : 'Nicht installiert'} · ${size(p)}`)),
+          : `${p.update ? (isKarten(p.id) ? 'Neuere Karten verfügbar' : 'Neuere Aufnahmen verfügbar') : p.installed ? 'Installiert' : 'Nicht installiert'} · ${size(p)}`)),
       h('div.adm-acts',
         feats.enabled && p.offer && (p.update || !p.installed) ? h('button.btn.sm.primary', { type: 'button', disabled: off, onclick: () => featCall('install', { id: p.id }, p.installed ? 'Feature-Paket aktualisiert.' : 'Feature-Paket installiert.') }, icon('download'), p.installed ? ' Aktualisieren' : ' Installieren') : null,
         p.installed ? h('button.btn.sm', { type: 'button', disabled: off, onclick: async () => {
-          if (await confirmBox('Dieses Feature-Paket entfernen? Luma schreibt ihre Texte dann nur noch. Du kannst es jederzeit wieder installieren.', 'Entfernen')) featCall('remove', { id: p.id }, 'Feature-Paket entfernt.');
+          if (await confirmBox(isKarten(p.id) ? 'Dieses Feature-Paket entfernen? Tabellen-Spiele und Gliederungen erscheinen dann als Liste. Du kannst es jederzeit wieder installieren.' : 'Dieses Feature-Paket entfernen? Luma schreibt ihre Texte dann nur noch. Du kannst es jederzeit wieder installieren.', 'Entfernen')) featCall('remove', { id: p.id }, 'Feature-Paket entfernt.');
         } }, 'Entfernen') : null));
     featSec.replaceChildren(...head,
       err ? h('p.error-msg', { role: 'alert' }, icon('warning'), err) : null,
@@ -12503,7 +12527,7 @@ async function adminView(tab, sub) {
     let note = '';
     const pd = what === 'install' || what === 'upload' ? progressDialog(what === 'upload' ? 'Feature-Paket wird installiert' : featName(body.id), { mode: what === 'upload' ? 'send' : 'load' }) : null;
     if (what === 'install') pd.watch('/api/admin/features/progress');
-    try { feats = what === 'upload' ? await apiUpload('/api/admin/features/upload', body, (p) => pd.load(p, body.data.length * 3 / 4)) : await api('/api/admin/features/' + what, { body }); if (done) { if (pd) pd.done(done); else toast(done, 'ok'); Luma.reload().catch(() => {}); } } catch (e) { note = e.message; if (pd) pd.fail(note); }
+    try { feats = what === 'upload' ? await apiUpload('/api/admin/features/upload', body, (p) => pd.load(p, body.data.length * 3 / 4)) : await api('/api/admin/features/' + what, { body }); LearnMaps.use(feats); if (done) { if (pd) pd.done(done); else toast(done, 'ok'); Luma.reload().catch(() => {}); } } catch (e) { note = e.message; if (pd) pd.fail(note); }
     featBusy = '';
     drawFeats(note);
     drawTabs();

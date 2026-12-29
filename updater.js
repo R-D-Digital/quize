@@ -370,3 +370,4 @@ module.exports.readKeys = readKeys;
 module.exports.verifySig = verifySig;
 module.exports.DEFAULT_URL = DEFAULT_URL;
 module.exports.BUNDLE_MAGIC = BUNDLE_MAGIC;
+module.exports.MAX_PACKAGE = MAX_PACKAGE;

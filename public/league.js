@@ -46,11 +46,12 @@ async function lgCall(path, body = {}) {
     if (e.status === 403) connStatus('offline');
   }
 }
-function lgPlay(sid, lv) {
+/** told: der Hinweis zum Aufstieg stand schon im Startfenster der Landkarte */
+function lgPlay(sid, lv, told = false) {
   const lg = state.lg;
   const go = () => { lgLv = lv; lgCall('lg-play', { sid, lv }); };
-  if (lg.levels && lg.tier != null && lv > lg.tier) {
-    return lgSheet(`⬆ In „${lgTier(lv).name}“ spielen?`, `Gibst du hier ein Ergebnis ab, steigst du in die Tabelle „${lgTier(lv).name}“ auf. Deine Punkte nimmst du mit, dort zählen sie aber nur noch zum Teil: je Stufe Abstand halb so viel.`, 'Los geht’s', go);
+  if (!told && lg.levels && lg.tier != null && lv > lg.tier) {
+    return lgSheet(`⬆ In „${lgTier(lv).name}“ trainieren?`, `Gibst du hier ein Ergebnis ab, steigst du in die Tabelle „${lgTier(lv).name}“ auf. Deine Punkte nimmst du mit, dort zählen sie aber nur noch zum Teil: je Stufe Abstand halb so viel.`, 'Los geht’s', go);
   }
   go();
 }
@@ -79,7 +80,9 @@ function lgAttemptBar() {
 function lgRender() {
   const lg = state.lg;
   if (state.phase === 'ended' || lg.ended) return lgEnded();
+  if (LgMap.on()) LgMap.remember(lg.last); // Verbesserung nach der Rückkehr zur Karte zeigen
   if (lg.last) return lgResult();
+  if (LgMap.on()) return LgMap.render(); // alle Designs: Landkarte statt Listen (league-map.js)
   if (!lg.levels) return lgHome();
   if (lgLv != null && lg.tiers.some((t) => t.lv === lgLv)) return lgList(lgLv);
   lgLv = null;
@@ -121,8 +124,8 @@ function lgSurveyRows(lv) {
       lgRing(p, b ? Math.round(p * 100) + '%' : '–'),
       h('div.lg-q-t', rich('b', s.title),
         h('small', `${x.q} ${x.q === 1 ? 'Frage' : 'Fragen'} · bis ${lgN(x.max)} Punkte`),
-        b ? h('small.lg-q-best', '⭐ ', h('b', lgN(b.pts)), ` Bestwert${b.tries > 1 ? ` · ${b.tries}× gespielt` : ''}`) : h('small.lg-q-best.none', 'noch nicht gespielt')),
-      h('button.lg-q-go' + (b ? '.again' : ''), { type: 'button', onclick: go, 'aria-label': (b ? 'Nochmal spielen: ' : 'Spielen: ') + plain(s.title) }, b ? icon('reset') : icon('play')));
+        b ? h('small.lg-q-best', '⭐ ', h('b', lgN(b.pts)), ` Bestwert${b.tries > 1 ? ` · ${b.tries}× trainiert` : ''}`) : h('small.lg-q-best.none', 'noch nicht trainiert')),
+      h('button.lg-q-go' + (b ? '.again' : ''), { type: 'button', onclick: go, 'aria-label': (b ? 'Nochmal trainieren: ' : 'Trainieren: ') + plain(s.title) }, b ? icon('reset') : icon('play')));
   });
 }
 
@@ -204,7 +207,7 @@ function lgResult() {
       ring,
       h('h2', L.best ? (L.prev == null ? 'Geschafft!' : 'Neuer Bestwert! 🎉') : 'Nicht ganz …'),
       h('p', L.best ? (L.prev == null ? `${lgN(L.pts)} von ${lgN(L.max)} Punkten.` : `Vorher ${lgN(L.prev)} – jetzt ${lgN(L.pts)} von ${lgN(L.max)} Punkten.`) : `Dein Bestwert bleibt ${lgN(L.prev)} von ${lgN(L.max)}. Es zählt immer das beste Ergebnis.`),
-      up ? h('div.lg-res-up', '⬆ Aufgestiegen: ', h('b', lgTier(L.from).name), ' → ', h('b', tier.name), '!') : first && state.lg.levels ? h('div.lg-res-up', 'Du spielst jetzt in der Tabelle ', h('b', tier.name), '.') : L.w < 1 ? h('div.lg-res-up', L.gain > 0 ? `+${lgN(L.gain)} Punkte in „${tier.name}“ (zählt ${lgShare(L.w)} %)` : `Zählt in „${tier.name}“ zu ${lgShare(L.w)} %.`) : null,
+      up ? h('div.lg-res-up', '⬆ Aufgestiegen: ', h('b', lgTier(L.from).name), ' → ', h('b', tier.name), '!') : first && state.lg.levels ? h('div.lg-res-up', 'Du stehst jetzt in der Tabelle ', h('b', tier.name), '.') : L.w < 1 ? h('div.lg-res-up', L.gain > 0 ? `+${lgN(L.gain)} Punkte in „${tier.name}“ (zählt ${lgShare(L.w)} %)` : `Zählt in „${tier.name}“ zu ${lgShare(L.w)} %.`) : null,
       L.rank ? h('div.score-pill', `🏆 Platz ${L.rank} von ${L.n}${state.lg.levels ? ' in ' + tier.name : ''}`) : null,
       h('div.lg-res-btns',
         lgBackBtn('.primary.big'),

@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Feature-Pakete: große Zusätze, die nicht im Update stecken. Fehlen sie, läuft QuizE ohne sie weiter.
- * Zurzeit gibt es Lumas Stimme, je Sprache ein Paket (luma-de, luma-en …). Admins laden sie unter Verwaltung → Update.
+ * Zurzeit gibt es Lumas Stimme, je Sprache ein Paket (luma-de, luma-en …), und die Lernlandkarten (karten). Admins laden sie unter Verwaltung → Update.
  *
  * - features.json liegt neben latest.json (config.updateUrl): { packages: [Ankündigung, …] }.
  *   Ankündigung: { id, version, file, size, sha256, date, sig }. sig ist eine Ed25519-Signatur mit einem Schlüssel der Updates
@@ -24,7 +24,10 @@ const CHECK_EVERY = 6 * 3600e3;
 const SIGNED = ['id', 'version', 'file', 'size', 'sha256', 'date'];
 const signedText = (m) => MAGIC + JSON.stringify(SIGNED.map((k) => [k, m[k] == null ? null : m[k]]));
 /** Arten von Paketen: welche Kennung und welche Dateien erlaubt sind */
-const KINDS = [{ id: /^luma-[a-z]{2}$/, file: /^[a-z0-9]{5,16}\.mp3$/, ok: (b) => b.length > 500 && (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) }];
+const KINDS = [
+  { id: /^luma-[a-z]{2}$/, file: /^[a-z0-9]{5,16}\.mp3$/, ok: (b) => b.length > 500 && (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) },
+  { id: /^karten$/, file: /^landkarte(-[a-z]{2,12}){1,2}-(nah|weit|klein)\.webp$/, ok: (b) => b.length > 500 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' },
+];
 const kindOf = (id) => (typeof id === 'string' && KINDS.find((k) => k.id.test(id))) || null;
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
@@ -78,8 +81,9 @@ module.exports = function features({ ROOT, PUB, config = {}, route, auth, send, 
 
   // ---- Lumas Stimme ausliefern: aus dem Paket, im Projekt selbst aus public/luma/<Sprache>
   const loose = (lang) => { try { return fs.readdirSync(path.join(PUB, 'luma', lang)).filter((f) => f.endsWith('.mp3')); } catch { return []; } };
-  /** Datei zu einer Adresse /luma/<Sprache>/<Kennung>.mp3 aus einem installierten Paket, sonst null */
+  /** Datei zu einer Adresse /luma/<Sprache>/<Kennung>.mp3 oder /img/landkarte-….webp aus einem installierten Paket, sonst null */
   function fileOf(pathname) {
+    if (pathname.startsWith('/img/landkarte-')) { const f = pathname.slice(5); return installed.get('karten')?.files.has(f) ? path.join(DIR, 'karten', f) : null; }
     const r = /^\/luma\/([a-z]{2})\/([a-z0-9]{5,16}\.mp3)$/.exec(pathname), p = r && installed.get('luma-' + r[1]);
     return p && p.files.has(r[2]) ? path.join(DIR, 'luma-' + r[1], r[2]) : null;
   }
@@ -88,6 +92,10 @@ module.exports = function features({ ROOT, PUB, config = {}, route, auth, send, 
     const p = installed.get('luma-' + lang), ids = new Set([...(p ? p.files : []), ...loose(lang)].map((f) => f.slice(0, -4)));
     return `const LUMA_CLIPS = ' ${[...ids].sort().join(' ')} ';\n`;
   }
+
+  /** Lernlandkarten: Sind die Bilder da (Paket, im Projekt selbst public/img)? Nur dann gibt es sie im Tabellen-Spiel und in der Gliederung */
+  const looseMaps = fs.existsSync(path.join(PUB, 'img', 'landkarte-dorf-nah.webp'));
+  const maps = () => looseMaps || installed.has('karten');
 
   // ---- Suchen, installieren, entfernen
   async function load(name, max, ms, total) {
@@ -120,13 +128,13 @@ module.exports = function features({ ROOT, PUB, config = {}, route, auth, send, 
     })().finally(() => { checking = null; });
   }
   function status() {
-    const known = langs().map((l) => 'luma-' + l);
+    const known = [...langs().map((l) => 'luma-' + l), 'karten'];
     const ids = [...new Set([...known, ...installed.keys(), ...state.offers.map((o) => o.id)])].filter((id) => installed.has(id) || state.offers.some((o) => o.id === id));
     return {
-      enabled, checkedAt: state.checkedAt, error: state.error, busy: state.busy,
+      enabled, checkedAt: state.checkedAt, error: state.error, busy: state.busy, mapsOn: maps(),
       packages: ids.map((id) => {
         const p = installed.get(id), o = state.offers.find((x) => x.id === id);
-        return { id, lang: id.slice(-2), installed: p ? { version: p.version, date: p.date, size: p.size } : null, offer: o ? { version: o.version, date: o.date, size: o.size } : null, update: !!(p && o && o.version > p.version) };
+        return { id, ...(id.startsWith('luma-') ? { lang: id.slice(-2) } : {}), installed: p ? { version: p.version, date: p.date, size: p.size } : null, offer: o ? { version: o.version, date: o.date, size: o.size } : null, update: !!(p && o && o.version > p.version) };
       }),
     };
   }
@@ -190,6 +198,6 @@ module.exports = function features({ ROOT, PUB, config = {}, route, auth, send, 
     })), { limit: Math.ceil((MAX + HEAD) * 4 / 3) + 4096 });
     if (enabled) { setTimeout(check, 25e3).unref(); setInterval(check, CHECK_EVERY).unref(); }
   }
-  return { fileOf, clipsJs, status, check };
+  return { fileOf, clipsJs, maps, status, check };
 };
 Object.assign(module.exports, { MAGIC, signedText, verify, parse, kindOf, sha256 });

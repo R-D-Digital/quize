@@ -332,6 +332,10 @@ async function appSavePupilKeys() {
   try { const r = await api('/api/pupil/app-keys', { body: {} }); if (r.items && r.items.length) appNotify('pupil-saved', { items: r.items }); } catch { /* nächstes Mal */ }
 }
 
+/** Lernlandkarten (Feature-Paket): Nur wenn der Server die Bilder hat, gibt es sie. on kommt mit dem Konto und mit jedem Spielstand.
+ *  Seiten, die nicht vom Server selbst stammen (lokaler Modus), erreichen die Bilder nicht. */
+const LearnMaps = { on: false, use(d) { if (d && typeof d.mapsOn === 'boolean') this.on = d.mapsOn && !QZ.remote; } };
+
 /** Wahr/Falsch: gespeichert und verschickt wird immer Deutsch, angezeigt in der Sprache dieses Geräts.
  *  Läuft über alles, was vom Server kommt (api, liveStream, Aufgabenpaket), und erkennt auch schon übersetzte Wörter. */
 const TF_WORDS = ['Wahr', /*@tf*/'Falsch'];
@@ -357,6 +361,7 @@ async function api(path, opts = {}) {
   let data = {};
   try { data = await res.json(); } catch { /* leer */ }
   if (!res.ok) throw Object.assign(new Error(data.error || 'Fehler ' + res.status), { status: res.status, data });
+  LearnMaps.use(data);
   if (path === '/api/me' && method === 'GET') {
     Words.use(data.words || 'school'); // ältere Server kennen nur Schulen
     // erste Antwort nach dem Laden oder Anmelden: Sprache der Organisation. Später nicht mehr, das würde beim Arbeiten neu laden
@@ -1822,7 +1827,7 @@ function liveStream(url, onData, onStatus, figures = null) {
     es = new EventSource(QZ.url(figures == null ? src : src + (src.includes('?') ? '&' : '?') + 'w=' + figures));
     seen = Date.now(); pings = false;
     es.onopen = () => { retry = 1000; seen = Date.now(); onStatus && onStatus('online'); };
-    es.onmessage = (e) => { seen = Date.now(); try { const d = JSON.parse(e.data); onData(e.data.includes('"tf":true') ? tfWords(d) : d); } catch (err) { console.error(err); } };
+    es.onmessage = (e) => { seen = Date.now(); try { const d = JSON.parse(e.data); LearnMaps.use(d); onData(e.data.includes('"tf":true') ? tfWords(d) : d); } catch (err) { console.error(err); } };
     // Lebenszeichen des Servers (alle 25 s)
     es.addEventListener('ping', () => { seen = Date.now(); pings = true; });
     es.onerror = () => {
@@ -2329,6 +2334,40 @@ const agendaItems = (outline, qs, usedOnly) => sectionList(outline, qs).filter((
 /** Liste der Themen: farbige Nummer, Titel, optional Kurztext als Badge (Beamer und Geräte) */
 const agendaList = (items) => h('ul.s-agenda', items.map((x, i) => h('li', { style: secColor(x) },
   h('span.ag-n', String(i + 1)), h('span.ag-t', ...inlineNodes(x.title)), x.tag ? h('span.ag-tag', x.tag) : null)));
+/** Gliederungsfolie als Lernlandkarte? Sonst Liste (auch ohne Feature-Paket) */
+const agendaMap = (q) => !!(LearnMaps.on && q.layout === 'agenda' && q.map && q.agenda?.length);
+/** Themen als Orte auf dem Weg einer Landschaft: Bild in ganzer Größe, je Thema Plakette mit Nummer und Schild. Maße in Bildpunkten des
+ *  Bilds (1920 × 1080), style.css rechnet sie auf die Bühne um. Die Bilder und das Aussehen der Schilder kommen vom Design (.gm-…) */
+function mapAgenda(q) {
+  const items = q.agenda, n = items.length, land = q.map, paint = (box) => {
+    const style = box.closest('[data-design]')?.dataset.design || '', R = MapRoutes.route(style, land, n);
+    const k = sizeOf(q.textSize), M = { W: 1920, H: 1080, s: 1, r: MapRoutes.wide(style), l: 3, ...(R.far ? { m: 124, b: 352, f: 33 } : n <= 3 ? { m: 206, b: 430, f: 44 } : { m: 180, b: 326, f: 36 }) };
+    MapRoutes.place(R, n, M);
+    box.querySelector('.gm-bg').className = `gm-bg ${land}-${R.far ? 'weit' : 'nah'}`;
+    for (const [key, v] of Object.entries({ m: M.m, b: M.b, f: M.f * k })) box.style.setProperty('--u' + key, v);
+    [...box.querySelectorAll('.gm-spot')].forEach((li, i) => { li.style.setProperty('--px', R.spots[i][0].toFixed(1)); li.style.setProperty('--py', R.spots[i][1].toFixed(1)); });
+    paint.fit(box);
+  };
+  // Lange Wörter bleiben ganz (Schrift kleiner), Schilder am unteren Rand rücken ins Bild. Gemessen ohne die Verkleinerung der Vorschaubilder
+  paint.fit = (box) => {
+    const H = box.clientHeight, sk = Math.max(box.clientWidth / 1920, H / 1080);
+    for (const li of box.querySelectorAll('.gm-spot')) {
+      const name = li.querySelector('.gm-name'), t = name.firstChild;
+      name.style.removeProperty('--nf');
+      name.style.overflowWrap = t.style.overflowWrap = 'normal'; t.style.wordBreak = 'normal';
+      const wide = t.scrollWidth, room = name.clientWidth - 2 * parseFloat(getComputedStyle(name).paddingLeft);
+      name.style.overflowWrap = t.style.overflowWrap = t.style.wordBreak = '';
+      if (wide > room + 1 && room > 0) name.style.setProperty('--nf', Math.max(.55, room / wide * .97).toFixed(3));
+      if (getComputedStyle(li).position !== 'absolute') continue;
+      const s = li.getBoundingClientRect(), b = box.getBoundingClientRect(), z = b.height / H || 1, low = (Math.max(s.bottom, name.getBoundingClientRect().bottom) - b.bottom) / z + 12 * sk;
+      if (low > 0) li.style.setProperty('--py', (parseFloat(li.style.getPropertyValue('--py')) - low / sk).toFixed(1));
+    }
+  };
+  const spots = h('ul.s-agenda.gm-map', items.map((x, i) => { const c = secColor(x); return h('li.gm-spot', { style: { ...c, '--lf': c['--sc'], '--lt': c['--sct'], '--li': i } },
+    h('span.ag-n.gm-medal.neu', h('b', String(i + 1))),
+    h('span.ag-t.gm-name' + cls(lenClass(x.title, 24, 42)), h('span', ...inlineNodes(x.title)), x.tag ? h('small.ag-tag', x.tag) : null)); }));
+  return { nodes: [h('div.gm-bg', { 'aria-hidden': 'true' }), h('div.s-txt', spots)], paint };
+}
 /** Bilder mit Nachweis samt Foliennummern; dasselbe Bild auf mehreren Folien nur einmal (gleiche Regel wie in server.js) */
 function imageSources(qs) {
   const found = new Map();
@@ -2420,6 +2459,7 @@ function syncSecBadge(stage, inner, q, sections, onLeave) {
   const key = s ? [i, s.title, s.color, s.tag].join('|') : '';
   let el = stage.querySelector(':scope > .sec-badge:not(.fade-off)');
   // Titel-, Kapitel- und Zitatfolien sind mittig gesetzt (teils mit randloser Fläche): dort bleibt der Inhalt stehen
+  if (s && q.type === 'content' && agendaMap(q)) { el?.remove(); inner.classList.remove('has-sec'); return; } // Lernlandkarte: zeigt die Abschnitte selbst
   const free = s && q.type === 'content' && !q.valign && ['title', 'section', 'quote'].includes(slideLayout(q));
   inner.classList.toggle('has-sec', !!s && !free);
   if (el && el.dataset.key === key) return;
@@ -2503,11 +2543,17 @@ function slideView(q, { placeholder, zoomable, animate, stepped } = {}) {
     const items = q.sources || [];
     el.append(title || h('h2.s-h', 'Quellen'), items.length ? h('div.s-txt' + (items.length > 8 ? '.many' : ''), sourcesList(items)) : ph('Noch keine Quellen') || h('div.s-txt'));
   } else if (agenda) {
-    const items = q.agenda || [];
+    const items = q.agenda || [], onMap = agendaMap(q) && mapAgenda(q);
+    if (onMap) {
+      el.className = 'slide l-agenda s-mapped gmx';
+      el.append(...onMap.nodes, h('div.s-mhead.gm-name', title || h('h2.s-h', 'Gliederung')));
+      // Weg und Plätze hängen vom Design der Bühne ab: rechnen, sobald die Folie darin hängt (vor dem ersten Bild)
+      if (typeof ResizeObserver === 'function') new ResizeObserver(() => onMap.paint(el)).observe(el); else requestAnimationFrame(() => onMap.paint(el));
+    }
     const list = items.length ? h('div.s-txt' + (items.length > 6 ? '.many' : ''), agendaList(items)) : ph('Noch keine Abschnitte – Knopf „Gliederung“') || h('div.s-txt');
     const img = hasImg ? picsBox() : null;
     const asp = aspOf();
-    el.append(title || h('h2.s-h', 'Gliederung'), img ? h('div.s-grid' + (q.imageFirst ? '.img-first' : '') + (asp ? '.' + asp : ''), ...(q.imageFirst ? [img, list] : [list, img])) : list);
+    if (!onMap) el.append(title || h('h2.s-h', 'Gliederung'), img ? h('div.s-grid' + (q.imageFirst ? '.img-first' : '') + (asp ? '.' + asp : ''), ...(q.imageFirst ? [img, list] : [list, img])) : list);
   } else if ((L === 'title' || L === 'titelbild') && two) {
     // Titelfolie mit zwei Bildern: Titel in einem eigenen Kasten in der Mitte, die Bilder links und rechts auf dem Hintergrund
     el.classList.add('title-pics');
@@ -2543,17 +2589,19 @@ function slideView(q, { placeholder, zoomable, animate, stepped } = {}) {
     el.append(rich('div.s-q' + lc(q.text, 120, 260), hasX ? q.text : (placeholder ? 'Zitat …' : '')), hasT ? rich('div.s-by', q.title) : null);
   }
   // Mit Hintergrundbild: Titel + Text (bzw. Zitat + Quelle) liegen gemeinsam in einem Glas-Kasten
-  if (q.bg && L !== 'split' && L !== 'image' && L !== 'duo' && !(agenda && hasImg) && !el.classList.contains('title-pics')) {
+  const mapped = el.classList.contains('s-mapped');
+  if (q.bg && !mapped && L !== 'split' && L !== 'image' && L !== 'duo' && !(agenda && hasImg) && !el.classList.contains('title-pics')) {
     const kids = [...el.children].filter((c) => !c.classList.contains('s-img') && !c.classList.contains('s-pics'));
     if (kids.length) { const card = h('div.s-card'); el.insertBefore(card, kids[0]); card.append(...kids); }
   }
   // Bildformat schon vor dem nächsten load-Ereignis aus dem Cache übernehmen
-  if (hasImg && !two && !el.classList.contains('title-pics')) {
+  if (hasImg && !two && !mapped && !el.classList.contains('title-pics')) {
     const ratio = IMG_ASPECT.get(mediaUrl(q.image || q.image2));
     if (ratio) setPortrait(el, ratio);
   }
   // Größe aus dem Editor; getrennte Wörter im Titel und zu langer Text: Schrift automatisch verkleinern
-  fitSlideText(el, el.querySelector('.s-h, .s-by'), el.querySelector('.s-txt, .s-q, .s-cap'), sizeOf(q.titleSize), sizeOf(q.textSize));
+  if (!mapped) fitSlideText(el, el.querySelector('.s-h, .s-by'), el.querySelector('.s-txt, .s-q, .s-cap'), sizeOf(q.titleSize), sizeOf(q.textSize));
+  else if (sizeOf(q.titleSize) !== 1) el.style.setProperty('--hk', sizeOf(q.titleSize));
   if (stepped) prepareReveals(el, q);
   else if (animate && q.listAnim !== false && L !== 'sources') { // Quellen: Bewegung würde die Schriftanpassung stören
     const items = el.querySelectorAll('li');
@@ -2612,7 +2660,7 @@ function revealPlan(q) {
     const { items, texts, paras } = agenda ? { items: q.agenda.length, texts: 0, paras: 0 } : !caption && !quote ? textSteps(q.text) : { items: 0, texts: 0, paras: 0 };
     fields.push({ key: 'text', items, texts, paras, label: agenda ? 'Themen' : quote ? 'Zitat' : caption ? 'Bildunterschrift' : !items ? 'Text' : texts ? 'Text mit Liste' : 'Liste' });
   }
-  if (!['section', 'text', 'quote', 'sources'].includes(layout)) {
+  if (!['section', 'text', 'quote', 'sources'].includes(layout) && !agendaMap(q)) { // Lernlandkarte: nur Überschrift und Themen
     if (slide.image) fields.push({ key: 'image', label: slide.image2 ? 'Bild 1' : 'Bild' });
     if (slide.image2) fields.push({ key: 'image2', label: 'Bild 2' });
   }

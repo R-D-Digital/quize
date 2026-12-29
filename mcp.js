@@ -455,6 +455,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       at: { type: ['number', 'string'], description: 'Frage oder Folie als Stopp: Zeitpunkt im ganzen Video (Sekunden oder "1:23"). Nur direkt hinter einem Element "video". Nur Zeiten, die du aus dem Video oder Transkript kennst' },
       tf: { type: 'boolean', description: 'Vorhandene Wahr/Falsch-Frage' },
       chart: { type: 'string', enum: ['bar', 'col'] },
+      map: { type: 'string', enum: app.MAP_LANDS, description: 'Nur Layout agenda: zeigt die Abschnitte als Lernlandkarte in dieser Landschaft, weglassen = Liste. Wirkt nur, wenn auf dem Server das Feature-Paket „Lernlandkarten“ installiert ist' },
       listAnim: { type: 'boolean', description: 'false zeigt die Liste als Ganzes, sonst erscheinen Text davor, jeder Punkt und Text danach einzeln' },
       paraAnim: { type: 'boolean', description: 'Inhaltsfolie ohne Liste: true zeigt den Text Absatz für Absatz per Klick, sonst erscheint er als Ganzes' },
       reveal: { type: 'array', items: { type: 'string', enum: ['title', 'text', 'image', 'image2'] }, description: 'Inhaltsfolie: Elemente in Klickreihenfolge. Fehlende Elemente sofort, aktive Einzelpunkte ohne text am Ende.' },

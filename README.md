@@ -454,6 +454,9 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   **Gliederung** zeigt die Themen als Liste (mit oder ohne Bild), am Beamer einzeln mit „Weiter“. Ihre Überschrift ist
   standardmäßig „Gliederung“ und lässt sich im Dialog **Gliederung** oder rechts im Inspektor der Gliederungsfolie („Überschrift der Gliederung“) ändern. Die Farbwerte stehen als
   `--sec-…` in `style.css`.
+  **Als Lernlandkarte:** Unter „Darstellung“ (Inspektor und Dialog **Gliederung**) wird aus der Liste eine Landkarte (Dorf, Wald, Wüste oder Dschungel) im Design der Präsentation, jedes Thema ist ein Ort am Weg
+  (`q.map`, `mapAgenda` in `shared.js`, `.gmx` in `style.css`). Bis 5 Themen Nahansicht, bis 12 Weitansicht, hochkant als Liste über dem Bild; Bilder der Folie sind dann ausgeblendet. Nur mit dem Feature-Paket „Lernlandkarten“,
+  sonst erscheint die Liste, die Wahl bleibt gespeichert. Prüfen: `node test/maps-browser.js`.
 - **Quellen:** Im Editor unter der Folienliste **Quellen verwalten** (Buch-Symbol). Bilder mit Bildnachweis stehen dort von
   selbst, mit Titel, Urheber, Lizenz und Foliennummer; dazu kommen eigene Einträge als Text, Text mit Link oder nur Link.
   Beim Präsentieren öffnet **Quellen** in der unteren Leiste (Taste S) das Verzeichnis jederzeit; auf der Folie selbst stehen vorne keine
@@ -686,7 +689,7 @@ Im Konto öffnet **Mehr → Auf dem Gerät kopieren** eine unabhängige Kopie ei
 Für die Übernahme gelten 25 MiB pro Übertragung einschließlich eingebetteter Medien und die Dateiregeln des Zielservers. Ein Server ohne Unterstützung für Anhänge kann eine solche Kopie nicht übernehmen. Ordner, Freigaben, Konten, Sitzungsergebnisse und Zugangsdaten gehören nicht zur Präsentationskopie. Abgeben per Sammelcode überträgt wie bisher Bilder und Links, keine Dateianhänge.
 
 **Ins eigene Konto:** Ist eine Lehrkraft angemeldet, gleicht die Übersicht den Gerätespeicher ohne Rückfrage ab (`sync` in `public/local-import.js`).
-Ausschalten: Konto-Menü → **Automatisch synchronisieren** (je Konto und Gerät, Standard: an).
+Das läuft nach der Anmeldung immer, einen Schalter dafür gibt es nicht.
 
 - Lokale Präsentationen, neue und geänderte, werden hochgeladen. Das Original bleibt auf dem Gerät. Achtung bei geteilten Geräten: Was dort ohne Anmeldung gebaut wurde, kommt ins Konto der Person, die sich als Nächstes anmeldet.
 - Im Konto gelöscht (auch auf einem anderen Gerät): Die unveränderte Kopie verschwindet auch hier. Hier danach Geändertes bleibt und wird neu hochgeladen. Der Server merkt sich Löschungen in `data/deleted.json` (`GET /api/deleted`, höchstens 3000 je Konto); was ohne solchen Vermerk fehlt, etwa nach dem Einspielen einer alten Sicherung, bleibt auf dem Gerät erhalten.
@@ -857,16 +860,29 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    Tabellen, Zeilen und Köpfe tragen Form und Material des gewählten Designs, die Stufenfarben sind immer dieselben wie in der
    Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js`.
 3. Schüler treten mit Code/QR bei und sehen alle Stufen. Eine Stufe antippen → Liste der Quizze mit Bestwert.
-   Jedes Quiz kann beliebig oft gespielt werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
+   Jedes Quiz kann beliebig oft trainiert werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
    (Höchstpunkte je Frage, mit Zeitabzug); die Höchstpunktzahl einer Stufe ist die Summe aller Quizfragen.
    **Minispiele:** Fest eingesetzte Rätsel (Ampelstart, Klangfolge, Licht aus, Sternpfad) spielen und werten für alle
    gleich. Zufällige Spiele, Abstimmungen und Spiele für die ganze Gruppe entfallen, sie würden die Wertung verfälschen.
 4. Das Ergebnis wird beim Weiterblättern nach der letzten Frage abgeschickt (Abbrechen zählt nicht). Mit dem ersten
    Ergebnis kommt man in die Tabelle dieser Stufe. **Ein Ergebnis in einer höheren Stufe** (vorher mit Rückfrage)
    bringt den Spieler dorthin. Jeder steht immer nur in einer Tabelle.
-   **Leichtere Stufen** bleiben spielbar und zählen mit, je Stufe Abstand halb so viel: In „Schwer“ zählen Punkte aus
+   **Leichtere Stufen** bleiben offen und zählen mit, je Stufe Abstand halb so viel: In „Schwer“ zählen Punkte aus
    Mittel 50 %, aus Leicht 25 %, aus Grundlegend 12,5 %. Beim Aufstieg geht also nichts verloren (`weight` in `league.js`).
    Die Höchstpunktzahl einer Tabelle enthält diese Anteile.
+   **Beamer in „Legende“, „PixelArt“, „Comic“, „Papierwelt“, „Filz & Faden“, „Nacht“, „Sanft“, „Tafel“, „Heft“, „Pinnwand“, „Pop“, „Formen“, „Magazin“, „Klar“, „Prisma“ und „Standard“:** Jede Tabelle ist ein gerahmtes Bild ihrer Landschaft (`data-land` in `league-host.js`, dieselben Bilder wie auf der Landkarte).
+   Knöpfe und Schilder am Beamer und in der Übersicht folgen der Farbwahl (`--tk`, Schrift `--tt` in `style.css`), die Stufenfarben bleiben fest.
+   **Lernlandkarten:** Der Schalter „Lernlandkarten“ beim Start (Standard: an) und später unter „Design ändern“ zeigt Quizze und Tabellen mit Landschaften. Er braucht das Feature-Paket „Lernlandkarten“;
+   ohne Paket ist er ausgegraut, und alles läuft als Liste (`mapsOf` in `league.js`, `LearnMaps` in `shared.js`). In allen Designs ersetzt dann eine Karte die Stufen- und Quizliste (`public/league-map.js`):
+   Grundlegend Dorf, Leicht Wald, Mittel Wüste, Schwer Dschungel, ohne Stufen das Dorf. Jedes Quiz ist ein Hotspot am Weg, die
+   eigene Figur läuft hin. Bis 5 Quizze gilt die Nahansicht, bis 12 die Weitansicht, darüber gibt es mehrere Karten. Die Hotspots verteilen sich bei jeder Anzahl
+   gleichmäßig: jeder bekommt ein gleich langes Stück des Weges (`setRoute`, Wege und Verteilung in `public/map-routes.js`). Handys und
+   hochkante Tablets zeigen dieselben Schilder als Liste. Oben stehen die Punkte je Stufe und die Gesamtpunkte wie in der Tabelle
+   am Beamer; ein Tipp darauf zeigt die Zusammensetzung und die eigene Tabelle (erste fünf Plätze und direkte Nachbarn, nie alle). Medaillen: Bronze ab 50 %, Silber ab 75 %, Gold ab 90 %. Nach einem
+   besseren Ergebnis zählen Kreis, Stufe und Gesamtpunkte animiert hoch. Bilder: `public/img/landkarte-<Land>-{nah,weit,klein}.webp` und
+   `landkarte-comic-…`, `landkarte-papier-…`, `landkarte-filz-…`, `landkarte-nacht-…`, `landkarte-sanft-…`, `landkarte-tafel-…`, `landkarte-heft-…`, `landkarte-pinnwand-…`, `landkarte-pop-…` (auch für „Standard“), `landkarte-formen-…` (auch für „Prisma“), `landkarte-magazin-…` (auch für „Klar“) ebenso, `landkarte-pixel-<Land>-{nah,weit}.webp` (480 × 270, verlustfrei, ein Bildpunkt = 4 px; Hintergrund „Abenteuer“ mit den Nachtbildern `landkarte-pixelnacht-…`). Wege je Design: `ROUTES`;
+   wer eines austauscht, misst den Weg in `map-routes.js` neu. Prüfen: `node test/league-browser.js --only=karte [--map=legende,pixel,pixel-abenteuer,comic,papier,filz,nacht,sanft,tafel,heft,pinnwand,pop,formen,magazin,klar,campus,standard]`.
+   **Wortwahl:** In den Texten des Tabellen-Spiels heißt es „trainieren“, nicht „spielen“ (der Name bleibt).
 5. **Auswertung** (Taste `A`): je Spieler und Quiz/Stufe der Bestwert, z. B. „30/41“, mit Anzahl der Versuche;
    bei Ergebnissen aus leichteren Stufen steht, zu wie viel Prozent sie zählen. Klick auf eine Zeile zeigt Details (dort auch
    „Entfernen“). **Excel-Export** mit einem Blatt pro Tabelle.
@@ -875,7 +891,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
 
 Nur der Beamer ist live verbunden; die Schülergeräte senden nur beim Abschicken. Läuft die Zeit ab, zählen fertige
-Versuche, angefangene nicht. Die Auswertung bleibt danach 24 h abrufbar (**⋯ → Weiterspielen** öffnet das Spiel
+Versuche, angefangene nicht. Die Auswertung bleibt danach 24 h abrufbar (**⋯ → Weiter trainieren** öffnet das Spiel
 wieder) und wird dann samt Namen gelöscht. Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
 30 Quizze. Daten: `data/leagues.json`.
 
@@ -1319,8 +1335,8 @@ Die privaten sind mit Passwort verschlüsselt (`tools/signing.js`, `tools/update
 **Alles aktualisieren:** Der Knopf oben unter **Verwaltung → Update** sucht frisch und bringt nach einer Rückfrage erst alle installierten Feature-Pakete, dann QuizE auf den neuesten Stand
 (`updateAll` in `teacher.js`; QuizE zuletzt, weil es danach neu startet). Nicht installierte Pakete kommen nicht dazu. Scheitert ein Paket, läuft der Rest weiter und das Fenster nennt es am Ende.
 
-**Feature-Pakete:** Große Zusätze liegen außerhalb des Updates, zurzeit Lumas Stimme (je Sprache ein Paket `luma-de`, `luma-en` …). Fehlt ein Paket, läuft alles weiter,
-nur der Lautsprecher bei Luma fehlt. Admins installieren sie unter **Verwaltung → Update**, ohne Neustart. `features.js` prüft Signatur, Prüfsumme und Dateiarten und legt sie in `features/<Kennung>/` ab, also
+**Feature-Pakete:** Große Zusätze liegen außerhalb des Updates, zurzeit Lumas Stimme (je Sprache ein Paket `luma-de`, `luma-en` …) und die Lernlandkarten (`karten`: Bilder `public/img/landkarte-…`). Fehlt ein Paket, läuft alles weiter:
+Der Lautsprecher bei Luma fehlt, Tabellen-Spiel und Gliederung erscheinen als Liste. Beim Entwickeln zählen lose Bilder in `public/img/` wie ein installiertes Paket. Admins installieren sie unter **Verwaltung → Update**, ohne Neustart. `features.js` prüft Signatur, Prüfsumme und Dateiarten und legt sie in `features/<Kennung>/` ab, also
 außerhalb von `public/`, das jedes Update austauscht. `/luma-clips.js` nennt immer nur die Aufnahmen, die der Server hat; geänderte Texte bleiben stumm, bis das neue Paket da ist.
 Gebaut werden die Pakete von `tools/features.js` (Teil von `npm run release`). Eine weitere Art von Paket braucht einen Eintrag in `KINDS` (`features.js`), einen in `contents()` (`tools/features.js`)
 und einen Namen in der Verwaltung (`drawFeats` in `teacher.js`). Prüfen: `node test/features.js`.
@@ -1755,7 +1771,7 @@ league.js            Tabellen-Spiel (Ligen über mehrere Quizze, eigenes Tempo)
 public/index.html    Schüler-App (student.js)
 public/teacher.html  Lehrer-App: Login, Dashboard, Editor, Präsentation (teacher.js)
 public/passkey.js    Passkeys in der Oberfläche: Anmeldeknopf, Bereich in „Mein Konto“, Seite für die App
-public/league*.js    Tabellen-Spiel: Schüler (league.js) und Beamer/Auswertung (league-host.js)
+public/league*.js    Tabellen-Spiel: Schüler (league.js, Landkarte league-map.js, Wege map-routes.js) und Beamer/Auswertung (league-host.js)
 public/collect-host.js  Einsammeln: Dialog mit Ordnerwahl und Ansicht für den Beamer
 public/splash.js     Ladebild der Lehrer-App, der Mitmachen-Seite (auch per QR-Code) und der App-Startseite: Logo, bis die Ansicht vollständig ist (vor der Übersicht mindestens 1,5 Sekunden), dann ein Übergang. Beim Start der App läuft dasselbe Ladebild bis in die Übersicht durch (theme.js: Hell/Dunkel vor dem ersten Bild). Logo golden, solange die Plattform die Anmeldung bestätigt, sonst weiß (`platformLogo` in shared.js, Browser und App)
 public/bauen.html    Bauen ohne Anmeldung und Abgeben (local.js, dazu teacher.js)
@@ -1764,7 +1780,7 @@ public/local-import.js  Lokale Präsentationen im Konto: hochladen, als „Lokal
 public/words.js      Bezeichnungen für Schule, Universität und Sonstige
 public/tutorials.js  Texte und Schritte der Tutorials (zeigen auf data-tour="…")
 public/luma.js       Luma, die Assistentin der Tutorials: Figur, Schreibanimation, Stimme (Dateien in public/luma/); begrüßt auch im lokalen Modus
-features.js          Feature-Pakete: große Zusätze neben dem Update (Lumas Stimme), landen in features/
+features.js          Feature-Pakete: große Zusätze neben dem Update (Lumas Stimme, Lernlandkarten), landen in features/
 tools/features.js    baut die Feature-Pakete, Stand in tools/features.json (behalten!)
 tools/luma/voice.js  Lumas Stimme: fehlende Aufnahmen zeigen und bei ElevenLabs aufnehmen
 public/tour.js       Ablauf der Tutorials („?“-Knopf, Hervorhebung, Bewegung, Tastatur)
@@ -1917,7 +1933,7 @@ Erlaubt sind pro Start bis zu 8 MiB einschließlich eingebetteter Bilder. Die Pl
 
 ## Lizenz
 
-Beim Server-Release erzeugt `npm run release` das öffentlich abrufbare Archiv `/licenses/quize-source.tar.gz` aus den ausgelieferten Programmdateien und den Build-Skripten. Nach Änderungen neu bauen und den Link „Lizenz und Quellcode“ auf der Startseite prüfen. Die lokale Entwicklungsumgebung erzeugt kein öffentliches Archiv. Zugangsdaten gehören ausschließlich in die dafür vorgesehene lokale Konfiguration.
+Beim Server-Release erzeugt `npm run release` das öffentlich abrufbare Archiv `/licenses/quize-source.tar.gz` aus den ausgelieferten Programmdateien und den Build-Skripten. Die Lernlandkarten liegen weder darin noch im Update, sondern in ihrem Feature-Paket. Ist das Update größer als 60 MiB (`MAX_PACKAGE` in `updater.js`), bricht der Bau ab, weil die Server es sonst ablehnen. Nach Änderungen neu bauen und den Link „Lizenz und Quellcode“ auf der Startseite prüfen. Die lokale Entwicklungsumgebung erzeugt kein öffentliches Archiv. Zugangsdaten gehören ausschließlich in die dafür vorgesehene lokale Konfiguration.
 
 Server und Weboberfläche stehen unter [AGPLv3](public/licenses/AGPL-3.0-only.txt). Auch kommerzielles Hosting ist erlaubt. Wer eine geänderte Fassung über ein Netzwerk betreibt, muss den Nutzern den passenden Quellcode nach Abschnitt 13 zugänglich machen. Für den eigenen Code der App-Hülle gilt Apache 2.0, für die Dokumentation CC BY 4.0. Name und Logos bleiben vorbehalten. Die [Lizenzübersicht](LICENSE.md) erklärt die Abgrenzung.
 

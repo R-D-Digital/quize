@@ -31,9 +31,13 @@ Diese Bestandteile stehen unter ihren eigenen Lizenzen, siehe [Lizenzübersicht]
 
 Capacitor bringt in der Android-App weitere Bibliotheken mit. Alle Namen und Lizenztexte stehen in der App unter „Lizenzen und Quellcode“ und im Projekt in `app/licenses/android.json`.
 
-## Eigene Grafiken
+## Eigene Grafiken und Stimme
 
 Die Avatare (`public/img/avatars.webp`) wurden für QuizE mit KI (Claude Opus 5.5) erzeugt. Sie stammen nicht aus einer fremden Bildsammlung.
+
+Die Landkarten im Tabellen-Spiel (`public/img/landkarte-*.webp`) wurden für QuizE mit KI (ElevenLabs, Bildmodell GPT Image von OpenAI) erzeugt und danach zugeschnitten und verkleinert. Sie zeigen erfundene Orte.
+
+Lumas Stimme in den Tutorials (`public/luma/`, eigenes Feature-Paket) ist eine synthetische Stimme, erzeugt mit ElevenLabs.
 
 ## MIT-Lizenz für „QR Code Generator for JavaScript“
 

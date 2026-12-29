@@ -11,7 +11,7 @@
   <a href="../index.html">← QuizE</a>
   <h1>Lizenzen und Quellcode</h1>
   <p>QuizE · © 2026 Ron Dygas</p>
-  <p><strong><a href="https://github.com/R-D-Digital/quize/tree/v1.0.144">Quellcode dieser Version auf GitHub</a></strong></p>
+  <p><strong><a href="https://github.com/R-D-Digital/quize/tree/v1.0.145">Quellcode dieser Version auf GitHub</a></strong></p>
   <p>Server und Weboberfläche sind freie Software unter der <a href="AGPL-3.0-only.txt">GNU AGPL Version 3</a>. Du darfst sie nach dieser Lizenz nutzen, verändern und weitergeben. QuizE wird ohne Garantie bereitgestellt. Zwingende gesetzliche Rechte bleiben unberührt.</p>
   <p>Für die eigene App-Hülle gilt die <a href="Apache-2.0.txt">Apache License 2.0</a>. Eingebetteter QuizE-Webcode bleibt unter AGPLv3. Die Dokumentation steht unter <a href="CC-BY-4.0.txt">CC BY 4.0</a>. Name und Logos bleiben vorbehalten.</p>
   <details><summary>Lizenzübersicht</summary><pre># QuizE – Lizenzen
@@ -83,9 +83,13 @@ Diese Bestandteile stehen unter ihren eigenen Lizenzen, siehe [Lizenzübersicht]
 
 Capacitor bringt in der Android-App weitere Bibliotheken mit. Alle Namen und Lizenztexte stehen in der App unter „Lizenzen und Quellcode“ und im Projekt in `app/licenses/android.json`.
 
-## Eigene Grafiken
+## Eigene Grafiken und Stimme
 
 Die Avatare (`public/img/avatars.webp`) wurden für QuizE mit KI (Claude Opus 5.5) erzeugt. Sie stammen nicht aus einer fremden Bildsammlung.
+
+Die Landkarten im Tabellen-Spiel (`public/img/landkarte-*.webp`) wurden für QuizE mit KI (ElevenLabs, Bildmodell GPT Image von OpenAI) erzeugt und danach zugeschnitten und verkleinert. Sie zeigen erfundene Orte.
+
+Lumas Stimme in den Tutorials (`public/luma/`, eigenes Feature-Paket) ist eine synthetische Stimme, erzeugt mit ElevenLabs.
 
 ## MIT-Lizenz für „QR Code Generator for JavaScript“
 

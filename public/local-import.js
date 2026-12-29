@@ -1,7 +1,7 @@
 /* Lokale Präsentationen im Konto (Server: /api/device und /api/deleted in collect.js).
  *
  * - Abgleich ohne Rückfrage, sobald die Übersicht offen ist: Lokales wird hochgeladen, im Konto Gelöschtes verschwindet auch hier.
- *   Ausschalten: Konto-Menü → „Automatisch synchronisieren“ (je Konto und Gerät).
+ *   Das läuft für Angemeldete immer, einen Schalter gibt es nicht.
  * - Was (noch) nicht hochgeladen ist, steht trotzdem in der Übersicht, als „Lokal“ markiert (items). Starten und Bearbeiten
  *   brauchen es im Konto, davor fragt ein Fenster (need).
  * - Nie von selbst: Präsentationen aus einem Konto auf einem anderen Server. Die einer anderen Person am selben Gerät erscheinen gar nicht.
@@ -11,7 +11,7 @@
  *   lädt hoch; hier wird nur der Stand abgefragt. */
 'use strict';
 const LocalImport = (() => {
-  const OFFER = 'quize:device', off = (user) => 'quize:sync-off:' + user.id;
+  const OFFER = 'quize:device';
   const tab = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch { /* privat */ } },
@@ -118,13 +118,12 @@ const LocalImport = (() => {
     rows = old || !user || user.pupil || window.LocalWork ? [] : (await found().catch(() => [])).filter((x) => !uploaded.has(x.id) || !IN_APP);
   }
   const items = (user) => rows.filter((x) => !x.owner || x.owner === user.id);
-  const auto = (user) => !store.get(off(user), false);
   const tried = new Set(); // je Fassung nur einmal versuchen, bis die Verbindung wiederkommt
   const rights = (list) => (list.some((x) => x.files) ? confirmBox('Ich darf die enthaltenen Dateianhänge auf diesen Server übertragen.', 'Rechte bestätigen', { safe: true }) : true);
   /** Von der Übersicht nach dem Laden gerufen; alive(): noch dort? reload(): Liste neu laden */
   async function sync(user, alive, reload) {
     last = { user, alive, reload };
-    if (busySync || !user || user.pupil || !auto(user) || window.lessonStore?.offline()) return;
+    if (busySync || !user || user.pupil || window.lessonStore?.offline()) return;
     busySync = true;
     try {
       const { ids } = await api('/api/deleted').catch(() => ({ ids: [] })); // Schule mit älterem Stand: nichts bekannt
@@ -145,8 +144,6 @@ const LocalImport = (() => {
     } catch { /* bleibt als „Lokal“ stehen, der nächste Versuch folgt */ } finally { busySync = false; }
   }
   let busySync = false;
-  /** Schalter im Konto-Menü */
-  const setAuto = (user, on) => { if (on) store.del(off(user)); else store.set(off(user), true); if (on) retry(); };
   const done = (n) => (n === 1 ? 'Die Präsentation ist jetzt in deinem Konto.' : `${n} Präsentationen sind jetzt in deinem Konto.`);
   /** Mehrere Präsentationen aus einem Konto auf einem anderen Server: auswählen, was hochgeladen wird */
   function askDialog(list, first, reload, user) {
@@ -239,5 +236,5 @@ const LocalImport = (() => {
   const retry = () => { tried.clear(); if (last && last.alive()) sync(last.user, last.alive, last.reload); };
   addEventListener('lesson-connected', retry);
   if (!window.lessonStore) addEventListener('online', retry);
-  return { portable, copyToDevice, load, items, sync, many, need, auto, setAuto };
+  return { portable, copyToDevice, load, items, sync, many, need };
 })();

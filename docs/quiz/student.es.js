@@ -1,4 +1,4 @@
-/* QuizE Demo, 2026-12-28 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2026-12-29 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 /* QuizE – Teilnehmer-App (Handy / Tablet) */
 'use strict';
 
@@ -378,11 +378,60 @@ function closeOptions(focus) {
   btn?.setAttribute('aria-expanded', 'false');
   if (focus) btn?.focus();
 }
+const optionBtn = (cls, name, label, onclick, on) => h('button.wm-btn' + cls, { type: 'button', title: label, 'aria-label': label, ...(on == null ? {} : { 'aria-pressed': String(on) }), onclick }, icon(name));
+/** Menü am Namen: senkrecht, nur Symbole. Ton und Verlassen öffnen statt des Menüs eine Leiste am unteren Rand */
+const optionList = (el) => [
+  playerAudio && optionBtn('.wm-sound', playerAudio.muted ? 'mute' : 'volume', 'Sonido en este dispositivo', () => soundBar(el)),
+  document.fullscreenEnabled && optionBtn('.wm-full', 'fullscreen', 'Pantalla completa', () => { // schließt das Menü: Die Größe des Fensters ändert sich
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  }, !!document.fullscreenElement),
+  !PREVIEW && optionBtn('.wm-leave', 'log-out', 'Salir de la sesión', () => leaveBar(el)),
+].filter(Boolean);
+/** Aus dem Menü wird die Leiste: dasselbe Element, damit Escape, Tippen daneben und Folienwechsel gleich wirken */
+function optionBar(el, label, ...nodes) {
+  el.className = 'who-menu who-bar';
+  el.removeAttribute('style');
+  el.setAttribute('aria-label', label);
+  el.replaceChildren(...nodes.filter(Boolean));
+}
+function soundBar(el) {
+  const audio = playerAudio, sound = audio.settings;
+  const flip = (key, name, label) => optionBtn('.wm-' + key, name, label, () => {
+    audio.set({ [key]: !sound[key], muted: false });
+    if (key === 'sfx') audio.sfx('correct');
+    show();
+  }, sound[key]);
+  const mute = optionBtn('.w-chime', 'volume', 'Sonido activado', () => { audio.toggleMute(); audio.sfx('correct'); show(); }, true);
+  const vol = h('input', { type: 'range', min: 0, max: 100, title: 'Volumen', 'aria-label': 'Volumen',
+    // Regler bewegen heißt hören wollen: hebt „stumm“ auf und schaltet die Effekte ein, wenn sonst nichts an ist
+    oninput: () => { audio.set({ volume: vol.value / 100, muted: false, ...(sound.music || sound.sfx || sound.ambience ? {} : { sfx: true }) }); show(); },
+    onchange: () => audio.sfx('correct') });
+  const keys = { music: flip('music', 'music', 'Música'), sfx: flip('sfx', 'bell', 'Efectos'), ...(state?.world ? { ambience: flip('ambience', 'leaf', 'Ambiente') } : {}) };
+  const show = () => {
+    const off = audio.muted;
+    mute.replaceChildren(icon(off ? 'mute' : sound.volume < .35 ? 'volumeLow' : 'volume'));
+    mute.title = off ? 'Sonido desactivado' : 'Sonido activado'; mute.setAttribute('aria-pressed', String(!off)); mute.setAttribute('aria-label', 'Sonido en este dispositivo');
+    vol.classList.toggle('off', off);
+    if (document.activeElement !== vol) vol.value = Math.round(sound.volume * 100);
+    for (const k in keys) keys[k].setAttribute('aria-pressed', String(sound[k]));
+    document.querySelectorAll('.snd-btn').forEach((b) => b.draw?.()); // Schalter im Warteraum zeigt denselben Stand
+  };
+  optionBar(el, 'Sonido en este dispositivo', mute, vol, ...Object.values(keys), optionBtn('.wm-close', 'close', 'Cerrar', () => closeOptions(true)));
+  show();
+  mute.focus({ preventScroll: true });
+}
+/** Rückfrage: Wer neu beitritt, fängt ohne Punkte an */
+function leaveBar(el) {
+  const stay = optionBtn('.wm-close', 'close', 'Cancelar', () => closeOptions(true));
+  optionBar(el, '¿Salir de la sesión?', h('div.wm-ask', { role: 'status' }, h('b', '¿Salir de la sesión?'), state?.score > 0 && !state.lg && !state.teamPace ? h('small', 'Perderás tus puntos.') : null),
+    stay, optionBtn('.wm-go', 'check', 'Salir', () => leave('')));
+  stay.focus({ preventScroll: true });
+}
 function toggleOptions(btn) {
   if (options) return closeOptions();
   const at = btn.getBoundingClientRect(), off = new AbortController();
-  const el = h('div.sound-panel.who-menu', { role: 'dialog', 'aria-label': 'Opciones', style: { left: Math.max(8, at.left) + 'px', top: at.bottom + 8 + 'px' } },
-    h('strong', 'Sonido en este dispositivo'), playerSoundControls());
+  const el = h('div.who-menu', { role: 'dialog', 'aria-label': 'Opciones', style: { left: Math.max(8, at.left) + 'px', top: at.bottom + 8 + 'px' } });
+  el.append(...optionList(el));
   options = { el, off };
   document.body.append(el);
   btn.setAttribute('aria-expanded', 'true');
@@ -556,7 +605,7 @@ function flyScore(gain, badge, value, prev, total, f, fmt) {
 function topBar() {
   const who = () => [avatar(me.name, state && state.avatar), h('span', me.name)];
   return h('header.s-top',
-    h('div.who', me && me.name ? [playerAudio ? h('button.who-btn', { type: 'button', title: 'Opciones', 'aria-label': `${me.name}: opciones`, 'aria-haspopup': 'dialog', 'aria-expanded': String(!!options), onclick: (e) => toggleOptions(e.currentTarget) }, who(), icon('down')) : who(), state && state.team != null && TEAMS[state.team] ? h('button.team-pill', { type: 'button', style: { '--c': TEAMS[state.team].color }, title: 'Tu equipo – toca y mantenlo en alto', onclick: () => teamSheet() }, TEAMS[state.team].icon, h('span.lbl', ' ' + TEAMS[state.team].name)) : null] : h('a.logo', { href: '/' }, logoMark(), logoName())),
+    h('div.who', me && me.name ? [h('button.who-btn', { type: 'button', title: 'Opciones', 'aria-label': `${me.name}: opciones`, 'aria-haspopup': 'dialog', 'aria-expanded': String(!!options), onclick: (e) => toggleOptions(e.currentTarget) }, who(), icon('down')), state && state.team != null && TEAMS[state.team] ? h('button.team-pill', { type: 'button', style: { '--c': TEAMS[state.team].color }, title: 'Tu equipo – toca y mantenlo en alto', onclick: () => teamSheet() }, TEAMS[state.team].icon, h('span.lbl', ' ' + TEAMS[state.team].name)) : null] : h('a.logo', { href: '/' }, logoMark(), logoName())),
     h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
       state && (state.qa || state.qaMuted) && !qaInline ? h('button.pill.qa-btn', { type: 'button', onclick: qaSheet, 'aria-label': 'Hacer una pregunta al ‹docente›' }, qaIcon(), ' Pregunta') : null,
       state?.phase === 'lobby' ? soundButton('.pill') : null,

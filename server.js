@@ -968,6 +968,7 @@ function parseTime(v) {
 }
 // duo = „Bild + Bild“ (zwei Bilder nebeneinander); ein zweites Bild (image2) geht auch in den anderen Layouts mit Bild
 const LAYOUTS = ['auto', 'title', 'text', 'split', 'image', 'quote', 'section', 'agenda', 'duo', 'titelbild', 'sources'];
+const MAP_LANDS = ['dorf', 'wald', 'wueste', 'dschungel']; // Lernlandkarten (map-routes.js)
 const THEMES = ['bordeaux', 'koralle', 'terrakotta', 'kakao', 'sonne', 'gelb', 'oliv', 'limette', 'wald', 'mint', 'petrol', 'nacht', 'himmel', 'ozean', 'marine', 'violett', 'flieder', 'beere', 'rosa', 'papier']; // wie THEME_LIST in public/shared.js
 /** Folien-Designs (Hintergrund, Schrift, Kästen); fehlt = „Ohne Design“ */
 /** frühere Design-Namen → heutige (das Design „Farbe“ wurde durch „Pinnwand“ ersetzt) */
@@ -1259,6 +1260,8 @@ function cleanQuestion(raw, liveImages) {
     if (out.layout === 'sources' && q.srcPart === true) out.srcPart = true; // Folgefolie, siehe pageSources
     // Anordnung bei „Text + Bild“: true = Bild zuerst (links bzw. oben), false = Text zuerst; fehlt = Standard
     if (typeof q.imageFirst === 'boolean') out.imageFirst = q.imageFirst;
+    // Gliederungsfolie als Lernlandkarte: Landschaft; fehlt = Liste. Bleibt gespeichert, auch wenn das Feature-Paket gerade fehlt
+    if (out.layout === 'agenda' && MAP_LANDS.includes(q.map)) out.map = q.map;
     // Aufzählung am Beamer nacheinander einblenden: Standard an, false = alle Punkte sofort
     if (q.listAnim === false) out.listAnim = false;
     // Text ohne Liste Absatz für Absatz einblenden: Standard aus
@@ -2532,7 +2535,7 @@ function liveTeacherState(s, q, qaShown) {
     chancePending: chanceOwners(s).some(o=>o.chancePending),
     autoEvents: s.autoEvents !== false,
     shields: s.world && q ? { key: 'q' + q.id, list: shieldsFor(s, q).filter((o) => !o.by).map(({ id: i, x, z }) => ({ id: i, x, z })) } : null,
-    role: 'teacher',
+    role: 'teacher', mapsOn: features.maps(),
     code: s.code,
     title: s.survey.title,
     name: s.name || null,
@@ -2889,7 +2892,7 @@ function studentState(s, pid, batch = {}) {
   const st = {
     stop:s.route?.[p ? roomIndexOf(s,p) : s.index], layout: s.layout || 'round', teamPace: !!s.paces, ...(s.paceAvg ? { paceAvg: true } : {}), cooperative: !!((s.paces && !s.paceAvg) || s.coop),
     seq: ++stateSeq,
-    role: 'student', words: s.words || 'school', classScoring: s.classScoring, hasQuiz: hasQuiz(s),
+    role: 'student', mapsOn: features.maps(), words: s.words || 'school', classScoring: s.classScoring, hasQuiz: hasQuiz(s),
     ...(s.phase !== 'ended' && (s.arcade || (s.leaderboard && s.arcadeShown)) ? {arcade:arcadePad(s,pid,s.arcade || s.arcadeShown)} : {}),
     world: !!s.world, ...(s.world && s.control ? { control: s.control } : {}),
     secret: !!s.secret,
@@ -4070,7 +4073,7 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(200, { ...headers, 'Content-Length': js.length });
     return res.end(req.method === 'HEAD' ? undefined : js);
   }
-  file = features.fileOf(pathname) || file; // Aufnahme aus einem Feature-Paket
+  file = features.fileOf(pathname) || file; // Aufnahme oder Landkarte aus einem Feature-Paket
   const st = await fs.promises.stat(file).catch(() => null);
   if (!st || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Nicht gefunden'); }
   const ext = path.extname(file);
@@ -4203,9 +4206,9 @@ route('GET', '/api/pupil/items', (req, res, ctx) => send(res, 200, { items: ctx.
 /** Spitzname und Figur aus „Mein Konto“ (PUT /api/me): wer angemeldet beitritt, bekommt sie vorgeschlagen. Nur für die Person selbst. */
 const playOf = (teacher) => (teacher && teacher.play ? { you: teacher.play } : {});
 route('GET', '/api/me', (req, res, { teacher, pupil }) => {
-  if (!teacher && pupil) return send(res, 200, { pupil: true, words: wordsOf(pupil.list[0].tid), lang: langOf(pupil.list[0].tid), schoolName: config.schoolName, items: pupilItems(pupil), files: filesAllowed(null) });
+  if (!teacher && pupil) return send(res, 200, { pupil: true, words: wordsOf(pupil.list[0].tid), lang: langOf(pupil.list[0].tid), schoolName: config.schoolName, items: pupilItems(pupil), files: filesAllowed(null), mapsOn: features.maps() });
   if (!teacher) return send(res, 401, { error: 'Nicht angemeldet' });
-  send(res, 200, { serverNow: Date.now(), id: teacher.id, name: teacher.name, ...nameParts(teacher), email: teacher.email, schoolName: config.schoolName, ...(config.answersFree ? { answersFree: true } : {}), words: wordsOf(teacher.id), lang: langOf(teacher.id), admin: !!teacher.admin, remembered: logins.currentDid(req) !== '0',
+  send(res, 200, { serverNow: Date.now(), mapsOn: features.maps(), id: teacher.id, name: teacher.name, ...nameParts(teacher), email: teacher.email, schoolName: config.schoolName, ...(config.answersFree ? { answersFree: true } : {}), words: wordsOf(teacher.id), lang: langOf(teacher.id), admin: !!teacher.admin, remembered: logins.currentDid(req) !== '0',
     recoveryEmail: teacher.recoveryEmail || null, recoveryOk: !!teacher.recoveryOk,
     ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.play ? { play: teacher.play } : {}),
     imageRights: !blocks.rightsMissing(teacher), termsMissing: legal.termsMissing(teacher),
@@ -4351,7 +4354,7 @@ const keepMeta = (old) => ({ shareId: old.shareId, ...(old.aiUntil ? { aiUntil: 
 
 // ---- KI-Connector für Claude, ChatGPT, Gemini … (MCP + OAuth), siehe mcp.js
 const connector = SESSION_ONLY ? null : require('./mcp')({
-  TYPES, LAYOUTS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields,
+  TYPES, LAYOUTS, MAP_LANDS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields,
   konten, config, ki, wordsOf, route, auth, send, id, str, limited, clientIp, safeEqual, sign, hashPassword, setAuthCookie, getTeacher, syncTeachers,
   teachers: () => teachers, loadSurveys, saveSurveys, cleanSurvey, absorbMedia, isPrivateIp, safeGet, checkPassword: (t, pw) => logins.checkPassword(t, pw), netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) : ''), mailWorks: () => mail.works(),
   kiImages, addKiImage, cropMedia, fetchImage, mediaFile: (n) => path.join(MEDIA, n), MEDIA_RE,
@@ -4362,7 +4365,7 @@ const connector = SESSION_ONLY ? null : require('./mcp')({
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
   DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
-  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed,
+  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
 const collect = SESSION_ONLY ? { has: () => false } : require('./collect')({
@@ -4375,7 +4378,7 @@ const collect = SESSION_ONLY ? { has: () => false } : require('./collect')({
 });
 // ---- Updates ohne SSH: Hinweis für Admins, Laden und Installieren in der Verwaltung, siehe updater.js
 const updater = SESSION_ONLY ? null : require('./updater')({ ROOT, DATA, config, route, auth, send, restart: (why) => shutdown(why) });
-// ---- Feature-Pakete (Lumas Stimme je Sprache): eigene Downloads neben dem Update, siehe features.js. Der Session-Server liefert nur aus.
+// ---- Feature-Pakete (Lumas Stimme je Sprache, Lernlandkarten): eigene Downloads neben dem Update, siehe features.js. Der Session-Server liefert nur aus.
 const features = require('./features')({ ROOT, PUB, config, langs: Langs.codes, ...(SESSION_ONLY ? {} : { route, auth, send, url: updater.url }) });
 // ---- Auslastung je Sitzung (Traffic, Server-Zeit, Verbindungen) für die Verwaltung, siehe metrics.js
 metrics = SESSION_ONLY ? null : require('./metrics')({
