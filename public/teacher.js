@@ -9486,7 +9486,7 @@ async function present(code, deck = null) {
   // 2D: Die Folie nutzt die volle Höhe, die Steuerleiste liegt darüber und kommt nur auf Abruf:
   // Maus an den unteren Rand, Klick/Tippen dort oder auf den Griff, Tab-Taste (Fokus). Sie bleibt, solange man
   // darüber ist oder ein Menü offen hat, und verschwindet danach wieder.
-  let barT, tabNav = false; // tabNav: zuletzt mit der Tab-Taste unterwegs (dann hält der Fokus die Leiste offen)
+  let barT, barShown = false, tabNav = false; // tabNav: zuletzt mit der Tab-Taste unterwegs (dann hält der Fokus die Leiste offen)
   const barBusy = () => bottom.matches(':hover') || (tabNav && bottom.contains(document.activeElement)) || !!root.querySelector(':scope > :is(.menu-pop, .audio-pop)');
   const showBar = () => { root.classList.add('bar-on'); clearTimeout(barT); };
   const hideBarSoon = (ms = 900) => { clearTimeout(barT); barT = setTimeout(() => (barBusy() ? hideBarSoon() : root.classList.remove('bar-on')), ms); };
@@ -10408,8 +10408,10 @@ async function present(code, deck = null) {
     if (!deck) right.append(moreButton(st));
     if (qaPill.parentNode !== stage) stage.append(qaPill); // 2D: Fragen-Knopf unten links auf der Bühne
     bottom.replaceChildren(left, mid, right);
-    // Im Warteraum (Start-Knopf) und nach dem Ende bleibt die Leiste stehen, sonst erscheint sie nur unten auf Abruf
-    root.classList.toggle('bar-pin', (st.index < 0 && !st.leaderboard) || st.phase === 'ended');
+    // Nach dem Ende bleibt die Leiste stehen, sonst erscheint sie nur unten auf Abruf – auch im Warteraum.
+    // Beim Öffnen des Warteraums zeigt sie sich einmal kurz, damit man den Start-Knopf findet.
+    root.classList.toggle('bar-pin', st.phase === 'ended');
+    if (!barShown) { barShown = true; if (st.index < 0 && !st.leaderboard && st.phase !== 'ended') { showBar(); hideBarSoon(4000); } }
     requestAnimationFrame(() => root.style.setProperty('--bar-h', bottom.offsetHeight + 'px'));
   }
 

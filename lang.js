@@ -9,6 +9,7 @@
  * steht (Überschrift „People“, sonst „3 people“). Fehlt ein Eintrag, bleibt der deutsche Text.
  * Neue Sprache: lang/<Kürzel>.json anlegen – sie erscheint von selbst in der Auswahl. Prüfen: node test/lang.js
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -141,8 +142,8 @@ function load(lang) {
   const file = path.join(DIR, lang + '.json'), at = fs.statSync(file).mtimeMs;
   let d = loaded.get(lang);
   if (!d || d.at !== at) {
-    const dict = JSON.parse(fs.readFileSync(file, 'utf8'));
-    d = { at, dict, v: Math.round(at).toString(36), pats: null };
+    const text = fs.readFileSync(file, 'utf8'), dict = JSON.parse(text);
+    d = { at, dict, v: crypto.createHash('sha256').update(text).digest('hex').slice(0, 10), pats: null }; // v aus dem Inhalt: Ein Update ohne neue Texte behält die Adressen
     loaded.set(lang, d);
   }
   return d;

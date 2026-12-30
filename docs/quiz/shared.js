@@ -150,6 +150,27 @@ const Lang = {
     return true;
   },
 };
+/** Version der Schnittstelle zwischen Teilnehmeransicht und Server, geht beim Beitreten mit. Dieselbe Zahl steht in server.js; nur erhöhen, wenn alte und neue Fassung nicht mehr zusammen spielen können */
+const PLAYER_API = 1;
+/**
+ * Veraltete Teilnehmeransicht (Tab war beim Update des Servers offen): still neu laden, nie mitten im Spiel.
+ * own = Fingerabdruck dieser Seite, vom Server eingesetzt. In der mitgelieferten Ansicht der App fehlt er, dort hilft Neuladen nicht.
+ */
+const Front = {
+  own: (/^[0-9a-f]{16}$/.exec(document.documentElement.dataset.front || '') || [''])[0],
+  latest: null,
+  old(front = this.latest) { return !!(this.own && front?.v && front.v !== this.own && window.parent === window); },
+  /** true = die Seite lädt neu (url: diese Adresse). Je Stand nur einmal, damit ein Zwischenspeicher unterwegs keine Schleife auslöst */
+  reload(front = this.latest, url = '') {
+    if (!this.old(front)) return false;
+    try {
+      if (sessionStorage.getItem('qz:front') === front.v) return false;
+      sessionStorage.setItem('qz:front', front.v);
+    } catch { return false; } // Speicher gesperrt: lieber alt als endlos neu laden
+    if (url) location.replace(url); else location.reload();
+    return true;
+  },
+};
 { // Zwei Tabs, zwei Sprachen: Nachgeladene Skripte sollen zu der Seite passen, die gerade benutzt wird
   const held = Lang.playing();
   addEventListener('focus', () => { if (!window.QZ_APP) Lang.hold(held); });
@@ -1834,6 +1855,8 @@ function liveStream(url, onData, onStatus, figures = null) {
     es.onmessage = (e) => { seen = Date.now(); try { const d = JSON.parse(e.data); LearnMaps.use(d); onData(e.data.includes('"tf":true') ? tfWords(d) : d); } catch (err) { console.error(err); } };
     // Lebenszeichen des Servers (alle 25 s)
     es.addEventListener('ping', () => { seen = Date.now(); pings = true; });
+    // Stand der Teilnehmeransicht, kommt bei jedem Verbinden – also auch gleich nach einem Update
+    es.addEventListener('front', (e) => { try { Front.latest = JSON.parse(e.data); } catch { return; } Front.changed?.(); });
     es.onerror = () => {
       onStatus && onStatus('offline');
       if (es.readyState === EventSource.CLOSED) { // z. B. 403/404 → selbst neu versuchen

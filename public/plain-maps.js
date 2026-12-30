@@ -36,7 +36,7 @@ const PlainMaps = (() => {
   // ---- Motive; l = Ebene (1 hinten … 5 vorn)
   const ridge = (y, amp, len, ph) => (x) => y + amp * Math.sin(x / len + ph) + amp * .45 * Math.sin(x / len * 2.3 + ph * 1.7);
   const kit = (S, o) => ({
-    hill: (y, amp, len, ph, l) => { const p = [], at = ridge(y, amp, len, ph); for (let x = -60; x <= W + 60; x += o.geo ? 60 : 24) p.push([x, at(x)]); if (o.sheet) { const q = p.filter(([x]) => x > 56 && x < W - 56), e = q[q.length - 1][0]; return P(line([...q, [e, H - 52], [q[0][0], H - 52]], 1), 'm' + l) + P(line(q), 'ho'); } return S([...p, [W + 60, H + 60], [-60, H + 60]], 'm' + l); },
+    hill: (y, amp, len, ph, l) => { const p = [], at = ridge(y, amp, len, ph); for (let x = -60; x <= W + 60; x += o.geo ? 60 : 24) p.push([x, at(x)]); if (o.sheet) return P(line(p.filter(([x]) => x > 100 && x < W - 100)), 'ho'); return S([...p, [W + 60, H + 60], [-60, H + 60]], 'm' + l); },
     fir: (x, y, s, l) => S(box(x - 6 * s, y - 14 * s, 12 * s, 22 * s), 'bt') + S([[x, y - 112 * s], [x + 46 * s, y - 8 * s], [x - 46 * s, y - 8 * s]], 'b' + l) + (o.geo ? '' : S([[x, y - 124 * s], [x + 34 * s, y - 58 * s], [x - 34 * s, y - 58 * s]], 'b' + l)),
     oak: (x, y, s, l) => S(box(x - 6 * s, y - 44 * s, 12 * s, 52 * s), 'bt') + S(circle(x, y - 72 * s, 40 * s), 'b' + l),
     // Der Fuß endet am Hügel davor (at), sonst scheint er bei Kreide und Stift durch
@@ -57,9 +57,17 @@ const PlainMaps = (() => {
     + K.hill(...FAR, 2) + K.fir(70, 330, .8, 2) + K.fir(145, 350, .62, 2) + K.fir(1862, 372, .85, 2) + K.hill(440, 18, 330, .9, 3) + K.house(1800, 560, .9, 3) + K.oak(1878, 590, .62, 3) + K.oak(82, 600, .95, 3) + K.oak(166, 636, .66, 3)
     + K.hill(725, 18, 300, 2.7, 4) + K.lake(118, 905, 98, 34) + K.fir(1800, 880, .95, 4) + K.fir(1870, 900, .7, 4) + (o.front === false ? '' : K.hill(1040, 10, 260, .5, 5)) + K.flag(1792, 236, .92);
 
+  /** Dieselben Motive auf dem Pergament („Legende“): alles mindestens 90 Punkte vom Bildrand, damit nichts auf der ausgefransten Kante liegt */
+  const nearSheet = (K, at = ridge(...NEAR)) => K.sun(1735, 150, 54) + K.cloud(215, 160, 1.2) + K.cloud(1500, 205, .9) + K.peak(395, 440, 235, 265, 1, at) + K.peak(620, 445, 170, 170, 1, at) + K.peak(1345, 440, 215, 225, 1, at)
+    + K.hill(...NEAR, 2) + K.hill(470, 26, 210, 2.2, 3) + K.fir(155, 470, .9, 3) + K.fir(232, 486, .7, 3) + K.house(790, 492, .95, 3) + K.house(905, 500, .75, 3) + K.oak(1010, 505, .8, 3) + K.fir(1475, 480, .8, 3) + K.fir(1558, 492, 1, 3) + K.oak(1648, 478, .8, 3)
+    + K.hill(745, 20, 300, 1, 4) + K.lake(1130, 945, 215, 46) + K.oak(160, 925, 1.1, 4) + K.oak(268, 955, .85, 4) + K.fir(590, 965, .95, 4) + K.fir(675, 980, .72, 4) + K.fir(1665, 940, 1.1, 4) + K.fir(1765, 960, .85, 4) + K.flag(1718, 498, 1);
+  const farSheet = (K, at = ridge(...FAR)) => K.cloud(180, 138, .8) + K.sun(1375, 132, 36) + K.peak(365, 205, 160, 118, 1, at) + K.peak(520, 208, 110, 80, 1, at) + K.peak(1550, 208, 145, 112, 1, at)
+    + K.hill(...FAR, 2) + K.fir(145, 335, .8, 2) + K.fir(210, 355, .62, 2) + K.fir(1762, 405, .85, 2) + K.hill(440, 18, 330, .9, 3) + K.house(1757, 565, .9, 3)
+    + K.hill(725, 18, 300, 2.7, 4) + K.oak(150, 712, .9, 3) + K.oak(218, 738, .62, 3) + K.lake(220, 930, 98, 34) + K.fir(1760, 900, .95, 4) + K.fir(1690, 928, .7, 4) + K.flag(1722, 232, .92);
+
   // ---- Weg: gleiche Linie wie auf den gemalten Karten
   const quad = (a, c, b, n = 20) => Array.from({ length: n }, (_, i) => { const t = (i + 1) / n, u = 1 - t; return [0, 1].map((k) => u * u * a[k] + 2 * u * t * c[k] + t * t * b[k]); });
-  const track = (R, edge) => { const e = R.path[R.path.length - 1], p = R.far ? [[285, R.path[0][1] - 3], ...R.path, ...quad(e, [e[0] + 117, e[1] + 3], [1752, e[1] - 59])] : [...R.path, ...quad(e, [1790, e[1] - 26], [1980, e[1] - 34])]; return edge ? p.filter(([x]) => x > edge && x < W - edge) : p; };
+  const track = (R, edge, sheet) => { const e = R.path[R.path.length - 1], p = R.far ? [[285, R.path[0][1] - 3], ...R.path, ...(sheet ? quad(e, [1660, e[1] + 1], [1690, e[1] - 48]) : quad(e, [e[0] + 117, e[1] + 3], [1752, e[1] - 59]))] : [...R.path, ...quad(e, [1790, e[1] - 26], [1980, e[1] - 34])]; return edge ? p.filter(([x]) => x > edge && x < W - edge) : p; };
   /** Punkte im festen Abstand auf dem Weg: [x, y, Richtung] */
   const walk = (p, step, from = step / 2) => { const out = []; let left = from; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], dx = p[i][0] - a, dy = p[i][1] - b, n = Math.hypot(dx, dy) || 1; let at = left; for (; at <= n; at += step) out.push([a + dx * at / n, b + dy * at / n, Math.atan2(dy, dx)]); left = at - n; } return out; };
   /** Punkt neben dem Weg: u in Laufrichtung, v quer dazu */
@@ -122,12 +130,11 @@ const PlainMaps = (() => {
     magazin: { pen: 'flat', geo: 1 }, formen: { pen: 'flat', geo: 1, facet: 1, sun: false }, campus: { pen: 'flat', geo: 1, facet: 1 },
     pinnwand: { pen: 'cut', edge: 46 }, filz: { pen: 'felt', edge: 62 },
     comic: { pen: 'ink' }, pixel: { pen: 'pixel', sea: 1 },
-    legende: { pen: 'line', edge: 92, front: false, sheet: 1 },
+    legende: { pen: 'line', edge: 135, sheet: 1 },
     papier: { pen: 'cut', sun: false, clouds: false },
   };
-  /** Pergament, auf dem die Karte bei „Legende“ liegt: ausgefranster Rand, Knicke, Windrose */
+  /** Pergament, auf dem die Karte bei „Legende“ liegt: ausgefranster Rand */
   const sheet = () => { const e = shake(jag(box(34, 24, W - 68, H - 48), 34), 16); return P(line(e.map(([x, y]) => [x + 4, y + 12]), 1), 'sh') + P(line(e, 1), 'pg') + P(line(e, 1), 'pe'); };
-  const rose = (x, y, r) => P(line(circle(x, y, r * .72), 1), 'ho') + [0, 1, 2, 3].map((i) => { const a = i * 1.5708, k = (u, v) => [x + r * (u * Math.cos(a) - v * Math.sin(a)), y + r * (u * Math.sin(a) + v * Math.cos(a))]; return P(line([k(1.1, 0), k(.2, .2), k(0, 0), k(.2, -.2)], 1), i === 3 ? 'fl' : 'ro'); }).join('');
   /** PixelArt: Meer und Inseln wie auf der „Weltkarte“ (shared.js → SCENES.karte), in allen Welten. Die große Insel folgt dem Weg, kleine Inseln tragen Berge, Dorf und Wald */
   function sea(K, R) {
     let last; const g = 8, p = track(R).filter((q) => !last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 36 ? (last = q) : false), wide = R.far ? 98 : 142, rows = [[], [], [], []];
@@ -152,8 +159,8 @@ const PlainMaps = (() => {
     const way = (p, w) => (WAYS[style || ''] || WAYS[''])(p, w, line(p));
     seed = 11 + key.length * 7; const o = DESIGN[style || ''] || DESIGN[''], pen = PENS[o.pen], K = kit(pen.S, o);
     const svg = (cls, body) => `<svg class="pm ${cls}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"${pen.px ? ' shape-rendering="crispEdges"' : ''}>${body}</svg>`;
-    const body = (o.sheet ? sheet() : '') + (o.back ? o.back(R.far) : '') + (o.sea ? sea(K, R) : (R.far ? far : near)(K, o)) + (o.sheet ? rose(R.far ? 150 : 415, R.far ? 478 : 930, R.far ? 48 : 78) : '');
-    const out = { land: svg('pm-land', body), road: svg('pm-road', way(track(R, o.edge), R.far ? 84 : 100)) };
+    const body = (o.sheet ? sheet() : '') + (o.back ? o.back(R.far) : '') + (o.sea ? sea(K, R) : o.sheet ? (R.far ? farSheet : nearSheet)(K) : (R.far ? far : near)(K, o));
+    const out = { land: svg('pm-land', body), road: svg('pm-road', way(track(R, o.edge, o.sheet), R.far ? 84 : 100)) };
     cache.set(key, out); return out;
   }
   /** In das Bildfeld der Karte zeichnen; ohne Weg in der Liste der Geräte */

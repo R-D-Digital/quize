@@ -1,4 +1,5 @@
 'use strict';
+if (process.platform !== 'win32') process.umask(0o077);
 /*
  * QuizE – schlanker Live-Umfrage-Server
  * Keine Abhängigkeiten, keine Datenbank. Kopieren, `node server.js`, fertig.
@@ -221,12 +222,12 @@ if (!config.schoolName) { config.schoolName = 'Meine Schule'; changed = true; }
 if (!config.port) { config.port = 3000; changed = true; }
 if (changed && !SESSION_ONLY) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
-  console.log('config.json angelegt. Registrierungscode für Lehrkräfte:', config.registrationCode);
+  console.log('Konfiguration gespeichert. Der Registrierungscode für Lehrkräfte steht in config.json.');
 }
 const PORT = Number(process.env.PORT) || config.port;
 // E-Mail-Versand (SMTP, von der Admin-Person in QuizE eingerichtet)
 const mail = SESSION_ONLY ? null : require('./mail')({ file: path.join(DATA, 'mail.json'), secret: config.secret, hostname: config.domain, schoolName: () => config.schoolName });
-const HOST = process.env.HOST || config.host || (SESSION_ONLY ? '127.0.0.1' : '0.0.0.0');
+const HOST = process.env.HOST || config.host || '127.0.0.1';
 const tls = SESSION_ONLY && (process.env.QUIZE_TLS_CERT || process.env.QUIZE_TLS_KEY);
 if (tls && !(process.env.QUIZE_TLS_CERT && process.env.QUIZE_TLS_KEY)) throw Error('QUIZE_TLS_CERT und QUIZE_TLS_KEY zusammen angeben.');
 if (SESSION_ONLY && !tls && !['127.0.0.1', '::1', 'localhost'].includes(HOST)) {
@@ -3084,6 +3085,8 @@ function selfStudentState(s, p, st) {
   if (q.type === 'content') { const mats = selfMaterials(s, q); if (mats.length) st.slideMaterial = mats; }
   selfTouch(s, p, q);
   const t = selfTiming(s, p, q);
+  // Erst selfTouch setzt beim ersten Abruf den Beginn der Anleitung.
+  st.now = Date.now();
   const a = answerOf(s, q, p.id);
   st.myAnswer = a ? a.value : null;
   if (!a) { st.startsAt = t.startsAt; st.deadline = t.deadline; st.deadlineTotal = t.total; if (Date.now() < t.openAt) st.openAt = t.openAt; }
@@ -3240,7 +3243,7 @@ function updatePace(s, i) {
 }
 
 // ---- Server-Sent Events
-function sseOpen(res) {
+function sseOpen(res, player = false) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -3248,6 +3251,7 @@ function sseOpen(res) {
     'X-Accel-Buffering': 'no',
   });
   res.write('retry: 2000\n\n');
+  if (player) res.write(`event: front\ndata: ${JSON.stringify(playerInfo())}\n\n`); // Stand der Teilnehmeransicht (Front in shared.js); ältere Ansichten übergehen das Ereignis
 }
 const sseSend = (res, data) => sseAll([res], data);
 /** An mehrere Verbindungen: nur einmal in Text umwandeln */
@@ -4031,14 +4035,35 @@ const PAGES = { '/': 'index.html', '/teacher': 'teacher.html', '/import': 'teach
 
 // Statische Dateien: mit ETag (304), gzip und Brotli, im RAM zwischengespeichert
 const staticCache = new Map();
-let assetV = { at: 0, v: '' };
-/** Version aller Skripte und Styles (neueste Änderung); höchstens einmal je Sekunde von der Platte gelesen */
-function assetVersion() {
-  if (Date.now() - assetV.at < 1000) return assetV.v;
-  let v = 0;
-  for (const f of fs.readdirSync(PUB)) if (/\.(js|css)$/.test(f)) v = Math.max(v, fs.statSync(path.join(PUB, f)).mtimeMs);
-  assetV = { at: Date.now(), v: Math.round(v).toString(36) };
-  return assetV.v;
+const PlayerVersion = require('./player-version');
+const { ASSET_RE, fileHash } = PlayerVersion;
+/** Adresszusatz ?v= einer Datei: Inhalt und bei Skripten die Sprache */
+const fileVersion = (file, lang) => fileHash(file) + (lang === 'de' || !file.endsWith('.js') ? '' : '-' + Langs.version(lang));
+let assetV = { at: 0, all: '', player: '' }, partsV = { at: 0, v: null };
+/** all = Stand aller Skripte und Styles, player = Stand der Teilnehmeransicht (player-version.js); höchstens einmal je Sekunde geprüft */
+function assetVersions() {
+  if (Date.now() - assetV.at < 1000) return assetV;
+  const own = fs.readdirSync(PUB).filter((f) => /\.(js|css)$/.test(f)).sort();
+  assetV = { at: Date.now(), all: PlayerVersion.sum(PUB, [...new Set([...own, ...PlayerVersion.pageFiles(PUB)])]), player: PlayerVersion.player(PUB) };
+  return assetV;
+}
+/** Stand der Ordner mit großen Dateien (für die App); höchstens einmal je Minute geprüft */
+function assetParts() {
+  if (Date.now() - partsV.at > 60e3) partsV = { at: Date.now(), v: PlayerVersion.parts(PUB) };
+  return partsV.v;
+}
+setImmediate(assetParts); // liest einmal alles, nicht erst beim ersten Beitritt
+// Version der Schnittstelle zwischen Teilnehmeransicht und Server; dieselbe Zahl steht in public/shared.js (PLAYER_API).
+// Nur erhöhen, wenn alte und neue Fassung wirklich nicht mehr zusammen spielen können. PLAYER_MIN = älteste Fassung, die noch beitreten darf.
+const PLAYER_API = 1, PLAYER_MIN = 1;
+/** Stand der Teilnehmeransicht für /api/info, /api/s/:code und die Live-Verbindung; parts nur für den Vergleich in der App */
+const playerInfo = (parts = false) => ({ v: assetVersions().player, api: PLAYER_API, min: PLAYER_MIN, ...(parts ? { parts: assetParts() } : {}) });
+/** Passt die Ansicht, die beitreten will? null = ja, sonst der Hinweis. Ansichten ohne Angabe (vor 1.0.152) gelten als 1 */
+function playerRefused(req, api) {
+  const n = Number.isInteger(api) ? api : 1;
+  if (n >= PLAYER_MIN && n <= PLAYER_API) return null;
+  if (!/\bQuizEApp\/\d/.test(req.headers['user-agent'] || '')) return 'Diese Seite ist veraltet. Bitte lade sie neu.';
+  return n < PLAYER_MIN ? 'Deine QuizE-App ist zu alt für diesen Server. Bitte aktualisiere sie oder mach im Browser mit.' : 'Deine QuizE-App ist neuer als dieser Server. Bitte mach im Browser mit.';
 }
 /** Datei ausliefern; bricht das Gerät ab oder fehlt die Datei, wird sie sauber geschlossen */
 const pipeFile = (file, res) => pipeline(fs.createReadStream(file), res, () => { /* Verbindung weg */ });
@@ -4127,12 +4152,15 @@ async function serveStatic(req, res, pathname) {
     }
     if (set.length) res.setHeader('Set-Cookie', set);
   }
-  const version = ext === '.html' ? assetVersion() : '', words = ext === '.html' ? wordsOf() : '';
+  const version = ext === '.html' ? assetVersions().all + assetVersions().player : '', words = ext === '.html' ? wordsOf() : '';
   // Skripte und Seiten in der gewählten Sprache; Rechtstexte bleiben deutsch
   const lang = /^\.(js|html)$/.test(ext) && !legal.isPrivacyFile(file) && !/[\\/](vendor|licenses)[\\/]/.test(file) ? Langs.clean(res._lang) : 'de';
   const banner = file === APP_BANNER_FILE && appBannerId(); // Smart App Banner nur auf der Beitrittsseite
   const etag = '"' + st.size.toString(36) + '-' + st.mtimeMs.toString(36) + (version && '-' + version + '-' + words) + (legal.isPrivacyFile(file) ? '-' + legal.version() : '') + (banner ? '-a' + banner : '') + (lang === 'de' ? '' : '-' + Langs.version(lang)) + (ext === '.html' ? '-' + Langs.codes().length : '') + '"';
   const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, Vary: 'Accept-Encoding, Cookie' };
+  // Mit passendem Fingerabdruck in der Adresse ändert sich der Inhalt nie: Der Browser behält die Datei und fragt nicht mehr nach
+  const asked = /\.(js|css)$/.test(ext) && /[?&]v=([\w-]+)/.exec(req.url);
+  if (asked && asked[1] === fileVersion(file, lang)) { headers['Cache-Control'] = 'private, max-age=31536000, immutable'; headers.Vary = 'Accept-Encoding'; }
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
   if (ext === '.mp3') { // Lumas Stimme: Safari verlangt Teilabrufe (Range); nicht im Speicher halten
     headers['Accept-Ranges'] = 'bytes';
@@ -4153,8 +4181,8 @@ async function serveStatic(req, res, pathname) {
   let c = staticCache.get(cacheKey);
   if (!c || c.etag !== etag) {
     let buf = fs.readFileSync(file);
-    // Cache-Busting: __V__ in HTML wird durch eine Version ersetzt, die sich bei jeder Dateiänderung ändert
-    if (ext === '.html') buf = Buffer.from(buf.toString('utf8').replace(/__V__/g, version).replace('__WORDS__', words).replace('__LANGS__', Langs.codes().join(' ')));
+    // Cache-Busting: __V__ in HTML wird durch den Fingerabdruck der jeweiligen Datei ersetzt, __FRONT__ durch den der Teilnehmeransicht
+    if (ext === '.html') buf = Buffer.from(buf.toString('utf8').replace(ASSET_RE, (m, q, f) => m.replace('__V__', fileVersion(path.join(PUB, f), lang))).replace('__FRONT__', assetVersions().player).replace('__WORDS__', words).replace('__LANGS__', Langs.codes().join(' ')));
     if (lang !== 'de') buf = Buffer.from(Langs.file(buf.toString('utf8'), lang, ext, path.basename(file)));
     if (legal.isPrivacyFile(file)) buf = Buffer.from(legal.fillPrivacy(buf.toString('utf8')));
     c = { etag, buf, gz: /^\.(html|js|mjs|css|svg|json|webmanifest|md)$/.test(ext) ? zlib.gzipSync(buf, { level: 9 }) : null };
@@ -4184,7 +4212,7 @@ const route = (method, pattern, handler, opts = {}) => routes.push({ method, pat
 
 // ---- Öffentliche Infos
 // app: was dieser Server für die QuizE-App kann (docs/App-Plan.md) – api steigt bei inkompatiblen Änderungen
-route('GET', '/api/info', (req, res) => send(res, 200, SESSION_ONLY ? { sessionOnly: true, schoolName: config.schoolName, mail: false, app: { api: 1, live: liveInfo, features: ['join'] } } : { guestSessions: config.guestSessions === true && orgs.guestReady(), guestKey: true, schoolName: config.schoolName, mail: mail.configured(), app: { api: 1, live: liveInfo, features: ['join', 'pupilKey', 'passkey', 'collect', 'device', 'deviceFiles'] }, passkeys: passkeys.info(req) }));
+route('GET', '/api/info', (req, res) => send(res, 200, SESSION_ONLY ? { sessionOnly: true, schoolName: config.schoolName, mail: false, app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join'] } } : { guestSessions: config.guestSessions === true && orgs.guestReady(), guestKey: true, schoolName: config.schoolName, mail: mail.configured(), app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join', 'pupilKey', 'passkey', 'collect', 'device', 'deviceFiles'] }, passkeys: passkeys.info(req) }));
 
 // ---- Lehrer-Konto
 route('POST', '/api/register', async (req, res, { body }) => {
@@ -4401,7 +4429,7 @@ const connector = SESSION_ONLY ? null : require('./mcp')({
 });
 // ---- Tabellen-Spiel: mehrere Quizze eines Ordners, je Stufe eine Tabelle, alle im eigenen Tempo, siehe league.js
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
-  DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
+  playerInfo, DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
   deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
   hostGone: (tid) => !konten.locked.size && !teachers[tid], // Konto gelöscht (auch über admin.js): Spiele samt Ergebnissen weg
@@ -5668,11 +5696,13 @@ route('GET', '/api/s/:code', (req, res, { params, query, teacher }) => {
   const s = sessions.get(params.code);
   if (!s || (s.phase === 'ended' && !query.get('pid'))) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
   const member = studentAuth(s, query.get('pid'), query.get('token'));
-  send(res, 200, { title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
+  send(res, 200, { front: playerInfo(true), title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
     theme: s.survey.theme || null, design: s.world ? null : s.survey.design || null, ...playOf(teacher) }); // Design schon beim Beitreten
 });
 route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {
   if (limited('join:' + clientIp(req), 1000, 60e3)) return send(res, 429, { error: 'Zu viele Versuche.' });
+  const refused = playerRefused(req, body.api);
+  if (refused) return send(res, 412, { error: refused, front: playerInfo() });
   if (league.has(params.code)) return league.join(req, res, { params, body });
   if (collect.has(params.code)) return collect.join(req, res);
   const s = sessions.get(params.code);
@@ -5744,7 +5774,7 @@ route('GET', '/api/s/:code/stream', (req, res, { params, query }) => {
   const s = sessions.get(params.code);
   const p = studentAuth(s, query.get('pid'), query.get('token'));
   if (!p) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
-  sseOpen(res);
+  sseOpen(res, true);
   res.worldV = worldVersion(query);
   res.deckClient = str(query.get('client'), 48);
   if (!s.studentClients.has(p.id)) s.studentClients.set(p.id, new Set());

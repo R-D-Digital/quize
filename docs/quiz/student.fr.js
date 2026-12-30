@@ -720,6 +720,7 @@ function showJoin(prefill = '', err = '') {
       if (await lgKnown(code)) return;
       const info = await api('/api/s/' + code);
       if (!EMBED && Lang.session(info, '/?c=' + code)) return; // Sprache der Sitzung oder Organisation, dann geht es dort weiter
+      if (Front.reload(info.front, '/?c=' + code)) return; // Seite von vor einem Update: neu laden, bevor ein Name eingegeben ist
       showName(code, info);
     } catch (er) {
       errEl.textContent = er.status === 404 ? 'Ce code n’existe pas.' : 'Pas de connexion. Réessayez.';
@@ -812,7 +813,10 @@ function showName(code, info = {}, edit = false, guest = false) {
 }
 async function joinAs(code, name, avatar, info) {
   const key = info.league ? null : moderationKey(code, info.createdAt);
-  const r = await api(`/api/s/${code}/join`, { body: { name, avatar, ...(key ? { dev: sessionId(key) } : {}) } });
+  const r = await api(`/api/s/${code}/join`, { body: { name, avatar, api: PLAYER_API, ...(key ? { dev: sessionId(key) } : {}) } }).catch(async (e) => {
+    if (e.status === 412 && Front.reload(e.data?.front, '/?c=' + code)) await new Promise(() => {}); // Update während der Namenseingabe
+    throw e;
+  });
   const resume = { ...(appPlayer ? { since:appPlayer.since } : {}), code, pid: r.pid, token: r.token, key, origin: QZ.origin, until: Date.now() + (info.league ? LG_STORE : 2 * DAY_MS) };
   me = { ...resume, name: r.name };
   store.set(SKEY, resume);
@@ -982,7 +986,23 @@ function onState(st) {
   if (st.phase === 'ended' && me?.key) moderationIds(me.key);
   render();
   Splash.arrive(null, 0); // Neuladen mitten in der Sitzung: keine Zeit verlieren
+  freshFront();
 }
+/** Stört Neuladen gerade niemanden? Im Warteraum, im Menü des Tabellen-Spiels und zwischen zwei Fragen – nicht beim Tippen, mit offenem Fenster, im Minispiel oder in der 3D-Welt */
+function frontIdle(st = state) {
+  if (!me || !st || EMBED || !['lobby', 'closed', 'open'].includes(st.phase)) return false;
+  if (document.querySelector('.sheet-bg, dialog[open]') || document.activeElement?.matches('input, textarea, [contenteditable]')) return false;
+  if (st.phase === 'lobby') return !st.launchAt;
+  if (st.phase === 'open') return !!st.lg && !st.lg.attempt && !st.question;
+  return !st.world && !st.secondChance && !(st.arcade && !st.arcade.done) && !(st.nextAt && st.nextAt - serverTime() < 5000) && !(st.tasks || []).some((t) => t.myAnswer == null);
+}
+let frontTimer = 0;
+/** Update während der Sitzung: im nächsten ruhigen Moment neu laden, die Geräte leicht versetzt. Der Zugang ist gemerkt, Name und Punkte bleiben */
+function freshFront() {
+  if (frontTimer || !Front.old() || !frontIdle()) return;
+  frontTimer = setTimeout(() => { frontTimer = 0; if (frontIdle() && store.get(SKEY)?.pid === me.pid) Front.reload(); }, 400 + Math.random() * 2000);
+}
+Front.changed = freshFront;
 
 // ---------------------------------------------------------------- Bildschirme
 /** Ergebnis passt immer ganz auf den Bildschirm: --k verkleinert Symbol, Schrift und Karten gemeinsam, auch nach Drehen oder mit Adressleiste */

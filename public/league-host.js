@@ -279,7 +279,7 @@ async function leagueHost(code) {
   const tablesEl = h('div.lg-tables', { 'data-tour': 'lp.tables' });
   const reportEl = h('div.lg-report', { hidden: true });
   const snack = h('div.lg-snack', { 'aria-live': 'polite' });
-  const resBtn = h('button.btn.lg-res-btn', { type: 'button', title: 'Ergebnisse', 'aria-label': 'Ergebnisse', 'aria-expanded': 'false', onclick: () => drawer('results') }, icon('list'), h('span', ' Ergebnisse'));
+  const resBtn = h('button.btn.lg-res-btn', { type: 'button', title: 'Ereignisse (E)', 'aria-label': 'Ereignisse', 'aria-expanded': 'false', onclick: () => drawer('results') }, icon('list'), h('span', ' Ereignisse'));
   const banners = h('div.lg-banners');
   const keepText = h('span'), keepBar = h('div.keep-warn.lg-gone', { role: 'status', hidden: true }, icon('warning'), keepText, h('button.btn.small', { type: 'button', onclick: () => exportXlsx(), title: 'Auswertung als Excel-Tabelle (.xlsx)' }, icon('download'), h('span', 'Excel')));
   const root = h('div.lg-host.lg-skin', h('header.lg-top', h('div.lg-top-l', back, join), titleEl, clock, keepBar), tablesEl, reportEl,
@@ -435,7 +435,7 @@ async function leagueHost(code) {
     for (const t of st.tables) {
       const x = T.get(t.lv);
       const meta = st.tiers.find((m) => m.lv === t.lv);
-      x.count.textContent = `max. ${lgN(meta.total)} Punkte · ${meta.surveys} ${meta.surveys === 1 ? 'Quiz' : 'Quizze'}`;
+      x.count.textContent = `max. ${lgN(meta.total)} Punkte`;
       if (st.maps) x.card.dataset.land = LG_LAND[Math.max(0, t.lv)]; else delete x.card.dataset.land;
       x.card.classList.toggle('is-empty', !t.rows.length);
       const keep = new Set(t.rows.map((r) => r.id));
@@ -572,7 +572,7 @@ async function leagueHost(code) {
     if (e.best) return ['⭐', line(` · ${plain(e.title)}${lvTxt} `, h('b.lg-ev-p', `${lgN(e.pts)}/${lgN(e.max)}`), e.prev != null ? h('small', ` (vorher ${lgN(e.prev)})`) : '')];
     return ['↻', line(` · ${plain(e.title)}${lvTxt} ${lgN(e.pts)}/${lgN(e.max)} – Bestwert bleibt ${lgN(e.prev)}`)];
   }
-  /** Seitenmenüs: 'results' = letzte Ergebnisse, neueste oben; 'people' = Teilnehmende verwalten (wie in der normalen Sitzung). Ohne Angabe oder erneut: schließen */
+  /** Seitenmenüs: 'results' = Ereignisse, neueste oben; 'people' = Teilnehmende verwalten (wie in der normalen Sitzung). Ohne Angabe oder erneut: schließen */
   let side = null, sideKind = '', peopleSig = '';
   const veil = h('div.drawer-veil', { onclick: () => drawer() });
   function drawer(kind) {
@@ -583,8 +583,8 @@ async function leagueHost(code) {
     sideKind = kind;
     btn(kind).setAttribute('aria-expanded', 'true');
     const isPeople = kind === 'people';
-    side = h('aside.drawer.lg-drawer', { role: 'dialog', 'aria-label': isPeople ? 'Teilnehmende' : 'Ergebnisse' },
-      h('div.row-between', h('h2', isPeople ? [icon('people'), ' ', h('span.lg-dr-n')] : [icon('list'), ' Ergebnisse']), h('button.btn.icon.ghost', { type: 'button', onclick: () => drawer(), 'aria-label': 'Schließen' }, icon('close'))),
+    side = h('aside.drawer.lg-drawer', { role: 'dialog', 'aria-label': isPeople ? 'Teilnehmende' : 'Ereignisse' },
+      h('div.row-between.lg-dr-top', h('h2.lg-dr-h', isPeople ? [icon('people'), h('span', 'Teilnehmende'), h('b.lg-dr-n')] : [icon('list'), h('span', 'Ereignisse')]), h('button.btn.icon.lg-dr-x', { type: 'button', onclick: () => drawer(), 'aria-label': 'Schließen' }, icon('close'))),
       h('div' + (isPeople ? '.lg-pp-list' : '.lg-res-list'), { role: 'list' }));
     drawSide();
     if (isPeople) root.append(veil);
@@ -600,13 +600,13 @@ async function leagueHost(code) {
     side.querySelector('.lg-dr-n').textContent = st.players.length;
     side.querySelector('.lg-pp-list').replaceChildren(...(st.players.length ? st.players.map((p) => {
       const place = placeOf(p);
-      return h('div.p-row.lg-pp' + (p.online ? '' : '.off'), { role: 'listitem' }, avatar(p.name, p.avatar),
+      return h('div.p-row.lg-pp.lg-dr-c' + (p.online ? '' : '.off'), { role: 'listitem' }, avatar(p.name, p.avatar),
         h('button.lg-pp-t', { type: 'button', title: 'Details ansehen', onclick: () => playerDialog(p.id) }, h('b', p.name, p.online ? '' : ' (offline)'),
           h('small', p.tier == null ? 'noch kein Ergebnis' : [st.levels ? [h('i.lg-rs-lv', { style: lgVars(p.tier) }, lvSig(p.tier)), h('em', lgName(p.tier))] : null, place ? h('em', `Platz ${place.rank}`) : null],
             p.cur ? h('span.p-step', { title: 'trainiert gerade' }, '✎ ', `${p.cur.k}/${p.cur.n}`) : null)),
         place ? h('strong.lg-pp-s', lgN(place.score)) : null,
         h('button.btn.icon.danger', { type: 'button', title: 'Entfernen', 'aria-label': `${p.name} entfernen`, onclick: () => removePlayer(p) }, icon('close')));
-    }) : [h('p.muted', 'Noch niemand dabei.')]));
+    }) : [h('p.lg-dr-c.lg-dr-none', 'Noch niemand dabei.')]));
   }
   async function removePlayer(p) {
     if (!(await confirmBox(`„${p.name}“ aus dem Tabellen-Spiel entfernen? Alle Ergebnisse dieser Person werden gelöscht.`, 'Entfernen'))) return false;
@@ -617,13 +617,13 @@ async function leagueHost(code) {
   function resRow(e) {
     const kind = evKind(e), up = kind === 'up', full = evText(e)[1].textContent;
     const gain = evGain(e), sig = (lv) => h('i.lg-rs-lv', { style: lgVars(lv) }, lvSig(lv));
-    return h('div.p-row.lg-rs.' + kind, { role: 'listitem', title: full, 'aria-label': full },
+    return h('div.p-row.lg-rs.lg-dr-c.' + kind, { role: 'listitem', title: full, 'aria-label': full },
       h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))),
       h('div.lg-rs-t', h('b', e.name), h('small', st.levels ? [up ? [sig(e.from), icon('arrowRight')] : null, sig(e.lv)] : null, h('em', plain(e.title)))),
       h('div.lg-rs-p', gain > 0 ? h('i.lg-rs-plus', '+' + lgN(gain)) : null, e.at ? h('time', new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : null));
   }
   function drawResults() {
-    side.querySelector('.lg-res-list').replaceChildren(...(st.feed.length ? [...st.feed].reverse().map(resRow) : [h('p.muted', 'Noch keine Ergebnisse.')]));
+    side.querySelector('.lg-res-list').replaceChildren(...(st.feed.length ? [...st.feed].reverse().map(resRow) : [h('p.lg-dr-c.lg-dr-none', 'Noch keine Ereignisse.')]));
   }
   // Meldungen nacheinander; stauen sich viele, steht nur noch die Anzahl da
   const snQ = [];
@@ -637,7 +637,7 @@ async function leagueHost(code) {
     if (!snQ.length || !root.isConnected) { snBusy = false; return; }
     snBusy = true;
     let el;
-    if (snQ.length > 3) el = h('div.lg-ev.many.best', h('i.lg-rs-ic', icon('star')), h('b', `${snQ.splice(0).length} neue Ergebnisse`));
+    if (snQ.length > 3) el = h('div.lg-ev.many.best', h('i.lg-rs-ic', icon('star')), h('b', `${snQ.splice(0).length} neue Ereignisse`));
     else {
       const e = snQ.shift(), kind = evKind(e);
       el = h('div.lg-ev.' + kind, { style: lgVars(e.lv) }, h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))), evShort(e, kind));
@@ -858,7 +858,7 @@ async function leagueHost(code) {
     const prevPhase = st && st.phase;
     st = s;
     applyAccent(root, s.theme, s.design || null);
-    titleEl.replaceChildren(h('b', plain(s.title)), h('small', s.phase === 'ended' ? 'Tabellen-Spiel · beendet' : `Tabellen-Spiel · ${s.surveys.length} ${s.surveys.length === 1 ? 'Quiz' : 'Quizze'}`));
+    titleEl.replaceChildren(h('b', plain(s.title)));
     const on = s.players.filter((p) => p.online).length;
     people.replaceChildren(icon('people'), h('b', String(s.players.length)), on ? h('small', ` · ${on} online`) : null);
     root.classList.toggle('ended', s.phase === 'ended');

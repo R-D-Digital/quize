@@ -505,7 +505,7 @@ module.exports = function league(app) {
     const P = player(L, query.get('pid'), query.get('token'));
     if (!isOpen(L) && !P) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
     // ein beendetes Spiel bleibt für Mitspielende sichtbar (Endstand), ended nur für die anderen
-    send(res, 200, { title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
+    send(res, 200, { front: app.playerInfo(true), title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
   }
   function join(req, res, { params, body }) {
     const L = leagues.get(params.code);
@@ -527,7 +527,7 @@ module.exports = function league(app) {
     const L = leagues.get(params.code);
     const P = player(L, query.get('pid'), query.get('token'));
     if (!P) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
-    sseOpen(res);
+    sseOpen(res, true);
     if (!L.studentClients.has(P.id)) L.studentClients.set(P.id, new Set());
     L.studentClients.get(P.id).add(res);
     sseSend(res, studentState(L, P));

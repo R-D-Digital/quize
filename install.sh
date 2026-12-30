@@ -369,7 +369,7 @@ if [ "$CAN_CADDY" -eq 1 ] && [ -z "$HTTPS_ARG$MODE_ARG" ] && { [ ! -f config.jso
     say "  3) Network without internet – self-signed certificate, every device shows a warning" "  3) Netz ohne Internet – selbst-signiertes Zertifikat, jedes Gerät zeigt eine Warnung"
     say "  4) Without HTTPS: http://<server>:<port>, or a web server on another machine" "  4) Ohne HTTPS: http://<Server>:<Port>, oder ein Webserver auf einem anderen Rechner"
     while :; do
-      read -r -p "$(L "  Choice" "  Auswahl")$([ -n "$HTTPS_SAVED" ] || echo ' [1]'): " pick || pick=4
+      read -r -p "$(L "  Choice" "  Auswahl")$([ -n "$HTTPS_SAVED" ] || echo ' [1]'): " pick || fail "No selection" "Keine Auswahl"
       case "${pick:-${HTTPS_SAVED:-1}}" in
         1) HTTPS_MODE=domain; break ;;
         2) HTTPS_MODE=free; break ;;
@@ -607,12 +607,16 @@ elif [ "$HTTPS_MODE" = "off" ] && [ -z "$MODE_ARG" ]; then MODE="public"
 elif [ -n "$MODE_ARG" ]; then MODE="$MODE_ARG"
 elif [ "$CUR_HOST" = "127.0.0.1" ]; then MODE="local"
 elif [ "$CUR_HOST" = "0.0.0.0" ]; then MODE="public"
-# Webserver läuft und es gibt eine Domain (oder schon eine Weiterleitung) → dahinter; sonst direkt erreichbar
-elif [ -n "$VH_FILE" ] || { [ -n "$DOMAIN" ] && { listening 443 || listening 80; }; }; then MODE="local"
-else MODE="public"; fi
+else MODE="local"; fi
 if [ "$MODE" = "local" ]; then HOST="127.0.0.1"; else HOST="0.0.0.0"; fi
 
 step "Configuration" "Konfiguration"
+if [ -L config.json ] || [ -L data ]; then
+  fail "Use regular config.json and data paths (mounts are supported)." "Für config.json und data reguläre Pfade verwenden (Mounts sind möglich)."
+fi
+if [ "$MODE" = public ]; then
+  warn "Direct HTTP access. Restrict the port to your proxy or trusted test network." "Direkter HTTP-Zugriff. Port per Firewall auf den Proxy oder das vertrauenswürdige Testnetz beschränken."
+fi
 SCHOOL="$SCHOOL_ARG"
 if [ -z "$SCHOOL" ] && [ "$FULL" -eq 1 ] && [ -f config.json ] && [ -t 0 ]; then
   read -r -p "$(L "  Name of the school or organisation" "  Name der Schule oder Organisation") [$(cfg schoolName)]: " SCHOOL || SCHOOL=""
@@ -630,6 +634,9 @@ if [ -z "$SYSUP" ]; then
   esac
 fi
 # config.json anlegen bzw. ergänzen (vorhandene Werte bleiben, Geheimnisse werden nur einmal erzeugt)
+(umask 077; mkdir -p data)
+if [ -f config.json ]; then chmod 600 config.json; fi
+chmod 700 data
 MS_PORT="$PORT" MS_HOST="$HOST" MS_SCHOOL="$SCHOOL" MS_DOMAIN="$DOMAIN" MS_LANG="$LANGUAGE" MS_LANG_SET="$LANG_ARG" MS_HTTPS="$HTTPS_MODE" MS_DOMAIN_CLEAR="$DOMAIN_CLEAR" MS_SYSUP="$SYSUP" node <<'EOF'
 const fs = require('fs');
 const crypto = require('crypto');
@@ -649,10 +656,10 @@ if (process.env.MS_HTTPS === 'off') { delete c.httpsSetup; if (!process.env.MS_D
 if (process.env.MS_SYSUP) c.systemUpdates = process.env.MS_SYSUP === 'on';
 c.registrationCode = c.registrationCode || crypto.randomBytes(4).toString('hex').toUpperCase();
 c.secret = c.secret || crypto.randomBytes(32).toString('hex');
-fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
+fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
 EOF
-chmod 600 config.json
-mkdir -p data && chmod 700 data
+find data -type d -exec chmod 700 {} +
+find data -type f -exec chmod 600 {} +
 if [ "$MODE" = "local" ]; then ok "config.json (port $PORT, reachable locally only – the web server forwards to it)" "config.json (Port $PORT, nur lokal erreichbar – der Webserver leitet weiter)"
 else ok "config.json (port $PORT, directly reachable without a web server)" "config.json (Port $PORT, direkt erreichbar ohne Webserver)"; fi
 ok "Default language: $(lang_name "$LANGUAGE")" "Standardsprache: $(lang_name "$LANGUAGE")"
@@ -770,7 +777,7 @@ is_service_user() { getent passwd "$1" | grep -qE '(nologin|/false)$'; }
 SVC_USER="quize"
 if id "$SVC_USER" >/dev/null 2>&1 && ! is_service_user "$SVC_USER"; then SVC_USER="quize-dienst"; fi
 WHY_ROOT=""
-if [ "$RUN_USER" = "root" ] || [ "$RUN_USER" = "UNKNOWN" ]; then
+if [ "$RUN_USER" = "root" ] || [ "$RUN_USER" = "UNKNOWN" ] || [ "$(id -u "$RUN_USER")" = 0 ]; then
   RUN_USER="root"
   case "$APP_DIR" in
     # Sammelordner nie an einen anderen Benutzer übergeben
@@ -789,6 +796,9 @@ if [ "$RUN_USER" = "root" ] || [ "$RUN_USER" = "UNKNOWN" ]; then
       fi ;;
   esac
 fi
+if [ -n "$WHY_ROOT" ] || [ "$(id -u "$RUN_USER")" = 0 ]; then
+  fail "No unprivileged account: $WHY_ROOT" "Kein unprivilegiertes Konto verfügbar: $WHY_ROOT"
+fi
 # ganzer Ordner, damit auch das Update im Browser die Dateien austauschen kann (das Archiv entpackt meist root)
 if [ "$RUN_USER" != "root" ]; then chown -R "$RUN_USER": "$APP_DIR"; fi
 # Node.js z. B. unter /root/.nvm: für andere Benutzer gesperrt → eigenes Node für QuizE holen
@@ -797,9 +807,8 @@ if [ "$RUN_USER" != "root" ] && ! can_run "$RUN_USER"; then
     OWN_NODE=1; NODE_BIN="$APP_DIR/.node/bin/node"; export PATH="$APP_DIR/.node/bin:$PATH"; hash -r
     ok "Node.js $(node -v) (separate copy for QuizE, in .node/)" "Node.js $(node -v) (eigenes für QuizE, in .node/)"
   fi
-  if ! can_run "$RUN_USER"; then WHY_ROOT="$(L "$RUN_USER is not allowed to run $NODE_BIN" "$RUN_USER darf $NODE_BIN nicht ausführen")"; RUN_USER="root"; fi
+  can_run "$RUN_USER" || fail "$RUN_USER cannot run $NODE_BIN" "$RUN_USER darf $NODE_BIN nicht ausführen"
 fi
-[ -n "$WHY_ROOT" ] && warn "QuizE runs with root privileges: $WHY_ROOT (then run install.sh again)." "QuizE läuft mit root-Rechten: $WHY_ROOT (danach install.sh erneut ausführen)."
 cat > "/etc/systemd/system/$NAME.service" <<EOF
 [Unit]
 Description=QuizE ($SITE)
@@ -810,6 +819,10 @@ Wants=network-online.target
 Type=simple
 User=$RUN_USER
 WorkingDirectory=$APP_DIR
+UMask=0077
+PrivateTmp=true
+LimitCORE=0
+CapabilityBoundingSet=
 ExecStart=$NODE_BIN $APP_DIR/server.js
 Environment=NODE_ENV=production
 NoNewPrivileges=true
@@ -1022,7 +1035,8 @@ elif [ -n "$DOMAIN" ]; then
     elif caddy_is_quize; then say "    Caddy already serves another QuizE: cp webserver/Caddyfile $CADDY_MORE/$DOMAIN.caddy && systemctl reload caddy" "    Caddy bedient schon ein anderes QuizE: cp webserver/Caddyfile $CADDY_MORE/$DOMAIN.caddy && systemctl reload caddy"; fi
   fi
 else
-  BASE="http://${SERVER_IP:-<server-ip>}"
+  BASE="http://127.0.0.1:$PORT"
+  warn "Local only. Set up an HTTPS proxy for network access." "Nur lokal erreichbar. Für Netzwerkzugriff einen HTTPS-Proxy einrichten."
 fi
 
 # 3D-Abenteuer: lädt JavaScript-Module (world/, vendor/three/) – der Webserver muss sie von der App holen und als
@@ -1257,6 +1271,7 @@ else
 fi
 
 CODE="$(cfg registrationCode)"
+if [ ! -t 1 ]; then CODE="(config.json)"; fi
 SCHOOL_NOW="$(cfg schoolName)"
 if [ "$UI" = de ]; then
 cat <<EOF

@@ -418,8 +418,8 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   **Beamer-Fläche:** In der klassischen Darstellung nutzt die Folie die volle Höhe – ohne obere und ohne feste untere
   Leiste. Die Steuerleiste liegt über der Folie und gleitet unten herein, wenn die Maus an den unteren Rand kommt, man
   dort klickt/tippt (auch auf den kleinen Griff unten in der Mitte) oder mit Tab hineinspringt; sie bleibt, solange man
-  darüber ist oder ein Menü offen hat, und verschwindet danach wieder. Im Warteraum (Start-Knopf) und nach dem Ende
-  (Downloads) bleibt sie stehen. In der Leiste steht nur, was man beim Präsentieren braucht: Zurück, Weiter,
+  darüber ist oder ein Menü offen hat, und verschwindet danach wieder. Das gilt auch im Warteraum; dort zeigt sie sich beim
+  Öffnen einmal kurz (Start-Knopf). Nach dem Ende (Downloads) bleibt sie stehen. In der Leiste steht nur, was man beim Präsentieren braucht: Zurück, Weiter,
   Folienzahl, je nach Folie Countdown, Abstimmung schließen/öffnen, Ergebnisse zeigen, Video-Steuerung, dazu der Code als
   dezenter Chip (Klick oder Q zeigt den QR-Code groß). Alles Weitere steckt im **⋯-Menü** (wie im 3D-Abenteuer):
   Übersicht, Bestenliste, Teilnehmende, Fragen aus der Klasse, QR-Code, Fernbedienung, Musik & Töne, Vollbild,
@@ -893,7 +893,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    bei Ergebnissen aus leichteren Stufen steht, zu wie viel Prozent sie zählen. Klick auf eine Zeile zeigt Details (dort auch
    „Entfernen“). **Excel-Export** mit einem Blatt pro Tabelle.
 6. **Teilnehmende** (Klick auf die Anzahl unten rechts oder Taste `P`): Seitenmenü im Design des Spiels mit Stufe, Platz, Punkten und Fortschritt;
-   ein Klick auf den Namen zeigt Details, ✕ entfernt die Person nach Rückfrage. Neue Ergebnisse meldet unten kurz ein Schild mit Name, Quiz und Zuwachs („+50 Punkte“).
+   ein Klick auf den Namen zeigt Details, ✕ entfernt die Person nach Rückfrage. **Ereignisse** (Knopf unten oder Taste `E`) listet daneben die letzten Ergebnisse, Einstiege und Aufstiege. Neue Ergebnisse meldet unten kurz ein Schild mit Name, Quiz und Zuwachs („+50 Punkte“).
 
 **Regeln erklären:** Das „?“ über den Tabellen startet ein Tutorial zu Tabellen, Aufstieg und Punkteregel
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
@@ -1155,7 +1155,7 @@ in einer VM oder auf einem VPS. Mehr als dieses Paket ist nicht nötig: Node.js 
    sudo bash install.sh --domain quize.meine-schule.de
    ```
 
-Am Ende zeigt das Skript die Adresse und den **Registrierungscode** für die Lehrkräfte. Schüler gehen auf `https://quize.meine-schule.de`,
+Am Ende zeigt das Skript die Adresse und bei Ausgabe im Terminal den **Registrierungscode** für die Lehrkräfte. Bei umgeleiteter Ausgabe steht der Code nur in `config.json`. Schüler gehen auf `https://quize.meine-schule.de`,
 Lehrkräfte auf `https://quize.meine-schule.de/teacher`.
 
 Ohne `--domain` fragt `install.sh` beim ersten Mal, wie sich die Geräte verbinden sollen:
@@ -1192,9 +1192,60 @@ Sprache später ändern: `sudo bash install.sh --lang en`. Alle Optionen: `bash 
   - Von dir geänderte Einstellungsdateien bleiben bei Paketupdates erhalten, auch bei `apt upgrade` von Hand. Einstellungen: `/etc/apt/apt.conf.d/52quize-updates`,
     Protokoll: `/var/log/unattended-upgrades/`.
 - **Ohne root-Rechte im Betrieb:** Gehört der Ordner root, legt das Skript den Benutzer `quize` an (keine Anmeldung möglich) und übergibt ihm den Ordner.
-  Dafür braucht QuizE einen eigenen Ordner wie `/opt/quize`. In `/root` bleibt es mit Hinweis bei root. Konten verwalten:
+  Dafür braucht QuizE einen eigenen Ordner wie `/opt/quize`. Kann das Dienstkonto den Ordner oder Node.js nicht erreichen, bricht die Einrichtung ab. Konten verwalten:
   `sudo runuser -u quize -- .node/bin/node admin.js help` im QuizE-Ordner.
 - **Frühere Installation mit PM2:** Der nächste Lauf stellt auf den Systemdienst um und entfernt den alten PM2-Prozess, sobald QuizE läuft.
+
+#### Betrieb prüfen und Sicherungen wiederherstellen
+
+Ohne gespeicherte Bindung oder ausdrückliche Freigabe lauscht QuizE auf `127.0.0.1`. Das gilt auch beim direkten Start mit Node.js.
+Ein vorhandener Eintrag `host` in `config.json` oder die Variable `HOST` bleibt wirksam. Für einen Proxy auf demselben Rechner
+`--local` verwenden. Bei bestehenden Installationen nach dem Softwareupdate im Wartungsfenster `sudo bash install.sh` erneut
+ausführen, damit die Änderungen am Systemdienst greifen. Vorher sichern. Für `data` und `config.json` reguläre Pfade oder Mounts verwenden.
+Der Installer setzt die Verzeichnisse unter data auf 700 und Dateien auf 600. Bei gemeinsam genutzten Datenträgern vorher prüfen,
+ob weitere Dienste Zugriff benötigen. Direkte Starts und Container mit einem eigenen unprivilegierten Benutzer betreiben.
+
+Auf einem Linux-System mit systemd im QuizE-Ordner unter dem Dienstkonto prüfen. Dienstnamen und Domain anpassen.
+
+```bash
+bash operations.sh check quize-quize.meine-schule.de quize.meine-schule.de
+```
+
+Der Befehl prüft den laufenden Prozess, die Dateirechte, TCP-Listener, HTTPS für `/api/info` und die Update-Timer der Standardinstallation.
+`OFFEN` ergibt einen Fehlerstatus. Bei abweichendem Paketmanager, getrennter TLS-Terminierung oder eigener Updateverwaltung die
+entsprechenden Punkte vor Ort abgleichen. Auch bei grüner Ausgabe Firewall für IPv4 und IPv6, Zertifikatserneuerung und
+erfolgreiche Patchläufe prüfen. Bei lokalem Proxy keinen externen Zugriff auf den internen Port zulassen.
+QuizE-Updates separat in der Verwaltung prüfen. Standardquelle ist `https://updates.quize.net/latest.json`.
+
+**Verschlüsselte Sicherung** für die Standardpfade mit Bash, GNU tar, GNU Coreutils und GnuPG 2.2 oder neuer.
+In einem geschützten Ordner außerhalb der Installation einmalig eine Schlüsseldatei mit einer zufälligen Zeile erzeugen.
+Eine getrennte Kopie des Schlüssels sicher verwahren. Verlust des Schlüssels macht die Sicherung unbrauchbar.
+Die folgenden Beispiele setzen voraus, dass das Sicherungskonto auf die angegebenen Verzeichnisse zugreifen kann.
+
+```bash
+(umask 077; set -C; openssl rand -hex 32 > /sicher/quize.key)
+```
+
+Für einen konsistenten Stand eine ruhende Kopie von `data/` und `config.json` verwenden, etwa einen gemeinsamen
+Dateisystem-Snapshot nach dem Stoppen des Dienstes. Bei eigenen Pfaden die Kopie entsprechend anordnen.
+Aus dem Ordner dieser Kopie regelmäßig sichern und das Archiv auf einen getrennten Datenträger übertragen.
+
+```bash
+bash /opt/quize/operations.sh backup "/backup/quize-$(date +%Y%m%d-%H%M%S).gpg" /sicher/quize.key
+```
+
+**Wiederherstellungsprobe** in einem privaten Arbeitsverzeichnis außerhalb der Installation und des Schlüsselordners.
+Nur eigene vertrauenswürdige Archive verwenden. Genügend Platz für das entschlüsselte Archiv und den entpackten Inhalt vorsehen.
+
+```bash
+bash /opt/quize/operations.sh restore /backup/quize-DATUM-UHRZEIT.gpg /sicher/quize.key
+```
+
+Das Skript gibt ein neu erzeugtes Verzeichnis aus. Dort liegen die Daten im Klartext. Mit dem Snapshot vergleichen und
+in einer isolierten Installation derselben Version ohne externen Mailversand die Konten und Präsentationen prüfen.
+Für eine echte Rücksicherung den Dienst stoppen, den bisherigen Stand sichern, beide Pfade zusammen übernehmen,
+Eigentümer und Rechte des Dienstkontos wiederherstellen und den Dienst starten. Wiederherstellungszeit protokollieren,
+Testkopien anschließend entfernen und die Löschfrist für ältere Sicherungen festlegen.
 
 **Webserver auf einem anderen Rechner** (z. B. vor der VM): mit `--public --port 3000 --domain quize.meine-schule.de` installieren und QuizE die Adresse dieses
 Rechners nennen, sonst haben für QuizE alle Geräte dieselbe IP und Anmeldesperren treffen alle zugleich. Mit
@@ -1381,6 +1432,17 @@ an Konten seit der Umstellung fehlen dann.
 `data/` und `config.json` bleiben unberührt. **Laufende Sitzungen überstehen den Neustart.** Sie werden alle
 5 s und beim Herunterfahren gesichert, und die Schülergeräte verbinden sich automatisch neu. Browser laden neue
 Dateien sofort (automatische Versionierung, kein Cache-Problem).
+
+**Tabs, die beim Update offen waren,** laden die Teilnehmeransicht still neu: nach der Eingabe des Codes und vor dem Namen, in einer laufenden
+Sitzung erst im Warteraum, im Menü des Tabellen-Spiels oder zwischen zwei Fragen. Code, Name und Punkte bleiben erhalten. Während einer offenen Frage, eines Minispiels,
+beim Tippen und in der 3D-Welt nach dem Warteraum wird nicht neu geladen. Das gilt für Tabs, die schon mit dieser Fassung oder einer späteren geladen wurden.
+
+- **Fingerabdruck:** Jede Datei bekommt ihren Inhalt als Kennung in die Adresse (`?v=`). Passt sie, behält der Browser die Datei dauerhaft, nach einem Update lädt er nur geänderte Dateien.
+  Den Stand der ganzen Teilnehmeransicht nennt der Server als `front.v` in `/api/s/<Code>`, als `app.player.v` in `/api/info` und beim Aufbau der Live-Verbindung (`assetVersions` in `server.js`, `player-version.js`, `Front` in `public/shared.js`).
+- **Mindestversion:** `PLAYER_API` steht in `server.js` und `public/shared.js` und muss gleich sein. Nur erhöhen, wenn alte und neue Teilnehmeransicht nicht mehr zusammen spielen können,
+  dann auch `PLAYER_MIN` in `server.js` anheben. Zu alte oder zu neue Ansichten bekommen beim Beitritt einen Hinweis, Apps ohne Angabe zählen als Version 1.
+- **App:** Sie nimmt ihre eingebaute Teilnehmeransicht, wenn der Fingerabdruck passt, sonst die des Servers (`app/README.md` → Teilnehmeransicht und Serverstand). Gerechnet wird beides in `player-version.js`.
+- **Prüfen:** `node test/front-version-browser.js` spielt in einer Kopie ein echtes Update ein.
 
 ## Auf eine andere Schule/Domain kopieren
 
