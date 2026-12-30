@@ -897,34 +897,40 @@ function armArcade(s) {
   if(!g.done) finish();
 }
 // Lesezeit und Schutz vor Durchklicken – dieselben Regeln stehen in public/player-test.js (Vergleich: test/pace-guard.js)
-/** Zeichen, die man bei einer Aufgabe lesen muss; head = auch die Frage (ohne eigene Lesezeit) */
+/** Zeichen, die man bei einer Aufgabe lesen muss (Bilder zählen wie ein paar Wörter); head = auch die Frage (ohne eigene Lesezeit) */
 function readChars(q, head) {
   const n = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + String(x == null ? '' : typeof x === 'object' ? x.text || '' : x).length, 0);
-  return (head ? String(q.title || '').length : 0) + String(q.text || '').length + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
+  return (head ? String(q.title || '').length + (q.image ? 25 : 0) : 0) + String(q.text || '').length + (q.optionImages || []).filter(Boolean).length * 12 + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
 }
-/** So lange gibt es die vollen Punkte: ankommen, lesen (12 Zeichen je s), bei mehreren Teilen je Teil 1,5 s; mindestens ein Viertel, höchstens die Hälfte der Zeit.
- *  Ist die Zeit länger als eingestellt (3D: mit Lesezeit und Laufweg), zählen Frage und Weg dazu */
-function graceMs(q, total) {
-  const far = !q.during && total > (q.time || 0) * 1000 + 1;
-  const ms = 3000 + readChars(q, far || q.during || !q.readTime) / 12 * 1000 + (partial(q) ? 1500 * (q.options || []).length : 0) + (far ? 5000 : 0);
-  return Math.max(total * .25, Math.min(total * .5, ms));
+/** Handgriffe: So viele Sekunden braucht ein Teil (Karte, Paar, Lücke, Kreuz), wenn man es gut kann. In 3D kommt der Weg dazu */
+const PART_SEC = { quiz: .4, group: .9, gap: 1.2, match: 1.2, ranking: 1.2 };
+/** So lange gibt es die vollen Punkte – knapp bemessen, nur wer es wirklich kann, schafft das: 1,5 s ankommen, schnell lesen (35 Zeichen je s),
+ *  dazu die Handgriffe je nach Aufgabe (Schätzfrage 1,5 s, sonst PART_SEC je Teil). Höchstens 40 % der Zeit. Minispiele: ein Viertel der Zeit.
+ *  world = 3D: Frage und Weg zählen dazu */
+function graceMs(q, total, world) {
+  if (q.mini) return total * .25;
+  const parts = !partial(q) ? 0 : q.type === 'gap' ? gapParse(q.text).words.length : (q.options || []).length;
+  const sec = 1.5 + readChars(q, world || q.during || !q.readTime) / 35 + (q.type === 'estimate' ? 1.5 : parts * (world ? 3.5 : PART_SEC[q.type])) + (world ? 3 : 0);
+  return Math.min(total * .4, sec * 1000);
+}
+/** Punkte, die jetzt noch zu holen sind: in der ersten Phase (graceMs) alle, danach sofort mindestens einer weniger und gleichmäßig sinkend
+ *  bis auf die Hälfte beim Ablauf. Ohne Zeitlimit (total 0) immer alle */
+function pointsLeft(q, max, left, total, world) {
+  if (!total) return max;
+  const grace = graceMs(q, total, world);
+  if (total - left <= grace) return max;
+  return Math.max(1, Math.min(max - 1, Math.round(max * (0.5 + 0.5 * Math.max(0, left) / (total - grace)))));
 }
 /** Eigenes Tempo, Schutz vor Durchklicken: Antworten sind erst 1 s nach dem Erscheinen wählbar, nach dem Antworten geht es erst nach 1 s weiter.
- *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger) */
+ *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger). Mit Lesezeit sind die Antworten sofort nach deren Ende frei,
+ *  „Weiter“ ist nach einer Umfrage („Danke!“) und nach der letzten Aufgabe sofort frei */
 const lockMs = (q) => (q.mini || ['content', 'video', 'wordcloud', 'open'].includes(q.type) ? 0 : 1000);
 /** Schutz vor Durchklicken; nur Tests schalten ihn ab (MS_GUARD=off) */
 const GUARD = process.env.MS_GUARD !== 'off';
-/**
- * Zeitfaktor 0,5–1: mit Zeitlimit volle Punkte, solange man noch liest (graceMs), dann sinkt er gleichmäßig bis zum Ablauf auf die Hälfte;
- * ohne Zeitlimit (Zeit ausgeschaltet, oder Frage während einer Folie): volle Punkte – live wie im eigenen Tempo
- */
-function timeFactor(q, deadline, self, secs, total) {
-  const sec = q.during ? q.taskTime : q.time;
-  if (sec && deadline) {
-    const all = total || sec * 1000;
-    return 0.5 + 0.5 * Math.min(1, Math.max(0, deadline - Date.now()) / (all - graceMs(q, all)));
-  }
-  return 1;
+/** Höchstpunkte einer Antwort in diesem Moment (pointsLeft). Ohne Zeitlimit (Zeit ausgeschaltet, oder Frage während einer Folie): volle Punkte – live wie im eigenen Tempo */
+function pointsNow(s, q, deadline, total) {
+  const sec = q.during ? q.taskTime : q.time, all = sec && deadline ? total || sec * 1000 : 0;
+  return pointsLeft(q, maxPoints(q), deadline - Date.now(), all, !!s.world && !q.during && worldRoom(q));
 }
 /** YouTube-Video-ID aus Link oder ID (watch?v=, youtu.be/, shorts/, embed/, live/) */
 function youTubeId(v) {
@@ -1384,7 +1390,7 @@ function cleanQuestion(raw, liveImages) {
     const title = str(q.creditTitle, 6000);
     if (title) out.creditTitle = title;
   }
-  // Höchstpunktzahl einer Quizfrage (fehlt = 10); mit Ablauf der Zeit gibt es weniger (siehe timeFactor)
+  // Höchstpunktzahl einer Quizfrage (fehlt = 10); mit Ablauf der Zeit gibt es weniger (siehe pointsLeft)
   if (scored(out)) {
     const pts = int(pick(q.points, q.maxPoints, q.punkte), 1, MAX_POINTS, DEF_POINTS);
     if (pts !== DEF_POINTS) out.points = pts;
@@ -2144,7 +2150,7 @@ function selfTiming(s, p, q) {
   if (!seen || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0, openAt: 0 };
   const lead = selfLead(q), startsAt = seen + lead;
   const total = limitSec(s, q) * 1000;
-  return { startsAt: lead ? startsAt : 0, deadline: total ? startsAt + total : 0, total, openAt: GUARD && !q.mini ? startsAt + lockMs(q) : 0 };
+  return { startsAt: lead ? startsAt : 0, deadline: total ? startsAt + total : 0, total, openAt: GUARD && !q.mini ? startsAt + (lead ? 0 : lockMs(q)) : 0 };
 }
 /** Frage wird zum ersten Mal angezeigt → Lesezeit/Timer starten; bei Zeitablauf Handy aktualisieren */
 function selfTouch(s, p, q) {
@@ -2714,11 +2720,11 @@ function estReveal(q, a) {
  */
 const EST_SIGMA = 0.06, EST_CUTOFF = 0.15, EST_BULL = 0.03;
 const estBull = (q, v) => Math.abs(v - q.correct) / (q.max - q.min || 1) <= EST_BULL;
-function estPoints(q, v, factor = 1) {
+function estPoints(q, v, max = maxPoints(q)) {
   const span = q.max - q.min || 1;
   const d = Math.abs(v - q.correct) / span;
   if (d >= EST_CUTOFF) return 0;
-  return Math.round(maxPoints(q) * factor * Math.exp(-((d / EST_SIGMA) ** 2) / 2));
+  return Math.round(max * Math.exp(-((d / EST_SIGMA) ** 2) / 2));
 }
 
 // ---------------------------------------------------------------- Teamspiel (kooperativ, nur live)
@@ -3362,7 +3368,7 @@ function resolveChance(s,owner) {
 }
 function chanceAnswer(s,p,body,owner) {
   const c=owner.chance, q=s.survey.questions[c.pos];
-  const points=Math.round(maxPoints(q)*timeFactor(q,c.deadline,false,0,c.total));
+  const points=pointsNow(s,q,c.deadline,c.total);
   const error=secondChance.record(c,q,p.id,body,permOf(s,p,q),points);
   if(error) return {error};
   if(c.eligible.every(pid=>c.attempts[pid] || !s.participants.has(pid))) resolveChance(s,owner);
@@ -3597,8 +3603,8 @@ function submitAnswer(s, pid, raw) {
     const g = gradeParts(q, v);
     if (g.error) return g;
     const secs = self ? Math.max(0, Date.now() - selfStart) / 1000 : undefined;
-    // Punkte anteilig je richtigem Teil (mit Zeitfaktor wie beim Quiz)
-    const points = g.share && (!pace || s.paceAvg) ? Math.round(maxPoints(q) * g.share * timeFactor(q, deadline, self, secs, total)) : 0;
+    // Punkte anteilig je richtigem Teil (sinkt mit der Zeit wie beim Quiz)
+    const points = g.share && (!pace || s.paceAvg) ? Math.round(pointsNow(s, q, deadline, total) * g.share) : 0;
     ans.set(pid, { ...g, points, at: Date.now(), ...(self ? { secs: Math.round(secs * 10) / 10 } : {}) });
     if (self && (!pace || s.paceAvg)) pushFinished(s);
     s.participants.get(pid).score += points;
@@ -3613,7 +3619,7 @@ function submitAnswer(s, pid, raw) {
     } else if (q.type === 'quiz' && isCoop(s, q) && s.classScoring) {
       if (prev?.value[0] !== list[0]) {
         const correct = q.correct.includes(list[0]);
-        const points = correct ? Math.round(maxPoints(q) * timeFactor(q, deadline, false, 0, total)) : 0;
+        const points = correct ? pointsNow(s, q, deadline, total) : 0;
         s.participants.get(pid).score += points - (prev?.points || 0);
         ans.set(pid, { value: list, correct, points, at: Date.now() });
         coopPush(s);
@@ -3628,7 +3634,7 @@ function submitAnswer(s, pid, raw) {
       let points = 0;
       // Eigenes Tempo: gemessen ab dem ersten Anzeigen der Frage (nach der Lesezeit) – Überspringen hält die Uhr nicht an
       const secs = self ? Math.max(0, Date.now() - selfStart) / 1000 : undefined;
-      if (correct) points = Math.round(maxPoints(q) * timeFactor(q, deadline, self, secs, total));
+      if (correct) points = pointsNow(s, q, deadline, total);
       ans.set(pid, { value: list, correct, points, at: Date.now(), ...(self ? { secs: Math.round(secs * 10) / 10 } : {}) });
       if (self) pushFinished(s);
       s.participants.get(pid).score += points;
@@ -3674,7 +3680,7 @@ function submitAnswer(s, pid, raw) {
       return { ok: true, state: studentState(s, pid) };
     }
     const secs = self ? Math.max(0, Date.now() - selfStart) / 1000 : undefined;
-    const points = estPoints(q, n, timeFactor(q, deadline, self, secs, total));
+    const points = estPoints(q, n, pointsNow(s, q, deadline, total));
     ans.set(pid, { value: n, correct: estBull(q, n), points, at: Date.now(), ...(self ? { secs: Math.round(secs * 10) / 10 } : {}) });
     if (self) pushFinished(s);
     s.participants.get(pid).score += points;
@@ -3704,7 +3710,7 @@ function submitAnswer(s, pid, raw) {
     return { error: 'Hier gibt es nichts zu beantworten.' };
   }
   if (GUARD && self && !pace && !prev) { // kurz die Rückmeldung ansehen, bevor es weitergeht (im Team steht sie ohnehin 5,5 s)
-    const p = s.participants.get(pid), ms = lockMs(q);
+    const p = s.participants.get(pid), ms = scored(q) && selfSteps(s).at(-1) !== selfPos(s, p) ? lockMs(q) : 0;
     if (ms) p.hold = { qid: q.id, to: Date.now() + ms }; else delete p.hold;
   }
   s.lastActivity = Date.now();

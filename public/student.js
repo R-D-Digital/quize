@@ -1538,22 +1538,27 @@ function selfBar() {
 let navBusy = false;
 /** Schutz vor Durchklicken (eigenes Tempo): ms bis zur Freigabe der Antworten (openAt) bzw. von „Weiter“ nach dem Antworten (holdTo) */
 const holdLeft = (k) => (!PREVIEW && state?.[k] ? Math.max(0, state[k] - serverTime()) : 0);
-/** Knopf „Weiter“: nach dem Antworten erst nach einer Sekunde, solange füllt er sich */
+/** Sperre vorbei: Die Teile werden kräftig und federn der Reihe nach einmal kurz. Die Einblendung des Designs läuft dabei nicht noch einmal */
+function wake(parts, items = parts) {
+  if (prefersReducedMotion()) return;
+  parts.forEach((x) => x.animate([{ opacity: .6 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }));
+  items.forEach((x, i) => x.animate([{ scale: 1 }, { scale: 1.035, offset: .4 }, { scale: 1 }], { duration: 260, delay: Math.min(i, 7) * 35, easing: 'ease-out' }));
+}
+/** Knopf „Weiter“: nach dem Antworten erst nach einer Sekunde, solange ist er blass. Nicht „disabled“: Daran hängen Größe, Rahmen und Einblendung, sie sprängen sonst beim Freigeben. Zu frühes Tippen fängt selfNav ab */
 function holdNext(btn) {
   const ms = holdLeft('holdTo');
   if (!ms) return btn;
-  btn.disabled = true; btn.classList.add('holding'); btn.style.setProperty('--hold', ms + 'ms');
-  setTimeout(() => { btn.disabled = false; btn.classList.remove('holding'); }, ms);
+  btn.setAttribute('aria-disabled', 'true'); btn.classList.add('holding');
+  setTimeout(() => { btn.removeAttribute('aria-disabled'); btn.classList.remove('holding'); wake([btn]); }, ms);
   return btn;
 }
-/** Antworten schon lesbar, aber erst nach kurzer Lesezeit wählbar */
+/** Antworten schon lesbar, aber erst nach kurzer Zeit wählbar. Mit Lesezeit nicht nötig: Dort erscheinen sie erst danach (renderReading) */
 function holdAnswers(box) {
   const ms = holdLeft('openAt'), parts = [...box.children].slice(1);
-  if (!ms || !parts.length) return;
-  const bar = h('i.hold-bar', { 'aria-hidden': 'true' });
-  box.classList.add('hold-on'); box.style.setProperty('--hold', ms + 'ms'); box.firstElementChild.append(bar);
+  if (!ms || !parts.length || state.startsAt) return;
+  box.classList.add('hold-on');
   parts.forEach((x) => { x.inert = true; });
-  setTimeout(() => { box.classList.remove('hold-on'); bar.remove(); parts.forEach((x) => { x.inert = false; }); }, ms);
+  setTimeout(() => { box.classList.remove('hold-on'); parts.forEach((x) => { x.inert = false; }); wake(parts, parts.flatMap((x) => { const o = [...x.querySelectorAll('.opt')]; return o.length ? o : [x]; })); }, ms);
 }
 async function selfNav(dir, extra = {}) {
   if (dir !== 1 && (forwardJourney() || !state?.self?.back)) return;

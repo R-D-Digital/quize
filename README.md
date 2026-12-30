@@ -79,7 +79,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   „👣 Eigenes Tempo“ im Start-Dialog arbeitet jede/r selbstständig: vor und überspringen. Quiz-Timer und Lesezeit laufen pro
   Person, Richtig/Falsch kommt sofort nach der Antwort (bei Falsch mit der richtigen Lösung, ohne Platz – den gibt es erst im Endergebnis). **Es geht nur vorwärts.** „‹“
   ist nur aktiv, wenn „Antworten ändern erlauben“ an ist und weiter hinten eine Abstimmung, Skala oder ein Ranking liegt; über eine
-  aufgelöste Quizfrage hinweg und von einer Quizfrage aus nie (`selfMayBack()`, der Server lehnt es ebenfalls ab). Im Team-Tempo gibt es kein Zurück. **Schutz vor Durchklicken** (auch im Team-Tempo, im Tabellen-Spiel und in 3D): Antworten sind erst 1 s nach dem Erscheinen wählbar, „Weiter“ erst 1 s nach der Antwort; der Server lehnt Früheres ab (`lockMs`, für Tests aus mit `MS_GUARD=off`). Prüfen: `node test/pace-guard.js`. Punkte gibt es nach Bearbeitungszeit (gemessen ab dem ersten
+  aufgelöste Quizfrage hinweg und von einer Quizfrage aus nie (`selfMayBack()`, der Server lehnt es ebenfalls ab). Im Team-Tempo gibt es kein Zurück. **Schutz vor Durchklicken** (auch im Team-Tempo, im Tabellen-Spiel und in 3D): Antworten sind erst 1 s nach dem Erscheinen wählbar (mit Lesezeit sofort nach deren Ende), „Weiter“ erst 1 s nach der Antwort (sofort nach Umfragen und nach der letzten Aufgabe). Solange sind sie blass, beim Freigeben federn sie einmal kurz (`wake()` in `student.js`); der Server lehnt Früheres ab (`lockMs`, für Tests aus mit `MS_GUARD=off`). Prüfen: `node test/pace-guard.js`. Punkte gibt es nach Bearbeitungszeit (gemessen ab dem ersten
   Öffnen der Frage, mit Zeitlimit nach Restzeit; ohne Zeitlimit gibt jede richtige Antwort die vollen Punkte). Nach der letzten Folie zeigt der Beamer die Live-Wertung, die sich umsortiert, während nach und
   nach alle fertig werden; wer fertig ist, sieht auf dem eigenen Gerät nur die eigene Punktzahl, animiert im Stil des Designs, und kommt mit „Zur Code-Eingabe“ zurück. Aus dem Warteraum führt „Weiter“ vorne zuerst zu dieser Tabelle, dann zur ersten Folie. Bei Punktgleichstand liegt vorn,
   wer früher fertig war. Die Lehrkraft blättert vorne frei und sieht zu jeder Frage live die
@@ -529,11 +529,14 @@ falsche Säulen und Namen treten blass zurück – ohne ✓/✕-Kästchen an den
 bzw. Meinungsbild ohne richtig/falsch. Neue Fragen übernehmen den Modus der vorherigen Frage. Ältere Dateien mit
 `"type": "quiz"` öffnen sich als Multiple Choice mit eingeschaltetem Quiz.
 
-**Punkte je Quizfrage:** Neben der Zeit stellt man **🏆 Punkte (max.)** ein (1–10 000, Standard **10**). Wer während der
-Lesephase richtig antwortet, bekommt die vollen Punkte: 3 s plus 1 s je 12 Zeichen Text, mindestens ein Viertel, höchstens die Hälfte der Zeit
-(`graceMs` in `server.js`, gleich in `public/player-test.js`). Danach sinkt es bis zum Ablauf der Zeit gleichmäßig auf die Hälfte (Zeit auf **„ohne Zeit“**:
-jede richtige Antwort gibt die vollen Punkte, live wie im eigenen Tempo). Das gilt überall: 2D und 3D, live und eigenes Tempo, Teams,
-„Gemeinsam als Klasse“ (Höchstpunkte × Anteil am richtigen Tor) und Tabellen-Spiel.
+**Punkte je Quizfrage:** Neben der Zeit stellt man **🏆 Punkte (max.)** ein (1–10 000, Standard **10**). Die vollen Punkte
+gibt es nur kurz, je nach Aufgabentyp und Umfang: 1,5 s zum Ankommen plus 1 s je 35 Zeichen Text (Bilder zählen wie ein paar Wörter), dazu je Kreuz
+bei Mehrfachauswahl 0,4 s, je Karte beim Gruppieren 0,9 s, je Paar, Lücke oder Eintrag im Ranking 1,2 s, bei Schätzfragen 1,5 s. Höchstens 40 % der Zeit.
+Beispiele: kurze Multiple-Choice-Frage rund 3 s, Zuordnen mit 4 Paaren rund 9 s. In 3D kommen 3 s Weg dazu und je Teil sind es 3,5 s, bei Minispielen
+(außer Ampelstart) ist es ein Viertel der Zeit. Danach gibt es sofort mindestens einen Punkt weniger, und es sinkt bis zum Ablauf der Zeit
+gleichmäßig auf die Hälfte (`graceMs` und `pointsLeft` in `server.js`, gleich in `public/player-test.js`). Zeit auf **„ohne Zeit“**:
+jede richtige Antwort gibt die vollen Punkte, live wie im eigenen Tempo. Das gilt überall: 2D und 3D, live und eigenes Tempo, Teams mit Einzelwertung,
+Tabellen-Spiel und zweite Chance. „Gemeinsam als Klasse“ und das Team-Votum rechnen ohne Zeit (Höchstpunkte × Anteil am richtigen Tor).
 
 **Aufgaben mit mehreren Teilen** (Lückentext, Zuordnen, Gruppieren, Ranking als Quiz, Mehrfachauswahl als Quiz) geben
 Punkte anteilig: 4 von 6 Paaren richtig = zwei Drittel der Punkte. Beim Ranking zählt jeder Eintrag auf dem richtigen Platz.

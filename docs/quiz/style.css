@@ -2439,11 +2439,9 @@ button.pill-mini { cursor: pointer; min-height: 32px; }
 .s-main.nav-prev > * { animation: navPrev .38s var(--ease-out) both; }
 @keyframes navNext { from { opacity: 0; transform: translateX(40px); } }
 @keyframes navPrev { from { opacity: 0; transform: translateX(-40px); } }
-/* Schutz vor Durchklicken: Antworten bzw. „Weiter“ sind erst nach kurzer Zeit wählbar, ein Balken zeigt wann */
-.hold-on > :not(.q-head) { opacity: .6; transition: opacity .25s; } .hold-on > .q-head { position: relative; }
-.hold-bar { position: absolute; inset: auto 0 -10px; height: 4px; border-radius: 4px; background: linear-gradient(var(--tk, var(--brand)) 0 0) left / 0 100% no-repeat, color-mix(in srgb, currentColor 16%, transparent); animation: holdFill var(--hold) linear forwards; }
-.btn.holding, .w-pass.holding { cursor: default; opacity: 1 !important; filter: saturate(.55); background-image: linear-gradient(color-mix(in srgb, currentColor 24%, transparent) 0 0) !important; background-repeat: no-repeat !important; background-size: 0 100%; animation: holdFill var(--hold) linear forwards !important; }
-@keyframes holdFill { to { background-size: 100% 100%, auto; } }
+/* Schutz vor Durchklicken: Antworten bzw. „Weiter“ sind erst nach kurzer Zeit wählbar, solange sind sie blass (ohne Balken) */
+.hold-on > :not(.q-head) { opacity: .6 !important; }
+.btn.holding, .w-pass.holding { cursor: default; pointer-events: none; opacity: .6 !important; } .btn.holding::after { opacity: 0 !important; } /* Leuchtring erst, wenn der Knopf frei ist */
 .self-next { min-width: min(100%, 280px); }
 .s-center > .self-next { margin-top: 8px; }
 .slide-wrap .submit-bar:has(> .btn + .btn) { flex-direction: column; align-items: center; gap: 10px; }

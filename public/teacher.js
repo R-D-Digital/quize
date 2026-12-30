@@ -7654,14 +7654,14 @@ async function editor(id) {
         if (q.chart) flowSum.push(q.chart === 'col' ? 'Säulen' : 'Balken');
       }
       if (isScored(q)) {
-        // Zeit und Höchstpunktzahl: richtig in der Lesephase (graceMs) = volle Punkte, bis zum Ablauf der Zeit sinkt es auf die Hälfte
+        // Zeit und Höchstpunktzahl: richtig in der ersten Phase (graceMs) = volle Punkte, bis zum Ablauf der Zeit sinkt es auf die Hälfte
         const hint = h('p.muted.pts-hint');
         const scoreSum = h('span');
         const drawHint = () => {
           const p = q.points || PTS_DEFAULT, half = Math.round(p / 2), f = (n) => n.toLocaleString('de-DE');
           const tm = q.during ? q.taskTime : q.time;
           scoreSum.textContent = `${q.during ? '' : q.time ? `${q.time} s · ` : 'ohne Zeit · '}${f(p)} Punkte`;
-          hint.textContent = tm ? `Richtig in den ersten ${Math.round(PlayerTest.graceMs(q, tm * 1000) / 1000)} s: ${f(p)} Punkte. Danach sinkt es bis zum Ablauf der Zeit auf ${f(half)}.`
+          hint.textContent = tm ? `Richtig in den ersten ${Math.max(1, Math.floor(PlayerTest.graceMs(q, tm * 1000) / 1000))} s: ${f(p)} Punkte. Danach sinkt es bis zum Ablauf der Zeit auf ${f(half)}.`
             : `Ohne Zeit: jede richtige Antwort gibt die vollen ${f(p)} Punkte.`;
           if (q.type === 'estimate') hint.textContent += ' Bei Schätzfragen zusätzlich nach Nähe.';
           if (isPartial(q)) hint.textContent += { gap: ' Beim Lückentext anteilig je richtiger Lücke.', match: ' Anteilig je richtigem Paar.', group: ' Anteilig je richtig einsortierter Karte.', ranking: ' Anteilig je Eintrag auf dem richtigen Platz.', quiz: ' Bei Mehrfachauswahl anteilig je richtigem Kreuz.' }[q.type];

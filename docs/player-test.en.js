@@ -9,20 +9,33 @@ window.PlayerTest = (() => {
   const LATE = 700; // wie LATE_MS in server.js
 
   // Lesezeit und Schutz vor Durchklicken wie in server.js (Vergleich: test/pace-guard.js)
-  /** Zeichen, die man bei einer Aufgabe lesen muss; head = auch die Frage (ohne eigene Lesezeit) */
+  /** Zeichen, die man bei einer Aufgabe lesen muss (Bilder zählen wie ein paar Wörter); head = auch die Frage (ohne eigene Lesezeit) */
   function readChars(q, head) {
     const n = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + String(x == null ? '' : typeof x === 'object' ? x.text || '' : x).length, 0);
-    return (head ? String(q.title || '').length : 0) + String(q.text || '').length + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
+    return (head ? String(q.title || '').length + (q.image ? 25 : 0) : 0) + String(q.text || '').length + (q.optionImages || []).filter(Boolean).length * 12 + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
   }
-  /** So lange gibt es die vollen Punkte: ankommen, lesen (12 Zeichen je s), bei mehreren Teilen je Teil 1,5 s; mindestens ein Viertel, höchstens die Hälfte der Zeit.
-   *  Ist die Zeit länger als eingestellt (3D: mit Lesezeit und Laufweg), zählen Frage und Weg dazu */
-  function graceMs(q, total) {
-    const far = !q.during && total > (q.time || 0) * 1000 + 1;
-    const ms = 3000 + readChars(q, far || q.during || !q.readTime) / 12 * 1000 + (isPartial(q) ? 1500 * (q.options || []).length : 0) + (far ? 5000 : 0);
-    return Math.max(total * .25, Math.min(total * .5, ms));
+  /** Handgriffe: So viele Sekunden braucht ein Teil (Karte, Paar, Lücke, Kreuz), wenn man es gut kann. In 3D kommt der Weg dazu */
+  const PART_SEC = { quiz: .4, group: .9, gap: 1.2, match: 1.2, ranking: 1.2 };
+  /** So lange gibt es die vollen Punkte – knapp bemessen, nur wer es wirklich kann, schafft das: 1,5 s ankommen, schnell lesen (35 Zeichen je s),
+   *  dazu die Handgriffe je nach Aufgabe (Schätzfrage 1,5 s, sonst PART_SEC je Teil). Höchstens 40 % der Zeit. Minispiele: ein Viertel der Zeit.
+   *  world = 3D: Frage und Weg zählen dazu */
+  function graceMs(q, total, world) {
+    if (q.mini) return total * .25;
+    const parts = !isPartial(q) ? 0 : q.type === 'gap' ? gapParse(q.text).words.length : (q.options || []).length;
+    const sec = 1.5 + readChars(q, world || q.during || !q.readTime) / 35 + (q.type === 'estimate' ? 1.5 : parts * (world ? 3.5 : PART_SEC[q.type])) + (world ? 3 : 0);
+    return Math.min(total * .4, sec * 1000);
+  }
+  /** Punkte, die jetzt noch zu holen sind: in der ersten Phase (graceMs) alle, danach sofort mindestens einer weniger und gleichmäßig sinkend
+   *  bis auf die Hälfte beim Ablauf. Ohne Zeitlimit (total 0) immer alle */
+  function pointsLeft(q, max, left, total, world) {
+    if (!total) return max;
+    const grace = graceMs(q, total, world);
+    if (total - left <= grace) return max;
+    return Math.max(1, Math.min(max - 1, Math.round(max * (0.5 + 0.5 * Math.max(0, left) / (total - grace)))));
   }
   /** Eigenes Tempo, Schutz vor Durchklicken: Antworten sind erst 1 s nach dem Erscheinen wählbar, nach dem Antworten geht es erst nach 1 s weiter.
-   *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger) */
+   *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger). Mit Lesezeit sind die Antworten sofort nach deren Ende frei,
+   *  „Weiter“ ist nach einer Umfrage („Danke!“) und nach der letzten Aufgabe sofort frei */
   const lockMs = (q) => (q.mini || ['content', 'video', 'wordcloud', 'open'].includes(q.type) ? 0 : 1000);
 
   const shuffled = (n) => {
@@ -115,7 +128,7 @@ window.PlayerTest = (() => {
       if (!at || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0, openAt: 0 };
       const lead = (q.mini ? MiniGames.INTRO : q.readTime || 0) * 1000, open = at + lead; // Minispiele: erst die Anleitung (wie selfLead in server.js)
       const total = isScored(q) && q.time && !q.during ? q.time * 1000 : 0;
-      return { open, startsAt: lead ? open : 0, deadline: total ? open + total : 0, total, openAt: guard && !q.mini ? open + lockMs(q) : 0 };
+      return { open, startsAt: lead ? open : 0, deadline: total ? open + total : 0, total, openAt: guard && !q.mini ? open + (lead ? 0 : lockMs(q)) : 0 };
     }
     function touch(q) {
       if (q.type === 'content' || seen.has(q.id)) return;
@@ -188,11 +201,11 @@ window.PlayerTest = (() => {
       if (t.deadline && now > t.deadline + LATE) fail('Time is up.');
       const many = q.type === 'wordcloud' || q.type === 'open';
       if (prev && !many && (isScored(q) || !change)) fail('You have already answered.');
-      const max = q.points || 10, factor = t.deadline ? 0.5 + 0.5 * Math.min(1, Math.max(0, t.deadline - now) / (t.total - graceMs(q, t.total))) : 1;
+      const full = q.points || 10, max = pointsLeft(q, full, t.deadline - now, t.deadline ? t.total : 0);
       const secs = Math.round(Math.max(0, now - t.open) / 100) / 10;
       const save = (a) => {
         score += a.points || 0; answers.set(q.id, a);
-        const ms = guard && !prev ? lockMs(q) : 0;
+        const ms = guard && !prev && isScored(q) && steps.at(-1) !== pos ? lockMs(q) : 0;
         hold = ms ? { qid: q.id, to: now + ms } : null;
       };
       const number = () => {
@@ -204,7 +217,7 @@ window.PlayerTest = (() => {
       if (q.mini === 'sprint') {
         const race = MiniGames.race(v?.times);
         if (!race) fail('Three valid rounds must be submitted together. Only one attempt per person.');
-        return save({ ...race, value: [race.hit ? 0 : 1], correct: race.hit, points: Math.round(max * MiniGames.raceShare(race)) });
+        return save({ ...race, value: [race.hit ? 0 : 1], correct: race.hit, points: Math.round(full * MiniGames.raceShare(race)) });
       }
       if (q.mini) {
         if (v?.pass === true) v = [1];
@@ -213,20 +226,20 @@ window.PlayerTest = (() => {
       }
       if (isPartial(q)) {
         const g = gradeParts(q, v);
-        return save({ ...g, secs, points: Math.round(max * g.share * factor) });
+        return save({ ...g, secs, points: Math.round(max * g.share) });
       }
       if (q.type === 'choice' || q.type === 'quiz') {
         let list = [...new Set((Array.isArray(v) ? v : [v]).filter((n) => Number.isInteger(n) && n >= 0 && n < q.options.length))];
         if (!(q.type === 'choice' && q.multi)) list = list.slice(0, 1);
         if (!list.length) fail('Please choose an answer.');
         const correct = q.type === 'quiz' && q.correct.includes(list[0]);
-        return save(q.type === 'quiz' ? { value: list, correct, secs, points: correct ? Math.round(max * factor) : 0 } : { value: list });
+        return save(q.type === 'quiz' ? { value: list, correct, secs, points: correct ? max : 0 } : { value: list });
       }
       if (q.type === 'estimate') {
         const n = number();
         if (!isScored(q)) return save({ value: n });
         const d = Math.abs(n - q.correct) / (q.max - q.min || 1); // Glockenkurve um die richtige Zahl (estPoints)
-        return save({ value: n, correct: d <= 0.03, secs, points: d >= 0.15 ? 0 : Math.round(max * factor * Math.exp(-((d / 0.06) ** 2) / 2)) });
+        return save({ value: n, correct: d <= 0.03, secs, points: d >= 0.15 ? 0 : Math.round(max * Math.exp(-((d / 0.06) ** 2) / 2)) });
       }
       if (q.type === 'scale') {
         const list = q.statements ? v : [v];
