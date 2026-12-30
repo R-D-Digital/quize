@@ -1401,7 +1401,7 @@ function renderMain() {
   const design = st.world ? null : st.design || null;
   document.body.classList.toggle('plain-slides', !design && !st.world);
   document.body.classList.toggle('lg-skin', !!st.lg || !!design);
-  applyAccent(document.body, st.theme, design, st.world ? 0 : st.question?.pinLight, st.world ? 0 : st.question?.bgLight, st.world ? 0 : st.question?.bgBlur);
+  applyAccent(document.body, lgResTheme(st) || st.theme, design, st.world ? 0 : st.question?.pinLight, st.world ? 0 : st.question?.bgLight, st.world ? 0 : st.question?.bgBlur);
   skinStatusBar();
   launchCd.sync(st.phase === 'lobby' ? st.launchAt || 0 : 0);
   if (selfVideo.sync(st)) return; // Video auf dem eigenen Gerät liegt über allem, auch über der 3D-Welt

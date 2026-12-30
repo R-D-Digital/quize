@@ -862,7 +862,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    alle 6 s weiter; eine geänderte Zeile wird kurz hervorgehoben. Wer ein Quiz startet, steht sofort in der Tabelle; am Namen zeigen Stift, Quiz und Balken
    („3/10“), woran jemand gerade arbeitet und wie weit (`activity` in `league-host.js`).
    Tabellen, Zeilen und Köpfe tragen Form und Material des gewählten Designs, die Stufenfarben sind immer dieselben wie in der
-   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
+   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=ergebnis`: „Geschafft!“ am Gerät, `--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
 3. Schüler treten mit Code/QR bei und sehen alle Stufen. Eine Stufe antippen → Liste der Quizze mit Bestwert.
    Jedes Quiz kann beliebig oft trainiert werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
    (Höchstpunkte je Frage, mit Zeitabzug); die Höchstpunktzahl einer Stufe ist die Summe aller Quizfragen.

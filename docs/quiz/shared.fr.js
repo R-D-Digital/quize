@@ -823,8 +823,8 @@ const THEME_LIST = [
   ['rosa', 'Rose', '#ec4899', '#8b5cf6'],
   ['papier', 'Papier', '#334155', '#d97706'],
 ];
-/** Farbe zum Schlüssel; unbekannt oder ohne Angabe: Violett */
-const themeOf = (k) => THEME_LIST.find((x) => x[0] === k) || THEME_LIST.find((x) => x[0] === 'violett');
+/** Farbe zum Schlüssel (oder fertiger Eintrag wie in THEME_LIST); unbekannt oder ohne Angabe: Violett */
+const themeOf = (k) => Array.isArray(k) ? k : THEME_LIST.find((x) => x[0] === k) || THEME_LIST.find((x) => x[0] === 'violett');
 /** Folien-Designs: [Schlüssel, Name, Kurzbeschreibung]; ohne Design = bisheriges Aussehen */
 const DESIGN_LIST = [
   ['klar', 'Net', 'Beaucoup de blanc, lumière plissée, grands caractères'],

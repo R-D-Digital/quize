@@ -192,7 +192,12 @@ function lgList(lv) {
   });
 }
 
-/** Ergebnis eines Durchlaufs: Punkte, Bestwert, ggf. Aufstieg, Platz */
+/** Auf dem Ergebnis-Bildschirm gilt die Farbe der Stufe für das ganze Design (Rahmen, Knöpfe, Zierteile, Hintergrund), sonst null = Farbe der Präsentation.
+ *  Einträge wie in THEME_LIST; der zweite Ton liegt nah am ersten, damit alles zusammenpasst */
+const LG_THEMES = [['ozean', '', '#2f6fe4', '#4aa3f0'], ['wald', '', '#17934a', '#69b83e'], ['gelb', '', '#f0bf14', '#ee9a22'], ['bordeaux', '', '#dc3030', '#ee7a3a']];
+const lgResTheme = (st) => (st.lg && !st.lg.attempt && !st.lg.ended && st.phase !== 'ended' && st.lg.levels && st.lg.last && LG_THEMES[st.lg.last.lv]) || null;
+
+/** Ergebnis eines Durchlaufs: Punkte im Kreis, Bestwert, ggf. Aufstieg. Alles in der Farbe der Stufe (lgResTheme), Kreis und Hinweis im Ton des Designs (--rg) */
 function lgResult() {
   const L = state.lg.last;
   const tier = lgTier(L.tier);
@@ -200,15 +205,14 @@ function lgResult() {
   const first = L.from === 'new';
   if (!setScreen('lg:res:' + L.id, () => {
     const num = h('strong.lg-res-num', '0');
-    const ring = h('div.lg-res-ring', { style: { '--p': lgPct(L.pts, L.max).toFixed(3), ...lgVars(L.lv) } }, h('div', num, h('small', `von ${lgN(L.max)}`)));
+    const ring = h('div.lg-res-ring', { style: { '--p': lgPct(L.pts, L.max).toFixed(3) } }, h('div', num, h('small', `von ${lgN(L.max)}`)));
     requestAnimationFrame(() => countUp(num, L.pts, { ms: 900, group: true }));
-    return shell(h('div.s-center.screen-in.lg-res' + (up ? '.up' : ''), { style: { ...lgVars(L.tier) } },
+    return shell(h('div.s-center.screen-in.lg-res' + (up ? '.up' : ''), { style: lgVars(L.lv) },
       h('p.lg-res-k', rich('span', L.title), state.lg.levels ? ` · ${lgTier(L.lv).name}` : ''),
       ring,
       h('h2', L.best ? (L.prev == null ? 'Geschafft!' : 'Neuer Bestwert! 🎉') : 'Nicht ganz …'),
-      h('p', L.best ? (L.prev == null ? `${lgN(L.pts)} von ${lgN(L.max)} Punkten.` : `Vorher ${lgN(L.prev)} – jetzt ${lgN(L.pts)} von ${lgN(L.max)} Punkten.`) : `Dein Bestwert bleibt ${lgN(L.prev)} von ${lgN(L.max)}. Es zählt immer das beste Ergebnis.`),
+      L.best && L.prev == null ? null : h('p', L.best ? `Vorher: ${lgN(L.prev)}` : `Dein Bestwert bleibt ${lgN(L.prev)} von ${lgN(L.max)}. Es zählt immer das beste Ergebnis.`),
       up ? h('div.lg-res-up', '⬆ Aufgestiegen: ', h('b', lgTier(L.from).name), ' → ', h('b', tier.name), '!') : first && state.lg.levels ? h('div.lg-res-up', 'Du stehst jetzt in der Tabelle ', h('b', tier.name), '.') : L.w < 1 ? h('div.lg-res-up', L.gain > 0 ? `+${lgN(L.gain)} Punkte in „${tier.name}“ (zählt ${lgShare(L.w)} %)` : `Zählt in „${tier.name}“ zu ${lgShare(L.w)} %.`) : null,
-      L.rank ? h('div.score-pill', `🏆 Platz ${L.rank} von ${L.n}${state.lg.levels ? ' in ' + tier.name : ''}`) : null,
       h('div.lg-res-btns',
         lgBackBtn('.primary.big'),
         h('button.btn', { type: 'button', onclick: () => lgPlay(L.sid, L.lv) }, icon('reset'), ' Nochmal'))));
