@@ -168,7 +168,8 @@ function lgHome() {
       lgTableCard(),
       h('h2.lg-h', lg.levels ? 'Stufen' : 'Quizze'),
       lg.levels ? h('div.lg-lvs', tiles) : h('div.lg-qs', lgSurveyRows(lg.tiers[0].lv)),
-      lg.levels ? h('p.lg-note', '⬆ Startest du ein Quiz in einer höheren Stufe, kommst du sofort in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null));
+      lg.levels ? h('p.lg-note', '⬆ Startest du ein Quiz in einer höheren Stufe, kommst du sofort in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null,
+      h('p.keep-warn', icon('warning'), h('span', 'Nach dem Ende bleibt dein Ergebnis nur 2 Tage gespeichert, dann wird es gelöscht.'))));
   });
 }
 
@@ -239,7 +240,7 @@ function lgEnded() {
         h('div.lg-q-t', rich('b', s.title), lg.levels ? h('small', t.name + (t.w < 1 ? ` · zählt ${lgShare(t.w)} %` : '')) : null,
           h('small.lg-q-best', '⭐ ', h('b', lgN(x.best.pts)), ` / ${lgN(x.max)} Punkte`)));
     }))),
-    h('div.s-center', lg.keepUntil && !EMBED ? h('p.muted.lg-keep', `Dein Ergebnis kannst du auf diesem Gerät bis ${lgDay(lg.keepUntil)} wieder ansehen.`) : null,
+    h('div.s-center', lg.keepUntil && !EMBED ? h('p.keep-warn', icon('warning'), h('span', `Dein Ergebnis wird am ${lgWhenGone(lg.keepUntil)} gelöscht. Bis dahin kannst du es auf diesem Gerät wieder ansehen.`)) : null,
       h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'),
       lg.keepUntil && !EMBED ? h('button.btn.ghost.lg-drop', { type: 'button', onclick: () => { const g = me; lgRemove(g, () => leave('', '', true)); } }, icon('trash'), ' Vom Gerät entfernen') : null))))) {
     if (medal) { confetti({ count: tb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
@@ -254,7 +255,7 @@ function lgEnded() {
  * Dasselbe gilt für laufende Sitzungen (live: true), aber nur bis zu deren Ende und höchstens 2 Tage nach dem Beitritt.
  * Gelöscht wird ein Eintrag, sobald der Server ihn nicht mehr kennt, ein Tabellen-Spiel sonst spätestens LG_STORE nach dem letzten Kontakt
  * (längste Spielzeit + Aufbewahrung, siehe MAX_MIN und KEEP_MS in league.js auf dem Server). */
-const LG_GAMES = 'ms:games', LG_KEEP = 14 * 864e5, LG_STORE = 44 * 864e5, LG_LIVE = 2 * 864e5;
+const LG_GAMES = 'ms:games', LG_KEEP = 2 * 864e5, LG_STORE = 32 * 864e5, LG_LIVE = 2 * 864e5;
 /** In der App sieht jedes Profil nur seine Einträge, ein Gast nur die seit seiner Auswahl */
 const lgWho = () => (appPlayer ? appPlayer.id || 'gast:' + (appPlayer.since || 0) : '');
 const lgStored = () => { const l = store.get(LG_GAMES, []); return Array.isArray(l) ? l.filter((g) => g && g.pid && g.until > Date.now()) : []; };
@@ -301,7 +302,7 @@ function lgOpen(g, info) {
   vibrate(20);
   connect();
 }
-const lgDay = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+const lgWhenGone = (t) => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** Bild oben auf der Karte: die Landschaft des Designs, wenn das Spiel mit Lernlandkarten läuft (Bilder wie in style.css) */
 const LG_COVER = { campus: 'formen', klar: 'magazin', 'pixel-abenteuer': 'pixelnacht' };
 const lgLand = (d) => (!d ? 'pop-' : d.startsWith('legende') ? '' : (LG_COVER[d] || d.split('-')[0]) + '-');
@@ -313,7 +314,7 @@ function lgCard(g, info, open, remove) {
   const kind = !g.live ? [icon('trophy'), ' Tabellen-Spiel'] : info?.self ? [icon('pace'), ' Eigenes Tempo'] : [icon('zap'), ' Live'];
   const face = info?.name ? h('span.rj-face', { 'aria-hidden': 'true' }, over && s && s.rank <= 3 && s.score > 0 ? h('i.rj-medal', ['🥇', '🥈', '🥉'][s.rank - 1]) : null, avatar(info.name, info.avatar)) : null;
   const facts = [s ? h('span', icon('medal'), ` Platz ${s.rank} von ${s.n}`) : null, s ? h('span', icon('star'), ` ${lgN(s.score)} Punkte`) : null,
-    g.live ? null : h('span', icon('hourglass'), over ? ` Ergebnis bis ${lgDay(g.keep)}` : [' ', lgLeftText(g.endsAt - serverTime())])].filter(Boolean);
+    g.live ? null : over ? h('span.warn', icon('warning'), ` Wird gelöscht: ${lgWhenGone(g.keep)}`) : h('span', icon('hourglass'), ' ', lgLeftText(g.endsAt - serverTime()))].filter(Boolean);
   const el = h('article.rj' + (over ? '.over' : '') + (info ? '' : '.wait'),
     h('div.rj-top' + (img ? '.pic' : ''), { style: img ? { backgroundImage: img } : {} }, h('span.rj-kind', kind), h('span.rj-state', over ? null : h('i', { 'aria-hidden': 'true' }), over ? 'beendet' : 'läuft')),
     h('div.rj-body', face, h('div.rj-t', rich('b', g.title || info?.title || ''), info?.name ? h('small', info.name) : null), facts.length ? h('div.rj-facts', facts) : null,

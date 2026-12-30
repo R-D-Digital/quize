@@ -14,7 +14,8 @@
  *
  * Ohne Abhängigkeiten. Tokens werden nur als SHA-256-Hash gespeichert (konten.js).
  * Die KI sieht nur Präsentationen, die die Lehrkraft für sie freigegeben hat (2 Stunden, jederzeit widerrufbar), und was sie
- * selbst gerade angelegt hat – nie Schülerdaten oder Ergebnisse.
+ * selbst gerade angelegt hat, dazu die Bilder-Ablage – nie Konten, Teilnehmende, Antworten oder Ergebnisse.
+ * Ändert sich, was die KI sieht oder darf: public/datenschutz.html (#ki), Zustimmungsseite und Dialog „KI verbinden“ anpassen.
  */
 const fs = require('fs');
 const path = require('path');
@@ -332,8 +333,9 @@ button.primary{background:var(--brand);border-color:var(--brand);color:#fff}.err
 <h1>${esc(client.name)} mit QuizE verbinden?</h1>
 <p class="muted">Nach der Zustimmung geht es zurück zu <span class="host">${esc(host)}</span>.</p>
 <p>Die KI darf dann in deinem Konto:</p>
-<ul><li>neue Präsentationen und Quizze <b>anlegen</b></li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden</li></ul>
-<p class="muted">Keine Namen von Teilnehmenden, keine Antworten, keine Ergebnisse. Du kannst die Verbindung jederzeit in QuizE trennen.</p>
+<ul><li>neue Präsentationen und Quizze <b>anlegen</b></li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden und ohne deine Notizen</li><li>Bilder aus deiner <b>Bilder-Ablage</b> ansehen und verwenden</li></ul>
+<p class="muted">Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann sie nicht abrufen. Was sie abruft, geht an den KI-Anbieter. Gib deshalb keine Präsentationen mit persönlichen Angaben frei. Du kannst die Verbindung jederzeit in QuizE trennen.</p>
+<p class="muted"><a href="/datenschutz#ki" target="_blank" rel="noopener">Was die KI sieht und darf</a></p>
 ${error ? `<p class="err">${esc(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="tx" value="${esc(tx)}"><input type="hidden" name="csrf" value="${esc(csrf)}">
@@ -403,9 +405,9 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
 
   // ------------------------------------------------------------------ MCP-Werkzeuge
   const LEVELS = ['grundlegend', 'leicht', 'mittel', 'schwer'];
-  /** Elemente für die KI: interne Stufe (lvl 0–3) als "level"-Name. Links, die selbst der Zugang sind (Freigabe einer Datei, nicht gelistetes Vimeo-Video), bekommt sie nicht */
+  /** Elemente für die KI: ohne Notizen (nur für die Lehrkraft), interne Stufe (lvl 0–3) als "level"-Name. Links, die selbst der Zugang sind (Freigabe einer Datei, nicht gelistetes Vimeo-Video), bekommt sie nicht */
   const openVideo = (v) => (/^[A-Za-z0-9_-]{11}$/.test(v) ? 'https://youtu.be/' + v : /^https:\/\/vimeo\.com\/\d+$/.test(v) ? v : '');
-  const withLevelNames = (qs) => qs.map(({ lvl, ...q }) => {
+  const withLevelNames = (qs) => qs.map(({ lvl, notes, ...q }) => {
     if (q.type === 'video') { const link = openVideo(q.video || ''); if (link) q.video = link; else { if (q.video) q.linkHidden = true; delete q.video; } }
     return lvl != null ? { ...q, level: LEVELS[lvl] } : q;
   });
@@ -447,7 +449,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     description: 'Folie oder Frage im QuizE-Format (Details: get_authoring_guide).',
     properties: {
       type: { type: 'string', enum: [...app.TYPES, 'truefalse'], description: 'video = Video, das an den Stopps direkt dahinter anhält (Fragen oder Folien mit "at"; vorher get_authoring_guide mit art "video"), quiz = Multiple Choice mit Punkten (choice mit correct), truefalse = Wahr/Falsch (mit correct: true/false als Quiz, ohne als Abstimmung), gap = Lückentext (Lücken in "text" in [eckigen Klammern], 2–4 Lücken, jedes Wort nur einmal; immer mit Punkten; Lückentexte nie als quiz mit ___ im Titel anlegen, sondern immer als gap), match = Zuordnen (options[i] gehört zu pairs[i], 2–6 Paare), group = Gruppieren (options = 2–8 Karten, groups = 2–4 Gruppen, correct[i] = Index der Gruppe von Karte i), ranking = Reihenfolge (Meinungsbild; mit quiz: true Punkte, dann options in der richtigen Reihenfolge angeben). match und group geben immer Punkte, QuizE mischt selbst' },
-      id: { type: 'string', description: 'Bei Änderungen aus get_presentation übernehmen' },
+      id: { type: 'string', description: 'Bei Änderungen aus get_presentation übernehmen. Private Notizen der ‹Lehrkraft:Konto› siehst du nicht; sie bleiben nur an Elementen mit ihrer id erhalten' },
       video: { type: 'string', description: 'Nur type "video": Link zu YouTube, Vimeo oder direkte https-Adresse einer Videodatei, genau wie von der ‹Lehrkraft:Konto› angegeben. Bei vorhandenen Videos mit "linkHidden" weglassen, der Link bleibt dann erhalten' },
       start: { type: ['number', 'string'], description: 'Nur video: Beginn des Ausschnitts (Sekunden oder "1:23")' },
       end: { type: ['number', 'string'], description: 'Nur video: Ende des Ausschnitts (0 = bis Schluss)' },
@@ -455,7 +457,8 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       at: { type: ['number', 'string'], description: 'Frage oder Folie als Stopp: Zeitpunkt im ganzen Video (Sekunden oder "1:23"). Nur direkt hinter einem Element "video". Nur Zeiten, die du aus dem Video oder Transkript kennst' },
       tf: { type: 'boolean', description: 'Vorhandene Wahr/Falsch-Frage' },
       chart: { type: 'string', enum: ['bar', 'col'] },
-      map: { type: 'string', enum: app.MAP_LANDS, description: 'Nur Layout agenda: zeigt die Abschnitte als Lernlandkarte in dieser Landschaft, weglassen = Liste. Wirkt nur, wenn auf dem Server das Feature-Paket „Lernlandkarten“ installiert ist' },
+      map: { type: 'string', enum: app.MAP_LANDS, description: 'Nur Layout agenda: zeigt die Abschnitte als Lernlandkarte in dieser Landschaft (schlicht = ruhige Karte passend zum Folienhintergrund, üblich; die anderen sind gemalte Landschaften), weglassen = Liste. Wirkt nur, wenn auf dem Server das Feature-Paket „Lernlandkarten“ installiert ist' },
+      mapHead: { type: 'string', enum: ['neutral'], description: 'Nur mit map: Titel der Lernlandkarte auf neutralem Schild im Stil des Designs, weglassen = in der Farbe der Präsentation' },
       listAnim: { type: 'boolean', description: 'false zeigt die Liste als Ganzes, sonst erscheinen Text davor, jeder Punkt und Text danach einzeln' },
       paraAnim: { type: 'boolean', description: 'Inhaltsfolie ohne Liste: true zeigt den Text Absatz für Absatz per Klick, sonst erscheint er als Ganzes' },
       reveal: { type: 'array', items: { type: 'string', enum: ['title', 'text', 'image', 'image2'] }, description: 'Inhaltsfolie: Elemente in Klickreihenfolge. Fehlende Elemente sofort, aktive Einzelpunkte ohne text am Ende.' },
@@ -485,7 +488,6 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       during: { type: 'boolean' },
       taskTime: { type: 'integer', minimum: 0, maximum: 600, description: 'Nur mit during: Sekunden ab „Aufgabe stellen“, danach endet die Aufgabe von selbst. 0/fehlt = ohne Zeit.' },
       askStart: { type: 'boolean', description: 'Veraltet, ohne Wirkung: Fragen zur Folie starten beim Präsentieren immer erst mit „Aufgabe stellen“' },
-      notes: { type: 'string', description: 'Notizen, die die ‹Lehrkraft:Konto› selbst eingetragen hat: aus get_presentation unverändert übernehmen, selbst keine schreiben' },
       svg: { type: 'string', description: 'Selbst gezeichnete Grafik als SVG-Code (nur Zeichenelemente) – für Skizzen, Diagramme, Figuren, Graphen, Zahlenstrahlen' },
       imageUrl: { type: 'string', description: 'Foto/Abbildung: imageUrl genau so übernehmen, wie search_images es liefert, oder ein direkter https-Bildlink, den die ‹Lehrkraft:Konto› in den Chat geschrieben hat (nie selbst ausdenken)' },
       uploadedImage: { type: 'string', description: 'Eigenes Bild der ‹Lehrkraft:Konto›: ID aus list_uploaded_images oder import_chat_images (z. B. "b3k9x2")' },
@@ -888,11 +890,12 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const videoError = (errors) => toolError(`Nicht gespeichert. Bitte korrigieren:\n${errors.map((x) => '- ' + x).join('\n')}`);
       if (app.limited('mcpwrite:' + tid, 120, 3600e3)) return toolError('Zu viele Änderungen in kurzer Zeit. Bitte später erneut.');
       const isNew = (q) => q && typeof q === 'object' && !q.id; // vorhandene Elemente behalten ihre Antwort-Reihenfolge
-      const noNotes = (list) => list.filter(isNew).forEach((q) => { delete q.notes; delete q.speakerNotes; delete q.notizen; }); // Notizen schreibt nur die Lehrkraft
+      const noNotes = (list) => list.filter((q) => q && typeof q === 'object').forEach((q) => { delete q.notes; delete q.speakerNotes; delete q.notizen; }); // Notizen sieht und schreibt nur die Lehrkraft
       if (name === 'create_presentation') {
         if (!Array.isArray(a.questions) || !a.questions.length) return toolError('"questions" fehlt oder ist leer.');
         if (Object.keys(app.loadSurveys(tid)).length >= 500) return toolError('Das Konto hat schon 500 Präsentationen. Bitte erst alte löschen.');
-        const body = { title: a.title, theme: a.theme, design: a.design, outline: a.outline, sources: a.sources, questions: a.questions };
+        const design = /^legende(-(holz|ruine|karte))?$/.test(a.design) ? a.design + '-schlicht' : a.design; // Vorgabe wie in der Oberfläche
+        const body = { title: a.title, theme: a.theme, design, outline: a.outline, sources: a.sources, questions: a.questions };
         const error = outlineError(body.outline, body.questions);
         if (error) return toolError(error);
         noNotes(body.questions);
@@ -917,11 +920,12 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         // Bei verkürzten Änderungen vorhandene Zuordnungen und Einstellungen erhalten.
         const was = new Map(old.questions.map((q) => [q.id, q]));
         if (a.questions.some((q) => q && q.type === 'keep' && !was.has(q.id))) return toolError('"keep" braucht die "id" eines vorhandenen Elements aus get_presentation.');
+        noNotes(a.questions);
         questions = a.questions.map((q) => {
           const o = q && typeof q === 'object' && q.id ? was.get(q.id) : null;
           if (!o) return q;
           if (q.type === 'keep') return { ...o };
-          const keep = {};
+          const keep = o.notes ? { notes: o.notes } : {};
           for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
           // Titel der Bilder gehört zum Bild: nur behalten, solange es dasselbe ist
           const same = (k) => q[k] === o[k] && JSON.stringify(q[k === 'image' ? 'optionImages' : k]) === JSON.stringify(o[k === 'image' ? 'optionImages' : k]);
@@ -930,7 +934,6 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           for (const [k, t] of [['image', 'credit'], ['image2', 'credit2']]) if (isAiCredit(o[t]) && q[t] === undefined && same(k)) keep[t] = o[t];
           return { ...q, ...keep };
         });
-        noNotes(questions);
         ki.arrangeQuizOptions(questions.filter(isNew));
       } else {
         if (!Array.isArray(a.items) || !a.items.length) return toolError('"items" fehlt oder ist leer.');

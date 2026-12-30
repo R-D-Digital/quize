@@ -7,7 +7,7 @@ const looks=document.getElementById('looks');
 const tones=JSON.parse(bar.dataset.tones);
 const look={design:'comic',theme:tones.comic};
 // Designs mit mehreren Hintergründen (GROUNDS in shared.js): zuletzt gewählter je Design
-const grounds={legende:'legende-holz',pixel:'pixel'};
+const grounds={legende:'legende-holz-schlicht',pixel:'pixel'};
 const skin=design=>grounds[design]||design;
 const legalBox=document.getElementById('legal');
 const helpBox=document.getElementById('instructions');
@@ -148,7 +148,7 @@ lockZoom(true);
 window.addEventListener('message',e=>{if(e.source===player.contentWindow&&e.data?.demoTask)resetZoom()});
 player.onload=paint;
 paint();
-function loadDemo(){player.src='quiz/player.es.html?v=77b4ac1ec3'+location.hash}
+function loadDemo(){player.src='quiz/player.es.html?v=7f675d7b7c'+location.hash}
 window.addEventListener('pageshow',e=>{if(e.persisted)loadDemo()});
 window.addEventListener('pagehide',()=>player.removeAttribute('src'));
 loadDemo();

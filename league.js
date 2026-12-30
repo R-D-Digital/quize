@@ -16,13 +16,14 @@
  * - Live ist nur die Host-Ansicht; Handys bekommen ihren Stand, wenn sie etwas tun (und bei Platzänderungen).
  * - Läuft über Tage: alles steht in data/leagues.json und übersteht Neustarts, beendete Spiele in data/leagues-ended.json.
  * - Nach dem Ende: Antworten zu einzelnen Fragen sind sofort weg, der Verlauf der Durchläufe nach 24 Stunden. Tabellen und
- *   Bestwerte (mit Spitznamen) bleiben 14 Tage: für die Lehrkraft ganz, für Spieler ab 24 Stunden nur die eigene Zeile.
+ *   Bestwerte (mit Spitznamen) bleiben 2 Tage: für die Lehrkraft ganz, für Spieler ab 24 Stunden nur die eigene Zeile.
  *   Danach wird alles gelöscht. So kommt auch an sein Ergebnis, wer am Ende nicht verbunden war.
  */
 const path = require('path');
 
 const MAX_MIN = 30 * 24 * 60; // höchstens 30 Tage
-const KEEP_MS = 14 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende
+const KEEP_MS = 2 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende
+const OLD_KEEP_MS = 14 * 24 * 3600e3; // so lange war es Spielen versprochen, die vor der Umstellung endeten
 const DETAIL_MS = 24 * 3600e3; // Verlauf der Durchläufe und fremde Zeilen auf den Handys nach dem Ende
 const MAX_PLAYERS = 500;
 const MAX_SURVEYS = 30;
@@ -37,7 +38,7 @@ module.exports = function league(app) {
   const lvName = (lv) => (lv === NO_LEVEL ? 'Wertung' : LEVEL_NAMES[lv]);
   const tkey = (sid, lv) => sid + ':' + lv;
   const isOpen = (L) => L.phase !== 'ended';
-  const keepUntil = (L) => (isOpen(L) ? 0 : L.endedAt + KEEP_MS);
+  const keepUntil = (L) => (isOpen(L) ? 0 : L.keep || L.endedAt + KEEP_MS);
   const isLate = (L) => !isOpen(L) && Date.now() - L.endedAt > DETAIL_MS;
 
   // ------------------------------------------------------------ Durchläufe (je Quiz und Stufe eine Sitzung im eigenen Tempo)
@@ -277,6 +278,7 @@ module.exports = function league(app) {
     L.tracks.clear();
     L.phase = 'ended';
     L.endedAt = at;
+    L.keep = at + KEEP_MS;
     L.rev = (L.rev || 0) + 1;
     pushTeacher(L);
     pushStudents(L);
@@ -285,7 +287,7 @@ module.exports = function league(app) {
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
   function serialize(L) {
     return {
-      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, rev: L.rev || 0,
+      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, ...(isOpen(L) ? {} : { keep: keepUntil(L) }), rev: L.rev || 0,
       tiers: L.tiers, surveys: L.surveys, evSeq: L.evSeq, feed: L.feed, lastActivity: L.lastActivity,
       players: [...L.players.values()],
       tracks: [...L.tracks.values()].filter((t) => t.participants.size).map((t) => ({ key: t.lgKey, parts: [...t.participants.values()], answers: [...t.answers].map(([qid, m]) => [qid, [...m]]) })),
@@ -326,8 +328,12 @@ module.exports = function league(app) {
     for (const d of [...open, ...done]) {
       try {
         if (leagues.has(d.code) && (leagues.get(d.code).rev || 0) >= (d.rev || 0)) continue;
-        if (d.phase === 'ended' && Date.now() - d.endedAt > KEEP_MS) { expired = true; continue; }
+        // Vor der Umstellung auf 2 Tage beendet: ab jetzt noch höchstens 2 Tage, damit die Warnung vor dem Löschen zu sehen ist
+        const old = d.phase === 'ended' && !d.keep;
+        if (old) d.keep = Math.min(d.endedAt + OLD_KEEP_MS, Date.now() + KEEP_MS);
+        if (d.phase === 'ended' && Date.now() > d.keep) { expired = true; continue; }
         const L = revive(d);
+        if (old) L.dirty = true;
         leagues.set(L.code, L);
         if (isOpen(L) && Date.now() >= L.endsAt) endLeague(L, L.endsAt);
       } catch (e) { console.error('Tabellen-Spiel nicht wiederhergestellt:', e.message); }
@@ -344,7 +350,7 @@ module.exports = function league(app) {
     for (const [code, L] of leagues) {
       if (isOpen(L) && now >= L.endsAt) { endLeague(L, L.endsAt); changed = true; }
       if (isLate(L) && (L.feed.length || [...L.players.values()].some((P) => P.last))) { L.feed = []; for (const P of L.players.values()) P.last = null; L.dirty = true; }
-      if ((!isOpen(L) && now - L.endedAt > KEEP_MS) || app.hostGone(L.teacherId)) { drop(L); leagues.delete(code); changed = true; continue; }
+      if ((!isOpen(L) && now > keepUntil(L)) || app.hostGone(L.teacherId)) { drop(L); leagues.delete(code); changed = true; continue; }
       if (L.dirty) changed = true;
     }
     if (++tick % 5 === 0) for (const L of leagues.values()) {
@@ -427,7 +433,7 @@ module.exports = function league(app) {
   }));
   route('GET', '/api/leagues', auth((req, res, { teacher }) => {
     send(res, 200, [...leagues.values()].filter((L) => L.teacherId === teacher.id).sort((a, b) => b.createdAt - a.createdAt)
-      .map((L) => ({ code: L.code, title: L.title, phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, keepUntil: keepUntil(L), players: L.players.size, tiers: L.tiers.map(lvName), now: Date.now() })));
+      .map((L) => ({ code: L.code, title: L.title, phase: L.phase, createdAt: L.createdAt, endsAt: L.endsAt, endedAt: L.endedAt || 0, keepUntil: keepUntil(L), players: L.players.size, tiers: L.tiers.map(lvName), levels: L.tiers[0] !== NO_LEVEL, now: Date.now() })));
   }));
   route('GET', '/api/leagues/:code/stream', (req, res, { teacher, params }) => {
     const L = mine(teacher, params.code);
@@ -454,7 +460,7 @@ module.exports = function league(app) {
         // Zeit ändern (+/− Minuten); nach dem Ende geht es damit weiter (neue Endzeit ab jetzt)
         const m = int(body.minutes, -MAX_MIN, MAX_MIN, 0);
         const now = Date.now();
-        if (!isOpen(L)) { if (m <= 0) return send(res, 400, { error: 'Bitte eine Dauer angeben.' }); L.phase = 'open'; L.endedAt = 0; L.rev = (L.rev || 0) + 1; L.endsAt = now + m * 60e3; }
+        if (!isOpen(L)) { if (m <= 0) return send(res, 400, { error: 'Bitte eine Dauer angeben.' }); L.phase = 'open'; L.endedAt = 0; L.keep = 0; L.rev = (L.rev || 0) + 1; L.endsAt = now + m * 60e3; }
         else L.endsAt = Math.min(L.createdAt + MAX_MIN * 60e3, Math.max(now + 60e3, L.endsAt + m * 60e3));
         pushTeacher(L);
         pushStudents(L);

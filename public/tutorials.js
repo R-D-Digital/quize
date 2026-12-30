@@ -54,9 +54,9 @@ const TUTORIALS = {
   sessions: { title: 'Sitzungen', steps: [
     { t: 'dash.tabs', h: 'Laufendes und Ergebnisse', p: 'Unter „Sitzungen“ siehst du, was gerade läuft und was beendet ist. Die Zahl am Reiter zählt die gespeicherten Ergebnisse.',
       local: 'Unter „Sitzungen“ siehst du, was du von diesem Gerät aus gestartet hast und was noch läuft.' },
-    { t: 'sess.live', h: 'Läuft gerade', p: 'Jede Karte zeigt Beitritts-Code, Teilnehmende und Startzeit. Mit dem farbigen Knopf kehrst du zurück, mit „Beenden“ schließt du ab. Sitzungen im eigenen Tempo laufen auch ohne dich weiter, höchstens 2 Tage. Auch ein laufendes „Einsammeln“ steht hier.',
-      local: 'Jede Karte zeigt Beitritts-Code, Teilnehmende und Startzeit. Mit „Fortsetzen“ kehrst du zurück, mit „Beenden“ schließt du ab. Danach löscht der Server alle Daten der Sitzung.' },
-    { t: 'sess.done', h: 'Beendet', p: 'Nach dem Ende stehen die Ergebnisse hier, und zwar nur 24 Stunden. Danach werden sie automatisch gelöscht.',
+    { t: 'sess.live', h: 'Läuft gerade', p: 'Jede Zeile zeigt Beitritts-Code, Teilnehmende, Dauer und Fortschritt. Mit dem farbigen Knopf kehrst du zurück, mit „Beenden“ schließt du ab. Sitzungen im eigenen Tempo laufen auch ohne dich weiter, höchstens 2 Tage. Auch ein laufendes „Einsammeln“ steht hier.',
+      local: 'Jede Zeile zeigt Beitritts-Code, Teilnehmende, Dauer und Fortschritt. Mit „Fortsetzen“ kehrst du zurück, mit „Beenden“ schließt du ab. Danach löscht der Server alle Daten der Sitzung.' },
+    { t: 'sess.done', h: 'Beendet', p: 'Nach dem Ende stehen die Ergebnisse hier, und zwar nur 24 Stunden. Danach werden sie automatisch gelöscht. Der Ring zeigt, wie viel Zeit noch bleibt.',
       local: 'Ohne Konto bleibt nach dem Ende nichts gespeichert. Willst du die Ergebnisse behalten, wähle auf der letzten Ansicht der Sitzung „Ergebnisse exportieren (PDF)“, bevor du sie verlässt.' },
     { t: 'sess.export', h: 'Ergebnisse sichern', p: '„PDF“ speichert die Ergebnisfolien wie am Beamer, „Excel“ alle Zahlen als Tabelle. Der Papierkorb löscht die Ergebnisse schon vorher.' },
   ] },
@@ -170,7 +170,7 @@ const TUTORIALS = {
     { t: 'con.example', h: 'Im Chat loslegen', p: 'Ein Beispiel für deinen ersten Auftrag. Die Präsentation erscheint danach in deiner Übersicht.' },
     { t: 'con.images', h: 'Eigene Bilder', p: 'In der Bilder-Ablage legst du Bilder ab, die deine KI in Präsentationen einbauen darf.' },
     { t: 'con.list', h: 'Verbundene Apps', p: 'Hier siehst du alle Verbindungen und kannst sie jederzeit „Trennen“.' },
-    { t: 'con.rules', h: 'Was die KI darf', p: 'Vorhandene Präsentationen sieht sie nur, wenn du sie freigibst, und zwar für 2 Stunden. ‹Schülernamen›, Antworten und Ergebnisse sieht sie nie.' },
+    { t: 'con.rules', h: 'Was die KI darf', p: 'Vorhandene Präsentationen sieht sie nur, wenn du sie freigibst, und zwar für 2 Stunden. Deine Notizen sowie Antworten und Ergebnisse aus Sitzungen sieht sie nie. Entferne vor der Freigabe Namen aus der Präsentation.' },
   ] },
   kiimages: { title: 'Bilder für die KI', steps: [
     { t: 'kimg.ok', h: 'Zuerst bestätigen', p: 'Lade nur Bilder hoch, an denen du die Rechte hast und auf denen ‹keine Schülerinnen und Schüler› zu erkennen sind.' },
@@ -268,9 +268,9 @@ const TUTORIALS = {
     { t: 'lg.quick', show: 'lg.s1', h: 'Abkürzung', p: '„Sofort starten“ übernimmt Dauer und Optionen vom letzten Mal.' },
     { t: 'lg.dur', show: 'lg.s2', h: 'Dauer', p: 'Wähle eine Vorgabe oder gib eine eigene Zahl ein. Darunter steht, wann das Spiel endet. Verlängern geht später jederzeit.' },
     { t: 'lg.mix', show: 'lg.s2', h: 'Antworten mischen', p: 'Die Antworten stehen bei jedem Durchlauf an anderer Stelle. So hilft es nicht, sich nur die Position zu merken.' },
-    { t: 'lg.style', show: 'lg.s3', h: 'Farbe und Design', p: 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.' },
+    { t: 'lg.style', show: 'lg.s3', h: 'Farbe und Design', p: 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ wählst du dort auch den Rahmen: „Edelstein“, „Kristall“ oder „Schlicht“.' },
     { t: 'lg.maps', show: 'lg.s3', h: 'Lernlandkarten', p: 'Ist der Schalter an, sehen alle auf ihrem Gerät eine Karte im Stil des Designs: Jedes Quiz ist ein Punkt am Weg, und die eigene Figur läuft hin. Jede Stufe hat ihre eigene Landschaft. Auf Handys erscheinen die Quizze als Liste. Der Schalter braucht das Feature-Paket „Lernlandkarten“.' },
-    { t: 'lg.go', show: 'lg.s3', h: 'Starten', p: 'Danach siehst du Beitritts-Code und Tabellen. Die Auswertung bleibt nach dem Ende 14 Tage erhalten.' },
+    { t: 'lg.go', show: 'lg.s3', h: 'Starten', p: 'Danach siehst du Beitritts-Code und Tabellen. Nach dem Ende bleibt die Auswertung nur 2 Tage erhalten. Sichere sie vorher mit „Excel“.' },
   ] },
   // Knopf in der Leiste unter den Tabellen: erklärt die Regeln auch vor allen am Beamer, deshalb an die Spielenden gerichtet
   leagueplay: { title: 'So läuft das Tabellen-Spiel', steps: [
@@ -282,6 +282,7 @@ const TUTORIALS = {
     { t: 'lp.levels', all: true, h: 'Leichtere Stufen zählen mit', p: 'Deine Punkte aus unteren Stufen gehen nicht verloren, sie zählen nur in Teilen mit. Mit jeder Stufe Abstand halbiert sich der Wert: Stehst du in „Schwer“, zählt „Mittel“ 50 %, „Leicht“ 25 % und „Grundlegend“ 12,5 %.' },
     { t: 'lp.levels', all: true, h: 'Weiter nach vorne', p: 'Leichtere Quizze kannst du nach dem Aufstieg weiter trainieren. Sie bringen weniger, können aber genau die Punkte liefern, die zum nächsten Platz fehlen. Am meisten bringen Quizze der eigenen Stufe.' },
     { t: 'lp.single', h: 'Eine gemeinsame Tabelle', p: 'Dieses Spiel hat keine Stufen. Sobald du ein Quiz startest, stehst du in der Tabelle. Dein Stand ist die Summe deiner besten Ergebnisse.' },
+    { t: 'lp.tables', h: 'Stand einer Person', p: 'Ein Klick auf eine Person in der Tabelle zeigt ihren Platz, ihre Punkte und ihren Fortschritt in jedem Quiz.' },
     { t: 'lp.clock', h: 'Restzeit', p: 'Bis dahin kann trainiert werden. Danach zählen nur noch Quizze, in denen schon alles beantwortet ist.' },
     { t: 'lp.report', h: 'Auswertung', p: 'Zeigt alle besten Ergebnisse je Quiz und Stufe. Bei leichteren Stufen steht dabei, zu wie viel Prozent sie zählen.' },
     { t: 'lp.people', h: 'Wer ist dabei?', p: 'Ein Klick auf die Anzahl öffnet die Liste aller Teilnehmenden mit Stufe und Punkten. Dort lassen sich auch einzelne Personen entfernen.' },
@@ -381,7 +382,7 @@ const TUTORIALS = {
   ] },
   settings: { title: 'Einstellungen', steps: [
     { t: 'set.color', h: 'Farbe', p: 'Die Farbe gilt für die ganze Präsentation und ändert sich sofort.' },
-    { t: 'set.design', h: 'Design', p: 'Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ gibt es dort auch den Schalter „Kristallrahmen“.' },
+    { t: 'set.design', h: 'Design', p: 'Bestimmt Schrift, Hintergrund und Stil der Folien. Die Vorschau zeigt jedes Design mit einer Folie. Bei „Legende“ und „PixelArt“ wählst du darunter den Hintergrund, zum Beispiel „Stein“ oder „Weltkarte“. Bei „Legende“ wählst du dort auch den Rahmen: „Edelstein“, „Kristall“ oder „Schlicht“.' },
     { t: 'set.levels', h: 'Schwierigkeitsstufen', p: 'Bis zu vier Fassungen mit eigenen Fragen. Beim Starten wählst du, welche Stufe ‹der Kurs› spielt.' },
   ] },
 
@@ -398,7 +399,7 @@ const TUTORIALS = {
   joincode: { title: 'Mitmachen', steps: [
     { t: 'join.code', h: 'Code eingeben', p: 'Den Code mit 6 Ziffern siehst du vorne auf der Leinwand. Nach der letzten Ziffer geht es von selbst weiter. Mit dem QR-Code brauchst du ihn nicht.' },
     { t: 'join.scan', h: 'QR-Code scannen', p: 'Öffnet die Kamera. Halte sie auf den QR-Code vorne, dann geht es von selbst weiter.' },
-    { t: 'join.games', h: /*@title*/'Weitermachen', p: 'Dieses Gerät merkt sich laufende Sitzungen und Tabellen-Spiele. Mit „Weitermachen“ kommst du mit deinen Punkten zurück. Ist ein Tabellen-Spiel vorbei, siehst du hier 14 Tage lang dein Ergebnis. Der Papierkorb entfernt den Eintrag von diesem Gerät.' },
+    { t: 'join.games', h: /*@title*/'Weitermachen', p: 'Dieses Gerät merkt sich laufende Sitzungen und Tabellen-Spiele. Mit „Weitermachen“ kommst du mit deinen Punkten zurück. Ist ein Tabellen-Spiel vorbei, siehst du hier noch 2 Tage lang dein Ergebnis. Der Papierkorb entfernt den Eintrag von diesem Gerät.' },
     { t: 'join.switch', h: 'Selbst etwas bauen', p: 'Unter „Erstellen“ baust du eigene Präsentationen und Quizze. Zum Mitmachen brauchst du das nicht.' },
     { t: 'join.sound', h: 'Ton', p: 'Damit schaltest du den Ton auf diesem Gerät ein oder aus. Das Gerät merkt sich deine Wahl. In der Sitzung findest du den Ton, wenn du auf deinen Namen tippst.' },
     { t: 'join.lang', h: /*@title*/'Sprache', p: 'Hier stellst du die Sprache der Knöpfe und Hinweise um. Fragen und Folien bleiben, wie sie sind.' },

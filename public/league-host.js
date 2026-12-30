@@ -31,8 +31,8 @@ function lgStylePicker(cur, onChange) {
         onclick: () => { cur.theme = k; onChange(cur); draw(); },
       }))),
       h('div.lg-designs', [['', 'Standard', 'Hell/Dunkel wie eingestellt']].concat(DESIGN_LIST).map(([k, label, sub]) => { const on = (designKey(cur.design) || '') === k; return h('button.lg-design' + (on ? '.on' : ''), {
-        type: 'button', title: sub, 'aria-pressed': String(on), onclick: () => pick(on ? cur.design : k),
-      }, prev(on ? cur.design : k), h('b', label)); })), ...[groundPick(cur.design, pick)].filter(Boolean));
+        type: 'button', title: sub, 'aria-pressed': String(on), onclick: () => pick(on ? cur.design : freshDesign(k)),
+      }, prev(on ? cur.design : freshDesign(k)), h('b', label)); })), ...[groundPick(cur.design, pick)].filter(Boolean));
   }
   draw();
   return box;
@@ -230,7 +230,8 @@ function leagueDialog({ dir, dirTitle, surveys }) {
         h('h3', 'Farbe und Design'),
         h('p.muted.lg-hint.lg-hint-top', 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.'),
         mapsRow(maps, (v) => { maps = v; }),
-        tourMark('lg.style', lgStylePicker({ theme: style.theme || 'violett', design: style.design }, (c) => { styleTouched = true; Object.assign(style, c); })));
+        tourMark('lg.style', lgStylePicker({ theme: style.theme || 'violett', design: style.design }, (c) => { styleTouched = true; Object.assign(style, c); })),
+        h('p.keep-warn', icon('warning'), h('span', 'Nach dem Ende bleiben die Ergebnisse nur 2 Tage gespeichert, dann werden sie endgültig gelöscht.')));
       drawHead(); drawFoot();
     }
     body.classList.remove('sd-in'); void body.offsetWidth; body.classList.add('sd-in');
@@ -275,12 +276,13 @@ async function leagueHost(code) {
   const moreBtn = h('button.btn.icon.lg-more', { 'data-tour': 'lp.more', type: 'button', title: 'Mehr', 'aria-label': 'Weitere Aktionen', 'aria-haspopup': 'menu', onclick: () => menuAt(moreBtn, menu()) }, icon('ellipsis'));
   const help = tourBtn(() => { if (mode === 'report') setMode('tables'); return 'leagueplay'; }); // die Regeln stehen an den Tabellen
   const back = h('a.btn.icon.ghost.lg-back', { href: homeHash(), title: 'Zur Übersicht', 'aria-label': 'Zur Übersicht' }, icon('prev'));
-  const tablesEl = h('div.lg-tables');
+  const tablesEl = h('div.lg-tables', { 'data-tour': 'lp.tables' });
   const reportEl = h('div.lg-report', { hidden: true });
   const snack = h('div.lg-snack', { 'aria-live': 'polite' });
   const resBtn = h('button.btn.lg-res-btn', { type: 'button', title: 'Ergebnisse', 'aria-label': 'Ergebnisse', 'aria-expanded': 'false', onclick: () => drawer('results') }, icon('list'), h('span', ' Ergebnisse'));
   const banners = h('div.lg-banners');
-  const root = h('div.lg-host.lg-skin', h('header.lg-top', h('div.lg-top-l', back, join), titleEl, clock), tablesEl, reportEl,
+  const keepText = h('span'), keepBar = h('div.keep-warn.lg-gone', { role: 'status', hidden: true }, icon('warning'), keepText, h('button.btn.small', { type: 'button', onclick: () => exportXlsx(), title: 'Auswertung als Excel-Tabelle (.xlsx)' }, icon('download'), h('span', 'Excel')));
+  const root = h('div.lg-host.lg-skin', h('header.lg-top', h('div.lg-top-l', back, join), titleEl, clock, keepBar), tablesEl, reportEl,
     // unten wie in der normalen Sitzung: Aktionen in der Leiste, Teilnehmende ganz rechts; neue Ergebnisse kurz in der Mitte
     h('footer.lg-foot', h('div.lg-foot-l', viewBtn, resBtn), snack, h('div.lg-foot-r', help, moreBtn, people)), banners);
   view(root);
@@ -301,7 +303,7 @@ async function leagueHost(code) {
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
       null,
       ended ? [icon('trash'), 'Auswertung jetzt löschen', async () => { if (await confirmBox('Tabellen und Auswertung jetzt endgültig löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.')) { await ctl('delete'); go(homeHash()); } }, true]
-        : ['■', 'Beenden', async () => { if (await confirmBox('Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung bleibt 14 Tage.', 'Beenden')) ctl('end'); }, true],
+        : ['■', 'Beenden', async () => { if (await confirmBox('Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung bleibt nur 2 Tage.', 'Beenden')) ctl('end'); }, true],
     ];
   }
   function timeDialog() {
@@ -364,9 +366,13 @@ async function leagueHost(code) {
     body.addEventListener('pointerenter', () => { x.pauseUntil = Date.now() + 8000; });
     return x;
   }
-  function makeRow() {
-    return h('div.lg-row', h('b.lg-rk'), h('span.lg-ava'), h('span.lg-nm', h('span.lg-n'), h('small.lg-sub')), h('strong.lg-sc', '0'), h('i.lg-bar', { 'aria-hidden': 'true' }));
+  function makeRow(pid) {
+    return h('div.lg-row', { 'data-pid': pid, role: 'button', tabindex: 0, 'aria-haspopup': 'dialog' }, h('b.lg-rk'), h('span.lg-ava'), h('span.lg-nm', h('span.lg-n'), h('small.lg-sub')), h('strong.lg-sc', '0'), h('i.lg-bar', { 'aria-hidden': 'true' }));
   }
+  // Zeile antippen (oder Enter/Leertaste): kompakter Stand dieser Person
+  const openRow = (e) => { const r = e.target.closest('.lg-row'); if (r) { e.preventDefault(); standDialog(r.dataset.pid); } };
+  tablesEl.addEventListener('click', openRow);
+  tablesEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') openRow(e); });
   /** Was jemand gerade macht: Stift, Stufe (nur wenn nicht die der Tabelle), Quiz und Fortschritt */
   function activity(c, lv) {
     return [h('b.lg-act', { style: { '--p': c.n ? (c.k / c.n).toFixed(3) : 0 } }, icon('edit'), c.n ? `${c.k}/${c.n}` : null),
@@ -439,7 +445,7 @@ async function leagueHost(code) {
         if (!P) return;
         let r = x.rows.get(row.id), rose = false;
         if (!r) {
-          r = makeRow(); x.rows.set(row.id, r);
+          r = makeRow(row.id); x.rows.set(row.id, r);
           const from = rowLv.get(row.id);
           if (from != null && from !== t.lv && before.has(row.id)) { rose = true; moved.push([row.id, before.get(row.id), r]); } else if (lastEv != null) fresh.push(r);
         }
@@ -757,15 +763,63 @@ async function leagueHost(code) {
       if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.3, 1, .4, 1)' });
     }
   }
+  /** Popup aus der Tabelle: Platz, Punkte und Fortschritt je Quiz auf einen Blick. Läuft mit, solange es offen ist */
+  let standBox = null; // { draw, close }
+  /** Popup im Design des Spiels: Rahmen und Knöpfe wie beim großen QR-Code (.qr-bg/.qr-win) */
+  function skinned(el) {
+    const box = el.closest('.modal'), bg = box.parentNode;
+    box.classList.add('qr-win', 'lg-pw'); bg.classList.add('qr-bg');
+    for (const k of ['design', 'ground', 'frame']) if (root.dataset[k]) bg.dataset[k] = root.dataset[k];
+    root.append(bg);
+  }
+  function standDialog(pid) {
+    const title = h('h2.lg-pd-h'), body = h('div.lg-ps');
+    let sig = '';
+    const draw = () => {
+      const p = st.players.find((x) => x.id === pid), place = p && placeOf(p);
+      if (!place) return false; // inzwischen entfernt
+      const tier = st.tiers.find((t) => t.lv === p.tier);
+      const now = JSON.stringify([p, place, st.surveys, tier]);
+      if (now === sig) return true;
+      sig = now;
+      title.replaceChildren(avatar(p.name, p.avatar), h('span', p.name, p.online ? '' : ' (offline)'), st.levels ? h('span.lg-tier', { style: lgVars(p.tier) }, lgName(p.tier)) : '');
+      const ring = (part, txt, cls = '') => h('span.lg-pr' + cls, { style: { '--p': Math.max(0, Math.min(1, part || 0)).toFixed(3) } }, h('b', txt));
+      const done = st.surveys.filter((s) => p.best[s.sid] && p.best[s.sid][p.tier]).length;
+      const tile = (r, label, val) => h('div.lg-ps-k', r, h('small', label), h('span', val));
+      body.replaceChildren(
+        h('div.lg-ps-ks', { style: lgVars(p.tier) },
+          tile(ring(1, `${place.rank}.`, '.big' + (place.rank <= 3 && place.score > 0 ? '.m' + place.rank : '')), 'Platz', `${place.rank} / ${place.n}`),
+          tile(ring(place.max ? place.score / place.max : 0, `${pctOf(place.score, place.max)} %`, '.big'), /*@title*/'Punkte', `${lgN(place.score)} / ${lgN(place.max)}`),
+          tile(ring(done / tier.surveys, String(done), '.big'), 'Quizze', `${done} / ${tier.surveys}`)),
+        p.cur ? h('div.lg-ps-now', { style: lgVars(p.cur.lv) }, icon('edit'), h('span', `trainiert gerade: ${survTitle(p.cur.sid)}`), st.levels ? h('i.lg-rs-lv', lvSig(p.cur.lv)) : null, p.cur.n ? ring(p.cur.k / p.cur.n, `${p.cur.k}/${p.cur.n}`) : null) : '',
+        h('div.lg-ps-q.lg-ps-hd', h('h3', 'Fortschritt'), h('div.lg-ps-lvs', st.levels ? st.tiers.map((t) => h('span.lg-ps-lh', { title: t.name }, lvSig(t.lv), h('small', t.name))) : null)),
+        h('div.lg-ps-list', st.surveys.map((s) => h('div.lg-ps-q', h('span.lg-ps-t', { title: plain(s.title) }, plain(s.title)),
+          h('div.lg-ps-lvs', st.tiers.map((t) => {
+            if (!s.lv[t.lv]) return h('span');
+            const b = p.best[s.sid] && p.best[s.sid][t.lv];
+            const txt = (st.levels ? t.name + ': ' : '') + (b ? `${lgN(b.pts)} von ${lgN(b.max)} Punkten` : 'nicht trainiert');
+            return h('span.lg-ps-lv' + (b ? '' : '.none'), { style: lgVars(t.lv), title: txt, role: 'img', 'aria-label': txt }, ring(b && b.max ? b.pts / b.max : 0, b ? `${pctOf(b.pts, b.max)} %` : '–'));
+          }))))));
+      return true;
+    };
+    if (!draw()) return;
+    const close = modal((shut) => [title, body,
+      h('div.row-between', { style: { marginTop: '16px' } },
+        h('button.btn.lg-pw-b', { type: 'button', onclick: () => { shut(); playerDialog(pid); } }, 'Details ansehen'),
+        h('button.btn.primary.qr-close', { type: 'button', onclick: shut }, 'Schließen')),
+    ], { x: true, onClose: () => { standBox = null; tablesEl.querySelector(`.lg-row[data-pid="${CSS.escape(pid)}"]`)?.focus({ preventScroll: true }); } });
+    skinned(body);
+    standBox = { draw, close };
+  }
   function playerDialog(pid) {
     const p = st.players.find((x) => x.id === pid);
     if (!p) return;
-    const place = placeOf(p);
+    const place = placeOf(p), list = h('div.lg-pd-list');
     modal((close) => [
-      h('h2.lg-pd-h', avatar(p.name, p.avatar), p.name),
+      h('h2.lg-pd-h', avatar(p.name, p.avatar), h('span', p.name)),
       h('p.lg-pd-sum', p.tier != null ? [h('span.lg-tier', { style: lgVars(p.tier) }, lgName(p.tier)), place ? ` Platz ${place.rank} von ${place.n} · ${lgN(place.score)} von ${lgN(place.max)} Punkten` + (place.extra ? ` · davon ${lgN(place.extra)} aus leichteren Stufen` : '') : ''] : 'Noch kein Ergebnis abgegeben.',
         p.cur ? h('span.muted', ` · trainiert gerade ${survTitle(p.cur.sid)}${st.levels ? ' (' + lgName(p.cur.lv) + ')' : ''}`) : null),
-      h('div.lg-pd-list', st.surveys.map((s) => h('div.lg-pd-s', h('b', plain(s.title)),
+      (list.append(...st.surveys.map((s) => h('div.lg-pd-s', h('b', plain(s.title)),
         h('div.lg-pd-lvs', st.tiers.filter((t) => s.lv[t.lv]).map((t) => {
           const b = p.best[s.sid] && p.best[s.sid][t.lv];
           return h('div.lg-pd-lv' + (b ? '' : '.none') + (b && weightOf(p, t.lv) < 1 ? '.part' : ''), { style: { '--lc': lgColor(t.lv), '--p': b && b.max ? (b.pts / b.max).toFixed(2) : 0 } },
@@ -774,11 +828,12 @@ async function leagueHost(code) {
             h('small', b ? `${b.tries}× trainiert · ${new Date(b.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'nicht trainiert'),
             b && weightOf(p, t.lv) < 1 ? h('small.lg-share', `zählt ${share(weightOf(p, t.lv))} % = ${lgN(Math.round(b.pts * weightOf(p, t.lv)))}`) : null,
             h('i', { 'aria-hidden': 'true' }));
-        }))))),
+        }))))), list),
       h('div.row-between', { style: { marginTop: '16px' } },
-        h('button.btn.danger.ghost', { type: 'button', onclick: async () => { if (await removePlayer(p)) close(); } }, 'Entfernen'),
-        h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen')),
+        h('button.btn.danger.lg-pw-b', { type: 'button', onclick: async () => { if (await removePlayer(p)) close(); } }, 'Entfernen'),
+        h('button.btn.primary.qr-close', { type: 'button', onclick: close }, 'Schließen')),
     ], { wide: true, x: true });
+    skinned(list);
   }
   function exportXlsx() {
     const cols = columns();
@@ -807,8 +862,11 @@ async function leagueHost(code) {
     const on = s.players.filter((p) => p.online).length;
     people.replaceChildren(icon('people'), h('b', String(s.players.length)), on ? h('small', ` · ${on} online`) : null);
     root.classList.toggle('ended', s.phase === 'ended');
+    keepBar.hidden = s.phase !== 'ended';
+    if (!keepBar.hidden) keepText.textContent = `Alle Ergebnisse werden am ${lgWhen(s.keepUntil)} endgültig gelöscht. Sichere sie vorher als Excel-Tabelle.`;
     tickClock();
     if (side) drawSide();
+    if (standBox && !standBox.draw()) standBox.close();
     if (first) setMode(mode);
     else if (mode === 'tables') drawTables(false); else drawReport();
     const maxId = s.feed.length ? s.feed[s.feed.length - 1].id : 0;

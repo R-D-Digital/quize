@@ -389,7 +389,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   - **Prisma** (Schlüssel `campus`) kombiniert farbige Trennlinien, versetzte Rahmen und getönte Flächen. Fragentitel und Kapitel stehen auf hellem, schräg gebrochenem Glas im Verlauf beider Farben. Einzelne Hochformatbilder auf Titel-, Text- und Gliederungsfolien füllen eine Seite bis zum Rand. Je nach Bildschirmformat wird das Bild dabei leicht beschnitten.
   - **Sanft:** zart in der Farbe getönter Grund, weiche weiße Karten, kleine Pastell-Striche.
   - **Legende:** gemalter Comic-Look wie die Oberfläche eines Fantasy-Rollenspiels: Steinmauer, Bretterwand, überwucherte Ruine oder Schatzkarte (wählbar) im Ton der
-    gewählten Farbe – bei der Ruine leuchten auch die Blüten im Efeu in dieser Farbe –, Goldrahmen mit Edelstein (Schalter „Kristallrahmen“: goldene Kristallsplitter in den Ecken, auf jedem Hintergrund), Inhalte auf Pergament, Balken wie Lebens- und Manaleisten, Kapitel
+    gewählten Farbe – bei der Ruine leuchten auch die Blüten im Efeu in dieser Farbe –, Goldrahmen mit Edelstein (Wahl „Rahmen“ auf jedem Hintergrund: „Schlicht“ als schmale Goldleiste mit leicht runden Ecken ist voreingestellt, dazu „Edelstein“ und „Kristall“ mit goldenen Splittern in den Ecken; gespeichertes `legende` ohne Endung bleibt „Edelstein“), Inhalte auf Pergament, Balken wie Lebens- und Manaleisten, Kapitel
     und Zitat mit weichem Schein in der gewählten Farbe hinter der Tafel. Nur auf der Titelfolie leuchtet ein großer Runenkreis sanft in der gewählten Farbe aus der Wand und läuft über den Rand hinaus, darin schwebt ein senkrechter Kristall mit Splittern (mit Bild: nur die Kreise). Richtig/Falsch am Handy: dieselbe Wand in Grün oder Rot. Die Bilder sind selbst gezeichnet (`python tools/legende/legende.py`). Ersetzt das frühere
     Design „Schiefer“ (gespeichert `schiefer` wird automatisch zu `legende`).
   - **Comic:** der Look der Website: helles Punktraster, weiße Karten mit dicker dunkler Kontur und hartem Schatten, bunte Antworten in Rosa, Mint, Gelb und Hellblau (`--opt-1` … `--opt-8`,
@@ -441,7 +441,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   Bewusst Emojis bleiben nur Inhalte: die Gesichter der Stimmungsskala, Reaktionen im Warteraum und die Teamfarben.
   **Lesbarkeit:** Farbflächen mit weißer Schrift (Kapitel bei Klar/Formen, Pop-Titel, Zähler-Pillen) nutzen die gewählte
   Farbe höchstens mittelhell – Weiß bleibt so bei jeder Farbe gut lesbar (Kontrast mind. 4,5 : 1, z. B. Sonne als sattes Orange).
-  Gespeichert als `design` (`klar`, `nacht`, `tafel`, `magazin`, `pop`, `pinnwand`, `formen`, `heft`, `campus`, `sanft`, `legende`, `legende-holz`, `legende-ruine`, `legende-karte`, jeweils mit `-kristall` am Ende für den Kristallrahmen, `comic`, `papier`, `filz`, `pixel`, `pixel-abenteuer`, `pixel-konsole`, `pixel-karte`); fehlt = ohne Design. Folien mit
+  Gespeichert als `design` (`klar`, `nacht`, `tafel`, `magazin`, `pop`, `pinnwand`, `formen`, `heft`, `campus`, `sanft`, `legende`, `legende-holz`, `legende-ruine`, `legende-karte`, jeweils mit `-kristall` oder `-schlicht` am Ende für den Rahmen, `comic`, `papier`, `filz`, `pixel`, `pixel-abenteuer`, `pixel-konsole`, `pixel-karte`); fehlt = ohne Design. Folien mit
   Hintergrundbild behalten ihre Glas-Kästen (außer bei Comic). Auch Kopfleiste im 3D-Abenteuer (QR-Code, Adresse, Code, Teilnehmerzahl), Warteraum
   (großer QR-Code, Code, Namen) und der Teilnehmerzähler auf der Bühne sind im jeweiligen Stil gestaltet
   (z. B. Tafel: QR-Code als aufgeklebter Zettel, Code in Kreideschrift; Pop: runde Pillen im Farbverlauf).
@@ -454,8 +454,9 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   **Gliederung** zeigt die Themen als Liste (mit oder ohne Bild), am Beamer einzeln mit „Weiter“. Ihre Überschrift ist
   standardmäßig „Gliederung“ und lässt sich im Dialog **Gliederung** oder rechts im Inspektor der Gliederungsfolie („Überschrift der Gliederung“) ändern. Die Farbwerte stehen als
   `--sec-…` in `style.css`.
-  **Als Lernlandkarte:** Unter „Darstellung“ (Inspektor und Dialog **Gliederung**) wird aus der Liste eine Landkarte (Dorf, Wald, Wüste oder Dschungel) im Design der Präsentation, jedes Thema ist ein Ort am Weg
-  (`q.map`, `mapAgenda` in `shared.js`, `.gmx` in `style.css`). Bis 5 Themen Nahansicht, bis 12 Weitansicht; Bilder der Folie sind dann ausgeblendet. Nur mit dem Feature-Paket „Lernlandkarten“,
+  **Als Lernlandkarte:** Unter „Darstellung“ (Inspektor und Dialog **Gliederung**) wird aus der Liste eine Landkarte (Dorf, Wald, Wüste, Dschungel oder „Schlicht“) im Design der Präsentation, jedes Thema ist ein Ort am Weg
+  (`q.map`, `mapAgenda` in `shared.js`, `.gmx` in `style.css`). „Schlicht“ ist voreingestellt: eine ruhige Karte über dem Folienhintergrund, für jedes Design im passenden Material gezeichnet und in der Farbe der Präsentation (`plain-maps.js`, Farben in `style.css` → „Schlichte Karten“). Auch der Weg ist aus dem Material des Designs (`WAYS`: Garn, Kreide, Leuchtspur …), immer ruhig mit höchstens einem Detail Ton in Ton, eine Fahne zeigt das Ziel. Bei PixelArt ist es in allen Welten die „Weltkarte“: Inseln im Meer, eingefärbt wie die Präsentation. Als Liste (Handy) ohne Weg. Bis 5 Themen Nahansicht, bis 12 Weitansicht; Bilder der Folie sind dann ausgeblendet. Der Titel steht groß in der Farbe der Präsentation; der Schalter
+  „Titel in der Farbe der Präsentation“ im Inspektor stellt ihn auf ein neutrales Schild im Stil des Designs um (`q.mapHead = 'neutral'`). Hintergrundhelligkeit und -unschärfe der Folie wirken nur auf die Landschaft, die Akzenthelligkeit auf den Titel. Nur mit dem Feature-Paket „Lernlandkarten“,
   sonst erscheint die Liste, die Wahl bleibt gespeichert. Die Karte gibt es überall gleich: Editor, Testen (Host und Spieler), Presenter und Geräte, auch wenn dort sonst nur der Titel steht.
   Handys und Tablets hochkant zeigen die Schilder als Liste über der Landschaft (`.map-list`), damit sie groß genug sind. Nummern und Zusätze haben in jedem Design einen Kontrast von mindestens 4,5 (`--weg` in `style.css`).
   Prüfen: `node test/maps-browser.js` (Abläufe) und `node test/map-badges-browser.js` (Größe und Kontrast in allen Designs).
@@ -606,7 +607,7 @@ eigenem Tempo zusätzlich „bis spätestens …“; beendete Sitzungen zeigen i
 Im eigenen Tempo kommen die Teilnehmenden zu unterschiedlichen Zeiten: Karte und Leiste zeigen deshalb „x teilgenommen“,
 dazu „y gerade aktiv“ und „z fertig“ (API: `online`, `done` bei `GET /api/sessions`); am Beamer steht unten rechts
 „N teilgenommen“.
-Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende. Beendete Tabellen-Spiele bleiben 14 Tage und stehen dort für sich. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
+Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende. Beendete Tabellen-Spiele bleiben 2 Tage und stehen dort für sich. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
 (⚡ Live, 👣 Eigenes Tempo, 🏆 Tabellen-Spiel) und Status, groß der Name, darunter Umfrage/Stufen, dann Code,
 Teilnehmende, 3D/Teams/Zeit als Chips. **Fortsetzen/Öffnen** oder direkt **■ Beenden** (mit Rückfrage; die Ergebnisse
 landen unter „Sitzungen“); ein beendetes Tabellen-Spiel bietet Auswertung oder **🗑 Löschen**.
@@ -898,7 +899,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
 
 Nur der Beamer ist live verbunden; die Schülergeräte senden nur beim Abschicken. Läuft die Zeit ab, zählen fertige
-Versuche, angefangene nicht. Die Auswertung bleibt danach 14 Tage abrufbar (**⋯ → Weiter trainieren** öffnet das Spiel
+Versuche, angefangene nicht. Die Auswertung bleibt danach 2 Tage abrufbar, Host und Mitspielende sehen eine Warnung mit dem Löschzeitpunkt (**⋯ → Weiter trainieren** öffnet das Spiel
 wieder) und wird dann samt Namen gelöscht (`KEEP_MS` in `league.js`). Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
 30 Quizze. Daten: `data/leagues.json`, beendete Spiele in
 `data/leagues-ended.json`.
@@ -1326,7 +1327,10 @@ Lehrkraft sie freigibt: in der Übersicht oder im Editor über **⋯ → Für KI
 „KI“ mit Restzeit steht an der Präsentation; Antippen beendet oder verlängert die Freigabe. Was die KI selbst anlegt, ist
 2 Stunden lang freigegeben, damit sie nachbessern kann. Nicht freigegebene Präsentationen tauchen auch in der Liste der KI
 nicht auf. Die Freigabe gilt für alle verbundenen KI-Apps des Kontos; Präsentationen von Schülergruppen sind ausgeschlossen.
-Löschen ist nicht möglich. Die KI sieht keine Schülernamen, Antworten oder Ergebnisse. Tokens werden nur als
+Löschen ist nicht möglich. Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann die KI nicht abrufen. Freigegebene
+Präsentationen sieht sie ohne Notizen, aber mit Namen, die im Titel oder Text stehen (z. B. bei eingesammelten Präsentationen).
+Ändert sie ein Element, bleiben dessen Notizen erhalten.
+Die Bilder-Ablage sieht sie ohne weitere Freigabe. Für Lehrkräfte erklärt das `/datenschutz#ki`. Tokens werden nur als
 Hash gespeichert (beim Konto, siehe „Datensicherung“); ein Zugriff gilt 1 h und wird automatisch erneuert, bis er getrennt wird.
 
 ## Update
@@ -1719,7 +1723,7 @@ abgelehnt.
 
 - Schüler: kein Konto, nur ein frei gewählter Spitzname. Der freiwillige Schnellbeitritt speichert Name und Figur lokal für 90 Tage. Für Sperren und Umbenennungen hat jede Sitzung ihre eigene Zufallskennung. Antworten liegen während der Sitzung im RAM
   (plus Ausfall-Sicherungsdatei `data/sessions.json`). Nach Sitzungsende werden Namen und Einzelantworten
-  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele 14 Tage nach dem Ende, Einzelantworten sofort).
+  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele 2 Tage nach dem Ende, Einzelantworten sofort).
 - Das Archiv enthält **zusammengefasste Ergebnisse ohne Namen**. Der direkte Export kann eine Bestenliste mit Spitznamen enthalten. Ausnahme: **eingesammelte Präsentationen**. Der eingetragene Name steht im
   Titel der Kopie, bis die Lehrkraft sie löscht oder umbenennt. Die Liste der Abgaben (`data/collects.json`) verschwindet mit dem Ende, spätestens nach 24 h.
 - **Teilen in der Sitzung (Link oder Datei):** Hochgeladene Dateien werden nur durchgereicht – sie liegen ausschließlich
@@ -1727,7 +1731,7 @@ abgelehnt.
   Backup. Sie verschwinden beim Entfernen, beim Ende der Sitzung oder bei einem Neustart des Servers. Abruf mit
   `Cache-Control: no-store`. Obergrenze für alle Sitzungen zusammen: 400 MB (`QUIZE_HANDOUT_RAM_MB`). Geteiltes
   **Material der Präsentation** wird direkt aus `data/material` gelesen (keine Kopie).
-- KI-Anbindung (Prompt oder KI-Connector) nutzt nur Unterrichtsinhalte der Lehrkraft, nie Schülerdaten.
+- KI-Anbindung (Prompt oder KI-Connector) hat keinen Zugriff auf Konten, Teilnehmende und Ergebnisse, nur auf freigegebene Präsentationen und die Bilder-Ablage.
   Was an den KI-Anbieter geht, entscheidet die Lehrkraft mit ihrem eigenen KI-Konto.
 - Auslastungsmessung für Admins: Werte je Sitzung bis 24 Stunden nach dem Ende, Zusammenfassung des Servers höchstens 7 Tage,
   ohne Namen, Konto-IDs, Titel und IP-Adressen (siehe „Auslastung messen“).

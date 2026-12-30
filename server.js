@@ -989,12 +989,12 @@ function parseTime(v) {
 }
 // duo = „Bild + Bild“ (zwei Bilder nebeneinander); ein zweites Bild (image2) geht auch in den anderen Layouts mit Bild
 const LAYOUTS = ['auto', 'title', 'text', 'split', 'image', 'quote', 'section', 'agenda', 'duo', 'titelbild', 'sources'];
-const MAP_LANDS = ['dorf', 'wald', 'wueste', 'dschungel']; // Lernlandkarten (map-routes.js)
+const MAP_LANDS = ['schlicht', 'dorf', 'wald', 'wueste', 'dschungel']; // Lernlandkarten der Gliederung (map-routes.js)
 const THEMES = ['bordeaux', 'koralle', 'terrakotta', 'kakao', 'sonne', 'gelb', 'oliv', 'limette', 'wald', 'mint', 'petrol', 'nacht', 'himmel', 'ozean', 'marine', 'violett', 'flieder', 'beere', 'rosa', 'papier']; // wie THEME_LIST in public/shared.js
 /** Folien-Designs (Hintergrund, Schrift, Kästen); fehlt = „Ohne Design“ */
 /** frühere Design-Namen → heutige (das Design „Farbe“ wurde durch „Pinnwand“ ersetzt) */
 const designOf = (d) => (d === 'farbe' ? 'pinnwand' : d === 'schiefer' ? 'legende' : d);
-const DESIGNS = ['klar', 'nacht', 'tafel', 'magazin', 'pop', 'pinnwand', 'formen', 'heft', 'campus', 'sanft', 'legende', 'legende-holz', 'legende-ruine', 'legende-karte', 'legende-kristall', 'legende-holz-kristall', 'legende-ruine-kristall', 'legende-karte-kristall', 'comic', 'papier', 'filz', 'pixel', 'pixel-abenteuer', 'pixel-konsole', 'pixel-karte']; // „Legende“ mit Holz, überwucherter Ruine bzw. Schatzkarte statt Stein, „-kristall“ = mit Kristallrahmen, „PixelArt“ mit vier Welten (GROUNDS in shared.js)
+const DESIGNS = ['klar', 'nacht', 'tafel', 'magazin', 'pop', 'pinnwand', 'formen', 'heft', 'campus', 'sanft', 'legende', 'legende-holz', 'legende-ruine', 'legende-karte', 'legende-kristall', 'legende-holz-kristall', 'legende-ruine-kristall', 'legende-karte-kristall', 'legende-schlicht', 'legende-holz-schlicht', 'legende-ruine-schlicht', 'legende-karte-schlicht', 'comic', 'papier', 'filz', 'pixel', 'pixel-abenteuer', 'pixel-konsole', 'pixel-karte']; // „Legende“ mit Holz, überwucherter Ruine bzw. Schatzkarte statt Stein, „-kristall“ = mit Kristallrahmen, „-schlicht“ = mit schlichter Goldleiste, „PixelArt“ mit vier Welten (GROUNDS in shared.js)
 const TYPE_ALIASES = {
   'multiple-choice': 'choice', multiplechoice: 'choice', mc: 'choice', poll: 'choice', umfrage: 'choice', single: 'choice', 'single-choice': 'choice', auswahl: 'choice', abstimmung: 'choice',
   'word-cloud': 'wordcloud', words: 'wordcloud', wortwolke: 'wordcloud', cloud: 'wordcloud',
@@ -1283,6 +1283,7 @@ function cleanQuestion(raw, liveImages) {
     if (typeof q.imageFirst === 'boolean') out.imageFirst = q.imageFirst;
     // Gliederungsfolie als Lernlandkarte: Landschaft; fehlt = Liste. Bleibt gespeichert, auch wenn das Feature-Paket gerade fehlt
     if (out.layout === 'agenda' && MAP_LANDS.includes(q.map)) out.map = q.map;
+    if (out.layout === 'agenda' && q.mapHead === 'neutral') out.mapHead = 'neutral'; // Titel der Karte: fehlt = in der Farbe der Präsentation
     // Aufzählung am Beamer nacheinander einblenden: Standard an, false = alle Punkte sofort
     if (q.listAnim === false) out.listAnim = false;
     // Text ohne Liste Absatz für Absatz einblenden: Standard aus
@@ -4922,7 +4923,7 @@ route('GET', '/api/sessions/:code/status', (req, res, { teacher, params }) => {
 route('GET', '/api/sessions', (req, res, { teacher, pupil }) => {
   if (!teacher && !pupil) return send(res, 401, { error: 'Bitte anmelden.' });
   send(res, 200, [...sessions.values()].filter((x) => (teacher ? x.teacherId === teacher.id : ownSession(null, x.code, pupil)) && x.phase !== 'ended')
-    .map((x) => ({ code: x.code, name: x.name || null, survey: x.survey.title, phase: x.phase, title: x.survey.title + (x.level != null ? ' · ' + LEVEL_NAMES[x.level] : ''), level: x.level != null ? LEVEL_NAMES[x.level] : null, group: x.group || null, surveyId: x.pupilSid || null, participants: x.participants.size, createdAt: x.createdAt, ...(x.test ? { test: true } : {}), mode: x.mode || 'live', world: !!x.world, secret: !!x.secret, coop: !!x.coop, teams: x.teams || 0,
+    .map((x) => ({ code: x.code, name: x.name || null, survey: x.survey.title, phase: x.phase, title: x.survey.title + (x.level != null ? ' · ' + LEVEL_NAMES[x.level] : ''), level: x.level != null ? LEVEL_NAMES[x.level] : null, group: x.group || null, surveyId: x.pupilSid || null, participants: x.participants.size, createdAt: x.createdAt, ...(x.test ? { test: true } : {}), ...(!isSelf(x) && x.index >= 0 ? { at: x.index + 1, of: x.survey.questions.length } : {}), mode: x.mode || 'live', world: !!x.world, secret: !!x.secret, coop: !!x.coop, teams: x.teams || 0,
       // eigenes Tempo: Teilnehmende kommen zu verschiedenen Zeiten → wie viele gerade verbunden und wie viele fertig sind
       ...(isSelf(x) ? { online: [...x.participants.keys()].filter((id) => (x.studentClients.get(id) || new Set()).size > 0).length, done: selfProgress(x).done } : {}) })));
 });

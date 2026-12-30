@@ -92,8 +92,8 @@ const MapRoutes = (() => {
     R.dist = R.path.reduce((s, p, i) => { s.push(i ? s[i - 1] + Math.hypot(p[0] - R.path[i - 1][0], p[1] - R.path[i - 1][1]) : 0); return s; }, []);
   }
   const LANDS = ['dorf', 'wald', 'wueste', 'dschungel'];
-  /** Weg für m Hotspots; style = Design ('' = Standard) */
-  const route = (style, land, m) => (ROUTES[style] || ROUTES.legende)[m <= NEAR ? 'nah' : 'weit'][land];
+  /** Weg für m Hotspots; style = Design ('' = Standard). „schlicht“ (Gliederung, plain-maps.js) läuft wie „Dorf“ */
+  const route = (style, land, m) => (ROUTES[style] || ROUTES.legende)[m <= NEAR ? 'nah' : 'weit'][land === 'schlicht' ? 'dorf' : land];
   /** Kreise sind in manchen Designs 10 % größer (style.css) */
   const wide = (style) => (/^(papier|filz|sanft|tafel|heft|pinnwand|pop|formen|magazin|klar|campus|)$/.test(style) ? 0.55 : 0.5);
   /** Kreis und Schild eines Hotspots an p, in Bildpunkten: [links, oben, rechts, unten]. Maße M: s Maßstab, m Kreis, b Breite, f Schrift, r Radius als Anteil von m, l Zeilen */

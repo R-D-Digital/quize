@@ -365,17 +365,18 @@ function switchEl(checked, onChange) {
 
 /** Lernlandkarten ohne Feature-Paket: nicht wählbar, dieser Hinweis steht daneben */
 const MAPS_MISSING = 'Nur mit dem Feature-Paket „Lernlandkarten“. Admins installieren es unter Verwaltung → Update.';
-const MAP_NAMES = [['dorf', 'Dorf'], ['wald', 'Wald'], ['wueste', 'Wüste'], ['dschungel', 'Dschungel']];
+const MAP_NAMES = [['schlicht', 'Schlicht'], ['dorf', 'Dorf'], ['wald', 'Wald'], ['wueste', 'Wüste'], ['dschungel', 'Dschungel']];
 /** Darstellung der Gliederungsfolie: Liste oder Lernlandkarte, dazu die Landschaft im Design der Präsentation. set(Landschaft oder '') */
 function agendaLook(cur, { theme, design }, set) {
   const box = h('div.field.ag-look', { 'data-tour': 'outline.look' });
   const draw = () => {
     const pick = (v) => { cur = v; set(v); draw(); }, on = LearnMaps.on && !!cur;
-    const bar = seg([['list', [icon('list'), ' Liste']], ['map', [icon('map'), ' Lernlandkarte']]], on ? 'map' : 'list', (k) => pick(k === 'map' ? cur || 'dorf' : ''));
+    const bar = seg([['list', [icon('list'), ' Liste']], ['map', [icon('map'), ' Lernlandkarte']]], on ? 'map' : 'list', (k) => pick(k === 'map' ? cur || 'schlicht' : ''));
     if (!LearnMaps.on) bar.querySelectorAll('button')[1].disabled = true;
     box.replaceChildren(h('span', 'Darstellung'), bar, ...(on ? [h('div.map-pick', { role: 'group', 'aria-label': 'Landschaft' }, MAP_NAMES.map(([k, name]) => {
       const pic = h('div.stage', h(`div.gm-bg.${k}-nah`));
       applyAccent(pic, theme, design || null);
+      if (k === 'schlicht') { const style = pic.dataset.design || ''; PlainMaps.paint(pic.firstChild, style, MapRoutes.route(style, k, 5)); }
       return h('button' + (cur === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(cur === k), onclick: () => pick(k) }, h('span', pic), h('b', name));
     }))] : LearnMaps.on ? [] : [h('small.muted', MAPS_MISSING)]));
   };
@@ -3687,10 +3688,65 @@ async function dashboard() {
     if (usesMath(ss.map((s) => s.first).filter(Boolean))) loadKatex();
     drawnSig = filesSig();
   }
-  /**
-   * Laufende Sitzungen und Tabellen-Spiele als Karten: Art + Status oben, Name groß, Details als Chips,
-   * „Öffnen“ und direkt „Beenden“ (Tabellen-Spiel nach dem Ende: Auswertung oder löschen).
-   */
+  // ---- Sitzungen: Laufendes und Beendetes als Zeilen im gleichen Raster – Zeichen, Name, Kennzahlen, Balken, Knöpfe
+  const when = (t, o) => new Date(t).toLocaleString('de-DE', o);
+  const hm = (t) => when(t, { hour: '2-digit', minute: '2-digit' });
+  const daysAgo = (t) => { const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); return Math.round((day(new Date()) - day(new Date(t))) / 864e5); };
+  const nDays = (n) => (n === 1 ? '1 Tag' : n + ' Tage');
+  /** Dauer: „42 Min.“, „1:25 Std.“, „3 Tage“ */
+  const lasted = (ms) => {
+    const min = Math.max(1, Math.round(ms / 6e4));
+    return min < 60 ? `${min} Min.` : min < 1440 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` + ' Std.' : nDays(Math.floor(min / 1440));
+  };
+  const left = (t) => {
+    const hrs = Math.max(0, (t - Date.now()) / 3600e3);
+    return hrs >= 48 ? `noch ${Math.floor(hrs / 24)} Tage` : hrs >= 1 ? `noch ${Math.floor(hrs)} Std.` : `noch ${Math.max(1, Math.round(hrs * 60))} Min.`;
+  };
+  const share = (v, max) => (max > 0 ? Math.min(1, Math.max(0, v / max)) : 0);
+  /** Kennzahl: Zeichen, Wert, darunter leise die Bedeutung */
+  const stat = (cls, ic, value, label, title = '') => h('span.se-stat.' + cls, { title }, icon(ic), h('span', h('b', String(value)), h('small', label)));
+  const meter = (ic, text, right, frac, title = '', cls = '') => h('span.se-meter' + cls, { title },
+    h('span.se-mt', h('span', icon(ic), text), right ? h('small', right) : null),
+    h('span.se-bar', { 'aria-hidden': 'true' }, h('i', { style: { width: Math.round(frac * 100) + '%' } })));
+  /** Restzeit bis zum Löschen als Ring um das Zeichen; in den letzten Stunden erst gelb, dann rot */
+  function ringTile(ic, until, total) {
+    const el = (tag, at) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) n.setAttribute(k, at[k]); return n; };
+    const svg = el('svg', { viewBox: '0 0 44 44', class: 'se-ring', 'aria-hidden': 'true' }), at = { cx: 22, cy: 22, r: 20, pathLength: 100 };
+    svg.append(el('circle', at), el('circle', { ...at, class: 'v', 'stroke-dasharray': Math.max(3, Math.round(share(until - Date.now(), total) * 100)) + ' 100' }));
+    return h('span.se-tile.ring', { 'aria-hidden': 'true' }, svg, icon(ic));
+  }
+  const urgency = (until) => { const hrs = (until - Date.now()) / 3600e3; return hrs < 2 ? '.hot' : hrs < 6 ? '.warm' : ''; };
+  // Jede Zeile kommt nur einmal herein: Neue Daten im Hintergrund tauschen sie ohne Bewegung aus
+  const seenRows = new Set();
+  const enter = (el, key) => {
+    if (!seenRows.has(key)) el.classList.add('se-in');
+    if (tab === 'sessions') seenRows.add(key);
+    return el;
+  };
+  const stagger = (rows) => { rows.forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8))); return rows; };
+  /** Überschrift mit Anzahl, Summe der Teilnehmenden und Erklärung zum Aufklappen */
+  const openNotes = new Set();
+  function sessHead(key, title, n, people, note, noteLabel) {
+    const id = 'note-' + key, p = note ? h('p.muted.live-note', { id, hidden: !openNotes.has(key) }, note) : null;
+    const btn = p ? h('button.se-info', { type: 'button', 'aria-expanded': String(!p.hidden), 'aria-controls': id, onclick: () => {
+      p.hidden = !p.hidden;
+      openNotes[p.hidden ? 'delete' : 'add'](key);
+      btn.setAttribute('aria-expanded', String(!p.hidden));
+    } }, icon('hourglass'), h('span', noteLabel), icon('info')) : null;
+    return [h('div.live-head', h('h2', key === 'live' ? h('span.dot-live') : null, title), n ? h('span.lc-count', String(n)) : null,
+      people ? h('span.se-sum', { title: 'Teilnehmende insgesamt' }, icon('people'), String(people)) : null, btn), p];
+  }
+  const sum = (list, k) => list.reduce((a, x) => a + (x[k] || 0), 0);
+  /** Zeile: art = live | self | lg | col | done */
+  function sessRow({ key, art, cls = '', tile, name, sub, open, openLabel, stats, acts, tour }) {
+    const label = [h('b', name), h('small', sub)];
+    return enter(h((art === 'done' ? 'article.hist-row' : 'article.live-card') + '.se-row.lc-' + art + cls,
+      tile,
+      open ? h('button.lc-name', { type: 'button', onclick: open, title: openLabel }, label) : h('div.lc-name', label),
+      h('div.se-stats', stats),
+      h('div.lc-acts', tour ? { 'data-tour': tour } : {}, acts)), key);
+  }
+  const loadResults = () => api('/api/results').then((rs) => { results = rs; if (alive()) { drawTabs(); drawHistory(); } });
   function loadLive() {
     return Promise.all([api('/api/sessions'), api('/api/leagues').catch(() => []), api('/api/collects').catch(() => [])]).then(async ([sess, lgs, cols]) => {
       // Ordnernamen selbst holen: Die Übersicht ist hier vielleicht noch nicht geladen
@@ -3701,81 +3757,83 @@ async function dashboard() {
     }).catch(() => {});
   }
   function drawLive(sess, lgs, cols) {
-    const when = (t, o) => new Date(t).toLocaleString('de-DE', o);
-    // Eigenes Tempo und Tabellen-Spiele laufen oft über mehrere Tage → Start mit Tag, ab 24 h auch die Dauer
+    // Eigenes Tempo und Tabellen-Spiele laufen oft über mehrere Tage → Start mit Tag
     const since = (t) => {
-      const d = new Date(t), now = new Date(), hm = when(t, { hour: '2-digit', minute: '2-digit' });
-      const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-      const back = Math.round((day(now) - day(d)) / 864e5), days = Math.floor((now - d) / 864e5);
-      const start = back === 0 ? hm : back === 1 ? 'gestern ' + hm : when(t, { weekday: 'short', day: 'numeric', month: 'numeric' }) + ', ' + hm;
-      return 'seit ' + start + (days >= 1 ? ` · ${days === 1 ? '1 Tag' : days + ' Tage'}` : '');
+      const back = daysAgo(t);
+      return stat('time', 'clock', lasted(Date.now() - t), 'seit ' + (back === 0 ? hm(t) : back === 1 ? 'gestern ' + hm(t) : when(t, { weekday: 'short', day: 'numeric', month: 'numeric' })),
+        'Gestartet am ' + when(t, { dateStyle: 'full', timeStyle: 'short' }));
     };
-    const chip = (icon, text, title = '') => h('span.lc-chip', { title }, h('span', { 'aria-hidden': 'true' }, icon), text);
-    const act = async (card, fn) => { card.classList.add('busy'); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { loadLive(); api('/api/results').then((rs) => { results = rs; if (alive()) { drawTabs(); drawHistory(); } }).catch(() => {}); } };
-    const card = ({ kind, icon, state, stateCls, name, sub, chips, open, openLabel, extra, done = false }) => {
-      const el = h('article.live-card.lc-' + kind,
-        h('div.lc-top', h('span.lc-kind', h('span', { 'aria-hidden': 'true' }, icon), kind === 'lg' ? 'Tabellen-Spiel' : kind === 'col' ? 'Einsammeln' : kind === 'self' ? 'Eigenes Tempo' : 'Live'),
-          h('span.lc-state.' + stateCls, h('i', { 'aria-hidden': 'true' }), state)),
-        h('button.lc-name', { type: 'button', onclick: open, title: openLabel }, h('b', name), sub ? h('small', sub) : null),
-        h('div.lc-chips', chips.filter(Boolean)),
-        h('div.lc-acts', h('button.btn.primary.small', { type: 'button', onclick: open }, openLabel), extra ? extra(() => el) : null));
-      el.done = done;
-      return el;
+    const until = (from, to, title = '') => meter('hourglass', left(to), 'bis ' + (daysAgo(to) === 0 ? hm(to) : when(to, to - Date.now() < 6 * 864e5 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'numeric' })), share(Date.now() - from, to - from),
+      ['Endet am ' + when(to, { dateStyle: 'full', timeStyle: 'short' }), title].filter(Boolean).join('. '));
+    const code = (c, title = 'Beitritts-Code') => stat('code', 'key-round', formatCode(c), 'Code', title);
+    const tag = (ic, text, title = '') => h('span.se-tag', { title }, ic ? icon(ic) : null, text);
+    const kind = (text, on = true) => h('span.se-kind', on ? h('i', { 'aria-hidden': 'true' }) : null, text);
+    const act = async (el, fn) => { el.classList.add('busy'); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { loadLive(); loadResults().catch(() => {}); } };
+    const go1 = (ic, label, open) => h('button.btn.primary.small', { type: 'button', onclick: open }, icon(ic), h('span', label));
+    const end = (title, ask, run, { ic = 'stop', label = 'Beenden', opts } = {}) => h('button.btn.ghost.small.lc-end', { type: 'button', title, onclick: async (e) => {
+      const el = e.currentTarget.closest('.se-row');
+      if (await confirmBox(ask, label, opts)) act(el, run);
+    } }, icon(ic), h('span', label));
+
+    const sessRowOf = (s) => {
+      const self = s.mode === 'self', lobby = s.phase === 'lobby', open = () => go('#/present/' + s.code), limit = s.createdAt + 48 * 3600e3;
+      const tags = [s.level ? tag('', s.level) : null, s.group ? tag('groups', s.group) : null, s.test ? tag('eye', 'Test', 'Testsitzung ohne gespeicherte Ergebnisse') : null, s.world ? tag('castle', '3D') : null, s.teams ? tag('flag', `${s.teams} Teams`) : null,
+        s.coop ? tag('handshake', '‹Kurs›') : null, s.secret ? tag('venetian-mask', 'geheim') : null];
+      return sessRow({
+        key: 's:' + s.code, art: self ? 'self' : 'live', tile: h('span.se-tile', { 'aria-hidden': 'true' }, icon(self ? 'pace' : 'zap')),
+        name: plain(s.name || s.survey || s.title), sub: [kind(self ? 'Eigenes Tempo' : 'Live'), s.name ? h('span', plain(s.survey)) : null, tags],
+        open, openLabel: 'Fortsetzen',
+        stats: [code(s.code),
+          self ? stat('people', 'people', s.participants, `${s.online || 0} aktiv`, 'Alle, die bisher mitgemacht haben – im eigenen Tempo zu unterschiedlichen Zeiten. Aktiv: jetzt mit der Sitzung verbunden')
+            : stat('people', 'people', s.participants, 'dabei'),
+          since(s.createdAt),
+          self ? meter('circle-check', `${s.done || 0} von ${s.participants} fertig`, window.LocalWork ? '' : left(limit), share(s.done || 0, s.participants),
+            window.LocalWork ? '' : 'Im eigenen Tempo läuft die Sitzung ohne dich weiter – höchstens 2 Tage (ohne Aktivität und ohne Verbindung endet sie nach 6 Stunden). Die Ergebnisse bleiben danach 24 Stunden.')
+            : lobby || !s.of ? meter(lobby ? 'hourglass' : 'radio', lobby ? 'Warteraum' : 'läuft', '', 0, '', '.wait')
+              : meter('slides', `Folie ${s.at} von ${s.of}`, '', share(s.at, s.of))],
+        acts: [go1('play', 'Fortsetzen', open), end(window.LocalWork ? 'Sitzung beenden und Serverdaten verwerfen' : 'Sitzung beenden – die Ergebnisse landen unter „Sitzungen“',
+          window.LocalWork ? `„${plain(s.name || s.title)}“ beenden? Der Server verwirft alle Sitzungsdaten.` : `„${plain(s.name || s.title)}“ beenden? Alle sehen den Endstand, die Ergebnisse findest du unter „Sitzungen“.`,
+          () => api(`/api/sessions/${s.code}/control`, { body: { action: 'end' } }).then(() => toast('Sitzung beendet', 'ok')))],
+      });
     };
-    const all = [
-      ...sess.map((s) => card({
-        kind: s.mode === 'self' ? 'self' : 'live', icon: s.mode === 'self' ? icon('pace') : icon('zap'),
-        state: s.phase === 'lobby' ? 'Warteraum' : 'läuft', stateCls: s.phase === 'lobby' ? 'wait' : 'on',
-        name: plain(s.name || s.survey || s.title), sub: [s.name ? plain(s.survey) : '', s.level, s.group || ''].filter(Boolean).join(' · '),
-        chips: [chip(icon('key-round'), formatCode(s.code), 'Beitritts-Code'), s.test ? chip(icon('eye'), 'Test', 'Testsitzung ohne gespeicherte Ergebnisse') : null,
-          ...(s.mode === 'self' ? [chip(icon('person'), `${s.participants} teilgenommen`, 'Alle, die bisher mitgemacht haben – im eigenen Tempo zu unterschiedlichen Zeiten'),
-            chip(icon('radio'), `${s.online || 0} gerade aktiv`, 'Jetzt mit der Sitzung verbunden'), chip(icon('circle-check'), `${s.done || 0} fertig`)] : [chip(icon('person'), `${s.participants} dabei`)]), s.world ? chip(icon('castle'), '3D') : null, s.teams ? chip(icon('flag'), `${s.teams} Teams`) : null,
-          s.coop ? chip(icon('handshake'), '‹Kurs›') : null, s.secret ? chip(icon('venetian-mask'), 'geheim') : null, chip(icon('clock'), since(s.createdAt), 'Gestartet am ' + when(s.createdAt, { dateStyle: 'full', timeStyle: 'short' })),
-          !window.LocalWork && s.mode === 'self' ? chip(icon('hourglass'), 'bis spätestens ' + when(s.createdAt + 48 * 3600e3, { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
-            'Im eigenen Tempo läuft die Sitzung ohne dich weiter – höchstens 2 Tage (ohne Aktivität und ohne Verbindung endet sie nach 6 Stunden). Die Ergebnisse bleiben danach 24 Stunden.') : null],
-        open: () => go('#/present/' + s.code), openLabel: 'Fortsetzen',
-        extra: (el) => h('button.btn.ghost.small.lc-end', { type: 'button', title: window.LocalWork ? 'Sitzung beenden und Serverdaten verwerfen' : 'Sitzung beenden – die Ergebnisse landen unter „Sitzungen“', onclick: async () => {
-          if (!(await confirmBox(window.LocalWork ? `„${plain(s.name || s.title)}“ beenden? Der Server verwirft alle Sitzungsdaten.` : `„${plain(s.name || s.title)}“ beenden? Alle sehen den Endstand, die Ergebnisse findest du unter „Sitzungen“.`, 'Beenden'))) return;
-          act(el(), () => api(`/api/sessions/${s.code}/control`, { body: { action: 'end' } }).then(() => toast('Sitzung beendet', 'ok')));
-        } }, '■ Beenden'),
-      })),
-      ...lgs.map((l) => {
-        const ended = l.phase === 'ended';
-        return card({
-          kind: 'lg', done: ended, icon: ended ? icon('flag') : icon('trophy'), state: ended ? 'beendet' : 'läuft', stateCls: ended ? 'off' : 'on',
-          name: plain(l.title), sub: l.tiers && l.tiers.length ? l.tiers.join(' · ') : '',
-          chips: [ended ? null : chip(icon('key-round'), formatCode(l.code), 'Beitritts-Code'), chip(icon('person'), `${l.players} dabei`), l.createdAt && !ended ? chip(icon('clock'), since(l.createdAt)) : null,
-            ended ? chip(icon('hourglass'), 'Auswertung bis ' + when(l.keepUntil || l.endedAt + 24 * 3600e3, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), 'Danach wird sie automatisch gelöscht')
-              : chip(icon('hourglass'), 'bis ' + when(l.endsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))],
-          open: () => go('#/league/' + l.code), openLabel: ended ? 'Auswertung' : 'Öffnen',
-          extra: (el) => ended
-            ? h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Auswertung jetzt löschen', onclick: async () => {
-              if (!(await confirmBox(`Auswertung von „${plain(l.title)}“ jetzt löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.`))) return;
-              act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'delete' } }));
-            } }, icon('trash'), ' Löschen')
-            : h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Tabellen-Spiel beenden – die Auswertung bleibt 14 Tage', onclick: async () => {
-              if (!(await confirmBox(`Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt 14 Tage.`, 'Beenden'))) return;
-              act(el(), () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')));
-            } }, '■ Beenden'),
-        });
-      }),
-      ...cols.map((c) => card({
-        kind: 'col', icon: icon('mailbox'), state: 'läuft', stateCls: 'on', name: 'Präsentationen einsammeln', sub: `in „${c.dirName}“`,
-        chips: [chip(icon('key-round'), formatCode(c.code), 'Code zum Abgeben'), chip(icon('mail'), `${c.count} angekommen`), chip(icon('clock'), since(c.createdAt)),
-          chip(icon('hourglass'), 'bis ' + when(c.endsAt, { weekday: 'short', hour: '2-digit', minute: '2-digit' }), 'Dann endet das Einsammeln von selbst, die Kopien bleiben')],
-        open: () => go('#/collect/' + c.code), openLabel: 'Öffnen',
-        extra: (el) => h('button.btn.ghost.small.lc-end', { type: 'button', title: 'Einsammeln beenden – die Kopien bleiben', onclick: async () => {
-          if (!(await confirmBox('Einsammeln beenden? Danach kann niemand mehr etwas abgeben. Die Kopien bleiben in deinem Ordner.', 'Beenden', { safe: true }))) return;
-          act(el(), () => api(`/api/collects/${c.code}/end`, { method: 'POST' }).then(() => toast('Einsammeln beendet', 'ok')));
-        } }, '■ Beenden'),
-      })),
-    ];
-    const cards = all.filter((c) => !c.done), doneCards = all.filter((c) => c.done); // beendete Tabellen-Spiele bleiben 14 Tage und stehen für sich
-    const long = sess.some((s) => s.mode === 'self') || lgs.some((l) => l.phase !== 'ended');
-    const grid = 'div.live-grid' + (all.length > 1 ? '.rows' : ''); // mehrere: eine Zeile je Sitzung, eine einzelne als Karte
-    live.replaceChildren(...(cards.length ? [h('div.live-head', h('h2', h('span.dot-live'), 'Läuft gerade'), h('span.lc-count', String(cards.length))),
-      !window.LocalWork && long ? h('p.muted.live-note', 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Nach dem Ende bleiben Ergebnisse 24 Stunden, bei Tabellen-Spielen 14 Tage.') : null,
-      h(grid, cards)] : []), ...(doneCards.length ? [h('div.live-head', h('h2', 'Beendete Tabellen-Spiele'), h('span.lc-count', String(doneCards.length))), h(grid, doneCards)] : []));
+    const tierTags = (l) => (l.levels === false ? [] : l.tiers || []).map((x) => tag('', x));
+    const lgRow = (l) => {
+      const open = () => go('#/league/' + l.code), tiers = tierTags(l);
+      return sessRow({
+        key: 'l:' + l.code, art: 'lg', tile: h('span.se-tile', { 'aria-hidden': 'true' }, icon('trophy')), name: plain(l.title), sub: [kind('Tabellen-Spiel'), tiers], open, openLabel: 'Öffnen',
+        stats: [code(l.code), stat('people', 'people', l.players, 'dabei'), since(l.createdAt), until(l.createdAt, l.endsAt)],
+        acts: [go1('arrowRight', 'Öffnen', open), end('Tabellen-Spiel beenden – die Auswertung bleibt nur 2 Tage', `Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt nur 2 Tage.`,
+          () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')))],
+      });
+    };
+    const lgDoneRow = (l) => {
+      const open = () => go('#/league/' + l.code), keep = l.keepUntil || l.endedAt + 24 * 3600e3;
+      return sessRow({
+        key: 'l:' + l.code + ':done', art: 'lg', cls: '.over' + urgency(keep), tile: ringTile('flag', keep, keep - l.endedAt), name: plain(l.title),
+        sub: [h('span.se-left', { title: 'Auswertung bis ' + when(keep, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + 'Danach wird sie automatisch gelöscht' }, icon('hourglass'), left(keep)), tierTags(l)],
+        open, openLabel: 'Auswertung', stats: [span(l.createdAt, l.endedAt), stat('people', 'people', l.players, 'dabei')],
+        acts: [go1('chart-column', 'Auswertung', open), end('Auswertung jetzt löschen', `Auswertung von „${plain(l.title)}“ jetzt löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.`,
+          () => api(`/api/leagues/${l.code}/control`, { body: { action: 'delete' } }), { ic: 'trash', label: 'Löschen' })],
+      });
+    };
+    const colRow = (c) => {
+      const open = () => go('#/collect/' + c.code);
+      return sessRow({
+        key: 'c:' + c.code, art: 'col', tile: h('span.se-tile', { 'aria-hidden': 'true' }, icon('mailbox')), name: 'Präsentationen einsammeln', sub: [kind('Einsammeln'), h('span', `in „${c.dirName}“`)], open, openLabel: 'Öffnen',
+        stats: [code(c.code, 'Code zum Abgeben'), stat('people', 'mail', c.count, 'angekommen'), since(c.createdAt), until(c.createdAt, c.endsAt, 'Dann endet das Einsammeln von selbst, die Kopien bleiben')],
+        acts: [go1('arrowRight', 'Öffnen', open), end('Einsammeln beenden – die Kopien bleiben', 'Einsammeln beenden? Danach kann niemand mehr etwas abgeben. Die Kopien bleiben in deinem Ordner.',
+          () => api(`/api/collects/${c.code}/end`, { method: 'POST' }).then(() => toast('Einsammeln beendet', 'ok')), { opts: { safe: true } })],
+      });
+    };
+    const lgOn = lgs.filter((l) => l.phase !== 'ended'), lgOver = lgs.filter((l) => l.phase === 'ended'); // beendete Tabellen-Spiele bleiben 2 Tage und stehen für sich
+    const rows = [...sess.map(sessRowOf), ...lgOn.map(lgRow), ...cols.map(colRow)], over = lgOver.map(lgDoneRow);
+    const long = !window.LocalWork && (sess.some((s) => s.mode === 'self') || lgOn.length);
+    live.replaceChildren(...[
+      ...(rows.length ? [...sessHead('live', 'Läuft gerade', rows.length, sum(sess, 'participants') + sum(lgOn, 'players'),
+        long ? 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Nach dem Ende bleiben Ergebnisse 24 Stunden, bei Tabellen-Spielen 2 Tage.' : '', 'Laufzeit'), h('div.live-grid', stagger(rows))] : []),
+      ...(over.length ? [...sessHead('over', 'Beendete Tabellen-Spiele', over.length, sum(lgOver, 'players')),
+        h('p.keep-warn', icon('warning'), h('span', 'Ergebnisse von Tabellen-Spielen werden 2 Tage nach dem Ende endgültig gelöscht. Sichere sie vorher in der Auswertung als Excel-Tabelle.')), h('div.live-grid', stagger(over))] : []),
+    ].filter(Boolean));
     liveItems = [
       ...sess.map((s) => ({ id: 's:' + s.code, kind: s.mode === 'self' ? 'Eigenes Tempo' : 'Live', name: plain(s.name || s.survey || s.title),
         sub: s.mode === 'self' ? `${s.participants} teilgenommen · ${s.online || 0} aktiv` : s.phase === 'lobby' ? `Warteraum · ${s.participants} dabei` : `${s.participants} dabei`, open: () => go('#/present/' + s.code), openLabel: 'Fortsetzen' })),
@@ -3785,6 +3843,14 @@ async function dashboard() {
     ];
     drawTabs();
   }
+  /** Zeitraum als Kennzahl: am selben Tag die Uhrzeiten, sonst Start- und Endtag; genau im Hinweis */
+  function span(a, b) {
+    const full = (t) => when(t, { dateStyle: 'medium', timeStyle: 'short' }), short = (t) => when(t, { day: 'numeric', month: 'numeric' }), back = daysAgo(a);
+    if (!b) return stat('time', 'clock', hm(a), short(a), full(a));
+    const same = new Date(a).toDateString() === new Date(b).toDateString();
+    return stat('time', 'clock', same ? `${hm(a)}–${hm(b)}` : `${short(a)}–${short(b)}`,
+      (same ? (back === 0 ? 'Heute' : back === 1 ? 'Gestern' : short(a)) + ' · ' : '') + lasted(b - a), `${full(a)} – ${full(b)}`);
+  }
   function drawHistory() {
     if (window.LocalWork) {
       histBody.replaceChildren(h('p.muted', 'Der Session-Server verwirft alle Ergebnisse beim Beenden. Ohne verbundene Spielleitung endet die Sitzung nach rund zehn Minuten, spätestens nach sechs Stunden.'));
@@ -3792,29 +3858,34 @@ async function dashboard() {
     }
     if (!results) { histBody.replaceChildren(); return; }
     extra.results = results;
-    const fmt = (t) => new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-    // Zeitraum: am selben Tag „6. Dez. 2026, 12:58–13:40“, sonst Start – Ende mit Datum und Dauer in Tagen
-    const span = (a, b) => {
-      if (!b) return fmt(a);
-      const same = new Date(a).toDateString() === new Date(b).toDateString();
-      if (same) return fmt(a) + '–' + new Date(b).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      const days = Math.max(1, Math.round((b - a) / 864e5));
-      return `${fmt(a)} – ${fmt(b)} (${days === 1 ? '1 Tag' : days + ' Tage'})`;
+    const shown = results.slice(0, 30), scored = shown.some((r) => r.classScore);
+    const row = (r) => {
+      const keep = r.expiresAt || (r.endedAt || r.createdAt) + 24 * 3600e3, cs = r.classScore;
+      return sessRow({
+        key: 'r:' + r.id, art: 'done', cls: urgency(keep), tile: ringTile('chart-column', keep, 24 * 3600e3), name: plain(r.name || r.title), tour: 'sess.export',
+        sub: [h('span.se-left', { title: 'Wird dann automatisch gelöscht' }, icon('hourglass'), left(keep)), r.name ? h('span', plain(r.title.slice(r.name.length + 3))) : null],
+        stats: [span(r.createdAt, r.endedAt), stat('people', 'people', r.participants, 'Teilnehmende'), stat('num', 'slides', r.count, r.count === 1 ? 'Folie' : 'Folien'),
+          !scored ? null : cs ? meter('trophy', '‹Kurs›', `${classPoints(cs.score)} / ${classPoints(cs.max)}`, share(cs.score, cs.max)) : h('span.se-meter.none')],
+        acts: [...exportButtons(() => api('/api/results/' + r.id)),
+          h('button.btn.icon.danger', { type: 'button', title: 'Löschen', 'aria-label': 'Ergebnis löschen', onclick: async (e) => {
+            const el = e.currentTarget.closest('.se-row');
+            if (!(await confirmBox('Ergebnisse jetzt löschen?'))) return;
+            try {
+              await api('/api/results/' + r.id, { method: 'DELETE' });
+              el.classList.add('se-out');
+              await new Promise((ok) => setTimeout(ok, 220));
+              results = results.filter((x) => x.id !== r.id);
+              if (alive()) { drawTabs(); drawHistory(); }
+            } catch (err) { toast(err.message, 'error'); }
+          } }, icon('trash'))],
+      });
     };
-    const left = (t) => { const hrs = Math.max(0, (t - Date.now()) / 3600e3); return hrs >= 1 ? `noch ${Math.floor(hrs)} Std.` : `noch ${Math.max(1, Math.round(hrs * 60))} Min.`; };
-    histBody.replaceChildren(
-      h('div.live-head', h('h2', 'Beendet'), results.length ? h('span.lc-count', String(results.length)) : null),
-      h('p.muted', { style: { margin: '0 0 12px' } }, 'Ergebnisse bleiben 24 Stunden nach dem Ende gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.'),
+    histBody.replaceChildren(...[
+      ...sessHead('done', 'Beendet', results.length, sum(results, 'participants'), 'Ergebnisse bleiben 24 Stunden nach dem Ende gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.', '24 Std. gespeichert'),
       results.length
-        ? h('div.hist-list', results.slice(0, 30).map((r) => h('div.hist-row',
-          h('div.hist-main', h('b', plain(r.name || r.title)), h('span', r.name ? plain(r.title.slice(r.name.length + 3)) + ' · ' : '', `${span(r.createdAt, r.endedAt)} · ${r.participants} Teilnehmende`, r.classScore ? ` · ‹Kurs› ${classPoints(r.classScore.score)} / ${classPoints(r.classScore.max)}` : null, r.expiresAt ? h('span.hist-exp', { title: 'Wird dann automatisch gelöscht' }, ` · ⏳ ${left(r.expiresAt)}`) : null)),
-          h('div.hist-act', { 'data-tour': 'sess.export' },
-            ...exportButtons(() => api('/api/results/' + r.id)),
-            h('button.btn.icon.danger', { title: 'Löschen', 'aria-label': 'Ergebnis löschen', onclick: async () => {
-              if (!(await confirmBox('Ergebnisse jetzt löschen?'))) return;
-              try { await api('/api/results/' + r.id, { method: 'DELETE' }); results = results.filter((x) => x.id !== r.id); drawTabs(); drawHistory(); } catch (e) { toast(e.message, 'error'); }
-            } }, icon('trash'))))))
-        : h('div.card.empty', h('div.big-emoji', icon('chart-no-axes-combined')), h('h3', 'Noch keine beendeten Sitzungen'), h('p.muted', 'Nach dem Beenden einer Sitzung stehen die Ergebnisse hier.')));
+        ? h('div.hist-list', stagger(shown.map(row)))
+        : h('div.card.empty', h('div.big-emoji', icon('chart-no-axes-combined')), h('h3', 'Noch keine beendeten Sitzungen'), h('p.muted', 'Nach dem Beenden einer Sitzung stehen die Ergebnisse hier.')),
+    ].filter(Boolean));
   }
   const alive = () => filesPane.isConnected;
   function show() {
@@ -3824,7 +3895,8 @@ async function dashboard() {
     ({ tab, dir } = s);
     if (tab === 'files') { lastDir = dir; setHome(dirHash(dir)); }
     drawTabs();
-    if (tab !== 'files') drawHistory(); else if (!data || filesSig() !== drawnSig) drawFiles(); else if (drawStorage) drawStorage(); // unverändert: steht noch da
+    if (swap) seenRows.clear(); // beim Öffnen des Reiters kommen die Zeilen wieder herein
+    if (tab !== 'files') { if (swap && extra.live) drawLive(...extra.live); drawHistory(); } else if (!data || filesSig() !== drawnSig) drawFiles(); else if (drawStorage) drawStorage(); // unverändert: steht noch da
     if (swap) glideTabs(from);
   }
   const loadInvites = () => api('/api/invites').then((items) => { extra.invites = items; if (alive()) drawNotes(items.length); });
@@ -3844,7 +3916,7 @@ async function dashboard() {
   if (back) slideIn(tab === 'files' ? filesPane : histPane, -18);
 
   const extras = [loadInvites().catch(() => {}), loadKiLinked(), loadLive(),
-    api('/api/results').then((rs) => { results = rs; if (alive()) { drawTabs(); drawHistory(); } }).catch(() => { results = results || []; if (alive()) drawHistory(); })];
+    loadResults().catch(() => { results = results || []; if (alive()) drawHistory(); })];
   try {
     const before = data && JSON.stringify(data);
     const [surveys, folders, dl] = await Promise.all([api('/api/surveys'), api('/api/folders').catch(() => []), api('/api/dirs').catch(() => []), window.LocalWork ? null : LocalImport.load(user)]);
@@ -7458,6 +7530,7 @@ async function editor(id) {
         headIn.addEventListener('change', () => { if (!q.title) { q.title = headIn.value = 'Gliederung'; changed({ list: false }); } });
         parts.push(...[h('label.field', h('span', 'Überschrift der Gliederung'), headIn),
           window.LocalWork ? null : agendaLook(q.map || '', survey, (v) => { if (v) q.map = v; else delete q.map; changed(); drawInspector(); }),
+          agendaMap(q) ? h('div.field.map-head', h('label.lbl-row.sub-switch', h('span', 'Titel in der Farbe der Präsentation'), switchEl(q.mapHead !== 'neutral', (on) => { if (on) delete q.mapHead; else q.mapHead = 'neutral'; changed({ list: false }); }))) : null,
           agendaMap(q) && (q.image || q.image2 || q.bg) ? h('p.muted', { style: { margin: 0 } }, 'Bilder und Hintergrundbild dieser Folie sind auf der Lernlandkarte ausgeblendet.') : null, agendaEdit()].filter(Boolean));
       } else if (isSources(q)) {
         const headIn = h('input.input', { value: plain(q.title), maxlength: 100, placeholder: 'Quellen', 'aria-label': 'Überschrift der Quellenfolie' });
@@ -7753,12 +7826,12 @@ async function editor(id) {
     function drawDesigns() {
       const q = sample();
       const cur = () => designKey(survey.design) || '';
-      const prev = (k) => miniStage(q, { theme: survey.theme, design: (cur() === k ? survey.design : k) || null });
+      const prev = (k) => miniStage(q, { theme: survey.theme, design: (cur() === k ? survey.design : freshDesign(k)) || null });
       const tiles = [['', 'Ohne Design', 'Rahmen in deiner Farbe']].concat(DESIGN_LIST).map(([k, label, sub]) => h('button.design-tile' + (cur() === k ? '.on' : ''), {
         type: 'button', 'aria-pressed': String(cur() === k), title: sub, 'data-k': k,
         onclick: () => {
           if (cur() === k) return;
-          pick(k, false);
+          pick(freshDesign(k), false);
           for (const t of tiles) { const on = t.dataset.k === k; if (on || t.matches('.on')) t.firstElementChild.replaceChildren(prev(t.dataset.k)); t.classList.toggle('on', on); t.setAttribute('aria-pressed', String(on)); } // Kacheln bleiben stehen, die Taste gleitet
           drawGround();
         },
@@ -8419,8 +8492,8 @@ async function connectDialog() {
         h('button.btn', { type: 'button', onclick: () => { close(); kiImagesDialog(); } }, 'Bilder-Ablage öffnen')),
       h('h3', { style: { margin: '18px 0 8px' } }, 'Verbundene Apps'),
       list,
-      h('p.muted', { 'data-tour': 'con.rules', style: { marginTop: '12px' } }, 'Neue Präsentationen legt die KI jederzeit an und kann sie 2 Stunden lang nachbessern. Vorhandene sieht und ändert sie nur, wenn du sie über ⋯ → „Für KI freigeben“ für 2 Stunden freigibst. ‹Schülernamen›, Antworten und Ergebnisse sieht sie nie.'),
-      h('p.adm-hint', '🔒 Datenschutz: Was du der KI im Chat schreibst, geht an den KI-Anbieter (oft in den USA). Keine Namen, Noten oder anderen persönlichen Daten von ‹Schülerinnen und Schülern› eingeben und nur KI-Dienste nutzen, die die ‹Schule› zulässt. ', h('a', { href: '/datenschutz', target: '_blank', rel: 'noopener' }, 'Datenschutzhinweise')),
+      h('p.muted', { 'data-tour': 'con.rules', style: { marginTop: '12px' } }, 'Neue Präsentationen legt die KI jederzeit an und kann sie 2 Stunden lang nachbessern. Vorhandene sieht und ändert sie nur, wenn du sie über ⋯ → „Für KI freigeben“ für 2 Stunden freigibst. Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann sie nicht abrufen.'),
+      h('p.adm-hint', '🔒 Datenschutz: An den KI-Anbieter (oft in den USA) gehen dein Chat in der KI-App, freigegebene Präsentationen (ohne Notizen) und die Bilder in der Bilder-Ablage. Dort dürfen keine Namen, Noten oder anderen persönlichen Daten von ‹Schülerinnen und Schülern› stehen. Nutze nur KI-Dienste, die die ‹Schule› zulässt. ', h('a', { href: '/datenschutz#ki', target: '_blank', rel: 'noopener' }, 'Was die KI sieht und darf')),
     ];
   }, { wide: true, tour: 'connect', x: true });
 }

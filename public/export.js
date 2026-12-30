@@ -504,10 +504,10 @@ async function downloadPdf(r, onProgress) {
 
 /** Export-Knöpfe (PDF + Excel) mit Fortschritt; getResults() liefert die Ergebnisse */
 function exportButtons(getResults) {
-  const pdfBtn = h('button.btn', { type: 'button', title: 'Ergebnisfolien als PDF (genau wie auf dem Beamer)' }, '⤓ PDF');
-  const xlsBtn = h('button.btn', { type: 'button', title: 'Alle Zahlen als Excel-Tabelle (.xlsx)' }, '⤓ Excel');
+  const pdfBtn = h('button.btn', { type: 'button', title: 'Ergebnisfolien als PDF (genau wie auf dem Beamer)' }, icon('download'), h('span', 'PDF'));
+  const xlsBtn = h('button.btn', { type: 'button', title: 'Alle Zahlen als Excel-Tabelle (.xlsx)' }, icon('download'), h('span', 'Excel'));
   pdfBtn.onclick = async () => {
-    const label = pdfBtn.textContent;
+    const label = [...pdfBtn.childNodes];
     pdfBtn.disabled = true;
     try {
       const r = await getResults();
@@ -515,7 +515,7 @@ function exportButtons(getResults) {
     } catch (e) {
       console.error(e);
       toast(e && /security|tainted|insecure/i.test(String(e.message || e.name)) ? 'Dieser Browser erlaubt den PDF-Export nicht – bitte Chrome, Edge oder Firefox nutzen.' : (e && e.message) || 'PDF konnte nicht erstellt werden.');
-    } finally { pdfBtn.disabled = false; pdfBtn.textContent = label; }
+    } finally { pdfBtn.disabled = false; pdfBtn.replaceChildren(...label); }
   };
   xlsBtn.onclick = async () => {
     xlsBtn.disabled = true;

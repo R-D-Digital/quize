@@ -846,10 +846,13 @@ const DESIGN_LIST = [
 /** Designs mit mehreren Hintergründen: [gespeicherter Schlüssel, Name, data-ground]. Der Schlüssel beginnt mit dem Design, der erste je Design ist die Vorgabe */
 const GROUNDS = [['legende', 'Pierre', ''], ['legende-holz', 'Bois', 'holz'], ['legende-ruine', 'Ruine', 'ruine'], ['legende-karte', 'Carte au trésor', 'karte'],
   ['pixel', 'Monde de jeu', ''], ['pixel-abenteuer', 'Aventure', 'abenteuer'], ['pixel-konsole', 'Console', 'konsole'], ['pixel-karte', 'Carte du monde', 'karte']];
-/** „Legende“ gibt es auf jedem Hintergrund auch mit Kristallrahmen: Dann endet der gespeicherte Schlüssel auf „-kristall“ (legende-kristall, legende-holz-kristall …) */
-const CRYSTAL = '-kristall';
-const hasCrystal = (d) => /^legende(-[a-z]+)?-kristall$/.test(d || '');
-const groundKey = (d) => (hasCrystal(d) ? d.slice(0, -CRYSTAL.length) : d);
+/** Rahmen von „Legende“, auf jedem Hintergrund: [data-frame, Name]. Der gespeicherte Schlüssel endet darauf (legende-kristall, legende-holz-schlicht …), ohne Endung = Edelstein */
+const FRAMES = [['schlicht', 'Sobre'], ['', 'Pierre précieuse'], ['kristall', 'Cristal']];
+const frameOf = (d) => /^legende(?:-[a-z]+)?-(kristall|schlicht)$/.exec(d || '')?.[1] || '';
+const withFrame = (ground, frame) => ground + (frame ? '-' + frame : '');
+/** Schlüssel, wenn ein Design neu gewählt wird: „Legende“ beginnt mit dem Rahmen „Schlicht“. Gespeichertes „legende“ bleibt Edelstein */
+const freshDesign = (k) => (k === 'legende' ? withFrame(k, 'schlicht') : k);
+const groundKey = (d) => (frameOf(d) ? d.slice(0, -frameOf(d).length - 1) : d);
 /** Frühere Designs: gespeicherte Umfragen bekommen statt „Farbe“ die „Pinnwand“ und statt „Schiefer“ die „Legende“ */
 const designKey = (d) => (d === 'farbe' ? 'pinnwand' : d === 'schiefer' ? 'legende' : GROUNDS.some((g) => g[0] === groundKey(d)) ? d.split('-')[0] : d);
 const setDesign = (el, design) => {
@@ -857,19 +860,20 @@ const setDesign = (el, design) => {
   if (DESIGN_LIST.some((d) => d[0] === k)) el.dataset.design = k; else delete el.dataset.design;
   const ground = GROUNDS.find((g) => g[0] === groundKey(design))?.[2];
   if (ground) el.dataset.ground = ground; else delete el.dataset.ground;
-  if (hasCrystal(design)) el.dataset.frame = 'kristall'; else delete el.dataset.frame;
+  if (frameOf(design)) el.dataset.frame = frameOf(design); else delete el.dataset.frame;
 };
-/** Wahl des Hintergrunds unter den Design-Kacheln, nur bei „Legende“ und „PixelArt“ (sonst null), bei „Legende“ dazu der Schalter für den Rahmen */
+/** Wahl des Hintergrunds unter den Design-Kacheln, nur bei „Legende“ und „PixelArt“ (sonst null), bei „Legende“ dazu die Wahl des Rahmens */
 const groundPick = (design, onPick) => {
-  const own = GROUNDS.filter((g) => g[0].split('-')[0] === designKey(design)), crystal = hasCrystal(design);
+  const own = GROUNDS.filter((g) => g[0].split('-')[0] === designKey(design)), frame = frameOf(design);
   const cur = own.some((g) => g[0] === groundKey(design)) ? groundKey(design) : own[0]?.[0];
   return !own.length ? null : h('div.ground-pick', h('span', 'Arrière-plan'),
     h('div.seg', { role: 'group', 'aria-label': 'Arrière-plan' }, own.map(([k, label]) => {
       const on = k === cur;
-      return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => onPick(k + (crystal ? CRYSTAL : '')) }, label);
+      return h('button' + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), onclick: () => onPick(withFrame(k, frame)) }, label);
     })),
-    cur.startsWith('legende') ? h('label.frame-pick', h('span', 'Cadre de cristal'), h('span.switch', h('input', { type: 'checkbox', role: 'switch', checked: crystal,
-      onchange: (e) => { const at = e.currentTarget.closest('.ground-pick').parentNode; onPick(cur + (crystal ? '' : CRYSTAL)); at.querySelector('.frame-pick input')?.focus({ preventScroll: true }); } /* wird neu gezeichnet: Tastatur bleibt am Schalter */ }), h('i'))) : null);
+    cur.startsWith('legende') ? h('div.frame-pick', h('span', 'Cadre'),
+      h('div.seg', { role: 'group', 'aria-label': 'Cadre' }, FRAMES.map(([k, label]) => h('button' + (k === frame ? '.on' : ''), { type: 'button', 'aria-pressed': String(k === frame),
+        onclick: (e) => { const at = e.currentTarget.closest('.ground-pick').parentNode; onPick(withFrame(cur, k)); at.querySelector('.frame-pick .on')?.focus({ preventScroll: true }); } /* wird neu gezeichnet: Tastatur bleibt an der Wahl */ }, label)))) : null);
 };
 // ---- Design „PixelArt“: Landschaften aus Pixeln in der gewählten Farbe
 /** Zeichnet die vier Welten in fester Pixelgröße und liefert je Welt und Farbe eine CSS-Regel ([data-px]) mit Farbtönen (--p-…) und Bildern (--px-…).
@@ -2339,20 +2343,26 @@ const agendaMap = (q) => !!(LearnMaps.on && q.layout === 'agenda' && q.map && q.
 /** Themen als Orte auf dem Weg einer Landschaft: Bild in ganzer Größe, je Thema Plakette mit Nummer und Schild. Maße in Bildpunkten des
  *  Bilds (1920 × 1080), style.css rechnet sie auf die Bühne um. Die Bilder und das Aussehen der Schilder kommen vom Design (.gm-…) */
 function mapAgenda(q) {
-  const items = q.agenda, n = items.length, land = q.map, paint = (box) => {
+  // Bild der Landschaft; „schlicht“ zeichnet plain-maps.js über den Folienhintergrund, in der Liste (list) ohne Weg
+  const ground = (box, R, style, list) => {
+    const bg = box.querySelector('.gm-bg'), plain = map === 'schlicht';
+    bg.className = `gm-bg ${map}-${R.far ? 'weit' : 'nah'}`; box.classList.toggle('plain', plain);
+    if (plain) PlainMaps.paint(bg, style, R, list);
+  };
+  const items = q.agenda, n = items.length, map = q.map /* gemerkt: „Liste“ löscht q.map, während noch gemessen wird */, paint = (box) => {
     if (box.closest('.map-list')) return paint.list(box);
-    const style = box.closest('[data-design]')?.dataset.design || '', R = MapRoutes.route(style, land, n);
+    const style = box.closest('[data-design]')?.dataset.design || '', R = MapRoutes.route(style, map, n);
     const k = sizeOf(q.textSize), M = { W: 1920, H: 1080, s: 1, r: MapRoutes.wide(style), l: 3, ...(R.far ? n > 9 ? { m: 114, b: 384, f: 33 } : { m: 124, b: 440, f: 36 } : n <= 3 ? { m: 206, b: 430, f: 46 } : { m: 180, b: 332, f: 39 }) };
     MapRoutes.place(R, n, M);
-    box.querySelector('.gm-bg').className = `gm-bg ${land}-${R.far ? 'weit' : 'nah'}`;
+    ground(box, R, style);
     for (const [key, v] of Object.entries({ m: M.m, b: M.b, f: M.f * k })) box.style.setProperty('--u' + key, v);
     [...box.querySelectorAll('.gm-spot')].forEach((li, i) => { li.style.setProperty('--px', R.spots[i][0].toFixed(1)); li.style.setProperty('--py', R.spots[i][1].toFixed(1)); });
     paint.fit(box);
   };
   // Handy und Tablet hochkant (student.js): Schilder als Liste über der Landschaft. Reicht der Platz nicht, wird der Rahmen höher (Handy) oder alles etwas kleiner
   paint.list = (box) => {
-    const frame = box.closest('.map-list'), list = box.querySelector('.s-agenda'), fixed = !!frame.closest('.tab-full'), W = box.clientWidth, wide = W > box.clientHeight * 1.2;
-    box.querySelector('.gm-bg').className = `gm-bg ${land}-${n <= 5 ? 'nah' : 'weit'}`;
+    const frame = box.closest('.map-list'), list = box.querySelector('.s-agenda'), fixed = !!frame.closest('.tab-full'), W = box.clientWidth, wide = W > box.clientHeight * 1.2, style = box.closest('[data-design]')?.dataset.design || '';
+    ground(box, MapRoutes.route(style, map, n), style, true);
     box.style.setProperty('--cols', !wide || n < 4 ? 1 : n < 9 ? 2 : 3);
     const low = () => list.scrollHeight - list.clientHeight;
     for (let z = 1; z > .55; z -= .04) { box.style.setProperty('--z', z.toFixed(2)); if (low() <= 1 || (!fixed && z < .93)) break; }
@@ -2361,6 +2371,14 @@ function mapAgenda(q) {
   // Lange Wörter bleiben ganz (Schrift kleiner), Schilder am unteren Rand rücken ins Bild. Gemessen ohne die Verkleinerung der Vorschaubilder
   paint.fit = (box) => {
     const H = box.clientHeight, sk = Math.max(box.clientWidth / 1920, H / 1080);
+    // Titel so groß wie möglich, aber nie über einer Plakette: aus den Maßen gerechnet, damit laufende Einblendungen nicht stören
+    const head = box.querySelector('.s-mhead'), W = box.clientWidth, m = parseFloat(box.style.getPropertyValue('--um')) * sk * .76, spot0 = box.querySelector('.gm-spot');
+    head.style.removeProperty('--ht');
+    if (spot0 && getComputedStyle(spot0).position === 'absolute') {
+      const at = [...box.querySelectorAll('.gm-spot')].map((li) => [W / 2 + (parseFloat(li.style.getPropertyValue('--px')) - 960) * sk, H / 2 + (parseFloat(li.style.getPropertyValue('--py')) - 540) * sk - m]);
+      const over = () => { const w = head.offsetWidth / 2 + m, low = head.offsetTop + head.offsetHeight + 10 * sk; return at.some(([x, y]) => Math.abs(x - W / 2) < w && y < low); };
+      for (let k = 1; over() && k > .45;) { k -= .04; head.style.setProperty('--ht', k.toFixed(2)); }
+    }
     for (const li of box.querySelectorAll('.gm-spot')) {
       const name = li.querySelector('.gm-name'), t = name.firstChild;
       name.style.removeProperty('--nf');
@@ -2563,7 +2581,7 @@ function slideView(q, { placeholder, zoomable, animate, stepped } = {}) {
     const items = q.agenda || [], onMap = agendaMap(q) && mapAgenda(q);
     if (onMap) {
       el.className = 'slide l-agenda s-mapped gmx';
-      el.append(...onMap.nodes, h('div.s-mhead.gm-name', title || h('h2.s-h', 'Plan')));
+      el.append(...onMap.nodes, h('div.s-mhead.gm-name' + (q.mapHead === 'neutral' ? '.neutral' : ''), title || h('h2.s-h', 'Plan')));
       // Weg und Plätze hängen vom Design der Bühne ab: rechnen, sobald die Folie darin hängt (vor dem ersten Bild)
       if (typeof ResizeObserver === 'function') new ResizeObserver(() => onMap.paint(el)).observe(el); else requestAnimationFrame(() => onMap.paint(el));
     }
