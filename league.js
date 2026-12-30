@@ -18,6 +18,9 @@
  * - Nach dem Ende: Antworten zu einzelnen Fragen sind sofort weg, der Verlauf der Durchläufe nach 24 Stunden. Tabellen und
  *   Bestwerte (mit Spitznamen) bleiben 2 Tage: für die Lehrkraft ganz, für Spieler ab 24 Stunden nur die eigene Zeile.
  *   Danach wird alles gelöscht. So kommt auch an sein Ergebnis, wer am Ende nicht verbunden war.
+ * - Fehlerheft (L.errors, vom Host eingeschaltet, sonst wird nichts erhoben): je Person und Frage nur „offen“ oder „verbessert“ und die Anzahl
+ *   der Fehlversuche. Bei Multiple Choice steht dabei, welche falsche Möglichkeit zuletzt gewählt war (für die mögliche Fehlvorstellung; die Person selbst sieht sie erst nach dem Ende),
+ *   aber nur, solange die Frage offen ist. Eine Uhrzeit gibt es nicht. Sehen dürfen es nur die Person selbst und der Host. Ausschalten löscht alles.
  */
 const path = require('path');
 
@@ -31,7 +34,7 @@ const FEED = 100;
 const NO_LEVEL = -1; // Quizze ohne Stufen: eine einzige Tabelle
 
 module.exports = function league(app) {
-  const { route, auth, send, str, int, id, safeEqual, limited, sseOpen, sseSend, sseAll, scored, LEVEL_NAMES } = app;
+  const { route, auth, send, str, int, id, safeEqual, limited, sseOpen, sseSend, sseAll, scored, errorBook, LEVEL_NAMES } = app;
   const FILE = path.join(app.DATA, 'leagues.json');
   const ENDED = path.join(app.DATA, 'leagues-ended.json'); // eigene Datei, damit laufende Spiele nicht jedes Mal alte mitschreiben
   const leagues = new Map(); // code -> Tabellen-Spiel
@@ -79,6 +82,78 @@ module.exports = function league(app) {
       }
     }
     return { pts, max, done };
+  }
+
+  // ------------------------------------------------------------ Fehlerheft: P.err = { 'sid:lv': { Frage: [Fehlversuche, 1 = offen | 0 = verbessert, gewählte falsche Möglichkeiten (nur offen)] } }
+  /** Fragen des laufenden Durchlaufs eintragen, die seit dem letzten Mal beantwortet wurden oder abgelaufen sind; end = Abgabe, Offenes zählt als nicht gelöst */
+  function book(L, P, t = trackOf(L, P), end = false) {
+    const tp = L.errors && t && t.participants.get(P.id);
+    if (!tp) return;
+    const done = tp.booked || (tp.booked = {});
+    for (const q of t.survey.questions) {
+      if (!errorBook.counts(q) || done[q.id]) continue;
+      const a = (t.answers.get(q.id) || new Map()).get(P.id), d = a ? 0 : app.selfTiming(t, tp, q).deadline;
+      if (!a && !end && !(d && Date.now() > d + app.LATE_MS)) continue;
+      done[q.id] = 1;
+      const old = P.err?.[t.lgKey]?.[q.id];
+      if (a && a.correct) { if (old && old[1]) { old[1] = 0; old.length = 2; tp.fixed = (tp.fixed || 0) + 1; } continue; }
+      if (!P.err) P.err = {};
+      if (!P.err[t.lgKey]) P.err[t.lgKey] = {};
+      const wrong = errorBook.picks(q, a);
+      P.err[t.lgKey][q.id] = [(old ? old[0] : 0) + 1, 1, ...(wrong.length ? [wrong] : [])];
+    }
+    L.dirty = true;
+  }
+  /** Ein- und ausschalten. Beim Einschalten zählt nur, was danach beantwortet wird; beim Ausschalten wird alles gelöscht */
+  function setErrors(L, on) {
+    if (!!L.errors === on) return;
+    if (on) L.errors = true; else delete L.errors;
+    for (const P of L.players.values()) { delete P.err; if (P.last) delete P.last.err; }
+    for (const t of L.tracks.values()) for (const tp of t.participants.values()) {
+      delete tp.fixed; delete tp.booked;
+      if (on) { tp.booked = {}; for (const q of t.survey.questions) if (t.answers.get(q.id)?.has(tp.id) || (scored(q) && app.selfTiming(t, tp, q).deadline && Date.now() > app.selfTiming(t, tp, q).deadline)) tp.booked[q.id] = 1; }
+    }
+  }
+  const openIn = (P, key) => Object.values(P.err?.[key] || {}).reduce((n, e) => n + e[1], 0);
+  const errSum = (P) => { let open = 0, fixed = 0; for (const m of Object.values(P.err || {})) for (const e of Object.values(m)) if (e[1]) open++; else fixed++; return { open, fixed }; };
+  /** Fehlerheft in der Reihenfolge der Quizze, je Quiz und Stufe eine Gruppe; line(Schlüssel, Frage, Nummer) liefert die Zeile oder null */
+  function errList(L, line) {
+    const out = [];
+    for (const v of L.surveys) for (const lv of L.tiers) {
+      if (!v.versions[lv]) continue;
+      const items = errorBook.numbered(v.versions[lv].survey.questions).map(({ q, no }) => line(tkey(v.sid, lv), q, no)).filter(Boolean);
+      if (items.length) out.push({ sid: v.sid, lv, title: v.title, name: lvName(lv), items });
+    }
+    return out;
+  }
+  /** einer Person: Offenes zuerst. Dazu die gewählte falsche Möglichkeit, für den Host auch die mögliche Fehlvorstellung */
+  function errsOf(L, P, opts) {
+    const list = errList(L, (key, q, no) => { const e = P.err?.[key]?.[q.id]; return e ? errorBook.item(q, no, { n: e[0], open: !!e[1], wrong: e[2] || [] }, opts) : null; });
+    for (const g of list) g.items.sort((a, b) => b.open - a.open || a.no - b.no);
+    return list;
+  }
+  /** für die ganze Gruppe ohne Namen: bei wie vielen eine Frage offen bzw. verbessert ist, häufigste zuerst */
+  function errsAll(L) {
+    return errList(L, (key, q, no) => {
+      const x = { open: 0, fixed: 0, tally: new Map() };
+      for (const P of L.players.values()) {
+        const e = P.err?.[key]?.[q.id];
+        if (!e) continue;
+        if (!e[1]) { x.fixed++; continue; }
+        x.open++;
+        for (const i of e[2] || []) x.tally.set(i, (x.tally.get(i) || 0) + 1);
+      }
+      return x.open + x.fixed ? errorBook.row(q, no, x) : null;
+    }).map((g) => ({ ...g, items: errorBook.rank(g.items) }));
+  }
+
+  /** Personen, die schon etwas beantwortet haben */
+  const activeIn = (L) => [...L.players.values()].filter((p) => Object.keys(p.best || {}).length || Object.keys(p.err || {}).length).length;
+  /** Diagnose über alle Quizze: offene Fehler mit Fehlvorstellung, für eine Person oder alle ohne Namen */
+  function slipsOf(L, P) {
+    const qs = L.surveys.flatMap((v) => L.tiers.filter((lv) => v.versions[lv]).flatMap((lv) => errorBook.numbered(v.versions[lv].survey.questions).map(({ q }) => ({ key: tkey(v.sid, lv), q }))));
+    const wrong = (p) => qs.map(({ key, q }) => [q, p.err?.[key]?.[q.id]]).filter(([, e]) => e && e[1] && e[2]).map(([q, e]) => [q, e[2]]);
+    return errorBook.sourced(P ? errorBook.slipsOne(qs.map((x) => x.q), wrong(P)) : errorBook.slipsAll(qs.map((x) => x.q), [...L.players.values()].map(wrong), activeIn(L)), L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey)));
   }
 
   // ------------------------------------------------------------ Wertung
@@ -132,9 +207,11 @@ module.exports = function league(app) {
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => [lv, { max: x.max, q: x.q }])) })),
       players: [...L.players.values()].map((P) => ({
         id: P.id, name: P.name, avatar: P.avatar || null, joinedAt: P.joinedAt, tier: P.tier, best: P.best,
+        ...(L.errors ? { errs: errSum(P).open } : {}),
         online: (L.studentClients.get(P.id) || new Set()).size > 0, cur: P.cur ? { sid: P.cur.sid, lv: P.cur.lv, ...progress(L, P) } : null,
       })),
       tables: tabs,
+      errors: !!L.errors, ...(app.errorsOff(L.teacherId) ? { errorsOff: true } : {}),
       feed: L.feed,
     };
   }
@@ -157,11 +234,12 @@ module.exports = function league(app) {
       tier: P.tier,
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => {
         const b = P.best[v.sid] && P.best[v.sid][lv];
-        return [lv, { q: x.q, max: x.max, best: b ? { pts: b.pts, tries: b.tries } : null }];
+        return [lv, { q: x.q, max: x.max, best: b ? { pts: b.pts, tries: b.tries } : null, ...(L.errors ? { open: openIn(P, tkey(v.sid, lv)) } : {}) }];
       })) })),
       table,
       attempt: P.cur ? { sid: P.cur.sid, lv: P.cur.lv, title: (L.surveys.find((v) => v.sid === P.cur.sid) || {}).title || '', name: lvName(P.cur.lv) } : null,
       last: P.last || null,
+      ...(L.errors ? { errs: { ...errSum(P), ...(isOpen(L) ? {} : { list: errsOf(L, P, { solved: true, own: true }), slips: slipsOf(L, P) }) } } : {}),
     };
   }
   /** tabs = tables(L), wenn schon berechnet (beim Verteilen an viele Handys nur einmal nötig) */
@@ -196,7 +274,7 @@ module.exports = function league(app) {
   function hooksFor(L) {
     return {
       pushTeacher: () => pushTeacher(L),
-      pushStudent: (pid) => pushStudent(L, pid),
+      pushStudent: (pid) => { const P = L.players.get(pid); if (P) book(L, P); pushStudent(L, pid); }, // auch bei Zeitablauf
     };
   }
   function pushTeacher(L) {
@@ -246,6 +324,8 @@ module.exports = function league(app) {
   function finish(L, P, t) {
     const { sid, lv } = P.cur;
     const { pts, max } = tally(t, P.id);
+    book(L, P, t, true);
+    const err = L.errors ? { open: openIn(P, t.lgKey), fixed: t.participants.get(P.id)?.fixed || 0 } : null;
     const now = Date.now();
     const v = L.surveys.find((x) => x.sid === sid);
     if (!P.best[sid]) P.best[sid] = {};
@@ -260,7 +340,7 @@ module.exports = function league(app) {
     const gain = improved ? worth(pts, lv, P.tier) - (old ? worth(old.pts, lv, P.tier) : 0) : 0; // Zuwachs in der eigenen Tabelle
     const ev = { id: ++L.evSeq, at: now, pid: P.id, name: P.name, avatar: P.avatar || null, sid, title: v ? v.title : '', lv, pts, max, best: improved, prev: old ? old.pts : null, from: null, gain };
     addEvent(L, ev);
-    P.last = { ...ev, from, w: weight(lv, P.tier), rank: me ? me.rank : 0, n: tb ? tb.rows.length : 0, tier: P.tier };
+    P.last = { ...ev, from, w: weight(lv, P.tier), rank: me ? me.rank : 0, n: tb ? tb.rows.length : 0, tier: P.tier, ...(err ? { err } : {}) };
     L.lastActivity = now;
     pushTeacher(L);
     pushMenus(L);
@@ -272,7 +352,7 @@ module.exports = function league(app) {
     for (const P of L.players.values()) {
       const t = trackOf(L, P);
       if (t && t.participants.has(P.id) && tally(t, P.id).done) finish(L, P, t);
-      else { if (t) clearRun(t, P.id); P.cur = null; }
+      else { book(L, P, t); if (t) clearRun(t, P.id); P.cur = null; }
     }
     for (const t of L.tracks.values()) app.clearSelfTimers(t);
     L.tracks.clear();
@@ -287,7 +367,7 @@ module.exports = function league(app) {
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
   function serialize(L) {
     return {
-      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, ...(isOpen(L) ? {} : { keep: keepUntil(L) }), rev: L.rev || 0,
+      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), ...(L.errors ? { errors: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, ...(isOpen(L) ? {} : { keep: keepUntil(L) }), rev: L.rev || 0,
       tiers: L.tiers, surveys: L.surveys, evSeq: L.evSeq, feed: L.feed, lastActivity: L.lastActivity,
       players: [...L.players.values()],
       tracks: [...L.tracks.values()].filter((t) => t.participants.size).map((t) => ({ key: t.lgKey, parts: [...t.participants.values()], answers: [...t.answers].map(([qid, m]) => [qid, [...m]]) })),
@@ -422,7 +502,7 @@ module.exports = function league(app) {
     if (!tiers.length) return send(res, 400, { error: 'In den gewählten Stufen gibt es keine Quizfragen.' });
     const now = Date.now();
     const L = {
-      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}), ...(body.maps === true && app.mapsOn() ? { maps: true } : {}),
+      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}), ...(body.maps === true && app.mapsOn() ? { maps: true } : {}), ...(body.errors === true && !app.errorsOff(teacher.id) ? { errors: true } : {}),
       createdAt: now, endsAt: now + minutes * 60e3, phase: 'open', endedAt: 0, tiers, surveys, players: new Map(), tracks: new Map(),
       teacherClients: new Set(), studentClients: new Map(), feed: [], evSeq: 0, lastActivity: now, dirty: true,
     };
@@ -443,6 +523,13 @@ module.exports = function league(app) {
     sseSend(res, teacherState(L));
     req.on('close', () => L.teacherClients.delete(res));
   });
+  /** Fehlerheft: mit ?pid= für eine Person, sonst für alle zusammen ohne Namen */
+  route('GET', '/api/leagues/:code/errors', auth((req, res, { teacher, params, query }) => {
+    const L = mine(teacher, params.code), pid = str(query.get('pid'), 40);
+    if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
+    const P = pid ? L.players.get(pid) : null;
+    send(res, 200, { ...(L.errors && !pid ? { all: activeIn(L) } : {}), list: !L.errors || (pid && !P) ? [] : P ? errsOf(L, P, { solved: true, host: true }) : errsAll(L), slips: !L.errors || (pid && !P) ? [] : slipsOf(L, P) });
+  }));
   route('POST', '/api/leagues/:code/control', auth((req, res, { teacher, params, body }) => {
     const L = mine(teacher, params.code);
     if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
@@ -452,6 +539,15 @@ module.exports = function league(app) {
         Object.assign(L, styleOf(body, L));
         if (typeof body.maps === 'boolean') L.maps = body.maps && app.mapsOn();
         L.dirty = true;
+        pushTeacher(L);
+        pushStudents(L);
+        break;
+      }
+      case 'errors': {
+        if (typeof body.on !== 'boolean') return send(res, 400, { error: 'Unbekannte Aktion' });
+        if (body.on && app.errorsOff(L.teacherId)) return send(res, 403, { error: 'Das Fehlerheft ist in deiner Organisation abgeschaltet.' });
+        setErrors(L, body.on);
+        save(); // Ausgeschaltet: auch aus der Datei
         pushTeacher(L);
         pushStudents(L);
         break;
@@ -548,6 +644,7 @@ module.exports = function league(app) {
     if (!t) return send(res, 409, { error: isOpen(L) ? 'Wähle zuerst ein Quiz.' : 'Das Spiel ist beendet.' });
     const r = app.submitAnswer(t, P.id, body);
     if (r.error) return send(res, 400, r);
+    book(L, P, t);
     L.lastActivity = Date.now();
     pushTeacher(L);
     send(res, 200, { ok: true, state: studentState(L, P) });
@@ -587,6 +684,7 @@ module.exports = function league(app) {
     const v = L.surveys.find((x) => x.sid === sid);
     if (!v || !v.versions[lv]) return send(res, 404, { error: 'Dieses Quiz gibt es hier nicht.' });
     const old = trackOf(L, P);
+    book(L, P, old);
     if (old) clearRun(old, P.id);
     const t = L.tracks.get(tkey(sid, lv)) || makeTrack(L, sid, lv);
     clearRun(t, P.id);
@@ -600,12 +698,21 @@ module.exports = function league(app) {
     for (const r of L.studentClients.get(P.id) || []) sseSend(r, st);
     send(res, 200, { ok: true, state: st });
   });
+  /** eigenes Fehlerheft; die Lösungen kommen erst nach dem Ende dazu */
+  route('POST', '/api/s/:code/lg-errors', (req, res, { params, body }) => {
+    const L = leagues.get(params.code);
+    const P = player(L, body.pid, body.token);
+    if (!P) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
+    if (limited('lge:' + P.id, 30, 60e3)) return send(res, 429, { error: 'Langsam :)' });
+    send(res, 200, { list: L.errors ? errsOf(L, P, { solved: !isOpen(L), own: !isOpen(L) }) : [], slips: L.errors && !isOpen(L) ? slipsOf(L, P) : [] });
+  });
   /** Quiz abbrechen (zählt nicht) bzw. Ergebnis-Anzeige schließen */
   route('POST', '/api/s/:code/lg-quit', (req, res, { params, body }) => {
     const L = leagues.get(params.code);
     const P = player(L, body.pid, body.token);
     if (!P) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
     const t = trackOf(L, P);
+    book(L, P, t);
     if (t) clearRun(t, P.id);
     P.cur = null;
     if (body.seen) P.last = null;
@@ -619,6 +726,12 @@ module.exports = function league(app) {
     /** Sperren (moderation.js): Präsentationen hinter einem Code; laufende Spiele mit einer gesperrten beenden */
     decksOf: (code) => (leagues.get(code)?.surveys || []).map((v) => v.sid),
     endDeck: (sid) => { for (const L of leagues.values()) if (L.surveys.some((v) => v.sid === sid)) endLeague(L); },
+    /** Organisation hat das Fehlerheft abgeschaltet: Gesammeltes in allen Spielen ihrer Mitglieder löschen */
+    dropErrors() {
+      let n = 0;
+      for (const L of leagues.values()) if (app.errorsOff(L.teacherId)) { if (L.errors) { setErrors(L, false); L.dirty = true; pushStudents(L); n++; } pushTeacher(L); }
+      if (n) save(); // auch aus der Datei
+    },
     hostOf: (code) => leagues.get(code)?.teacherId,
     langOf: (code) => leagues.get(code)?.lang,
     has: (code) => leagues.has(code),

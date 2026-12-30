@@ -148,7 +148,7 @@ lockZoom(true);
 window.addEventListener('message',e=>{if(e.source===player.contentWindow&&e.data?.demoTask)resetZoom()});
 player.onload=paint;
 paint();
-function loadDemo(){player.src='quiz/player.es.html?v=f112e69d1c'+location.hash}
+function loadDemo(){player.src='quiz/player.es.html?v=d042d7840e'+location.hash}
 window.addEventListener('pageshow',e=>{if(e.persisted)loadDemo()});
 window.addEventListener('pagehide',()=>player.removeAttribute('src'));
 loadDemo();

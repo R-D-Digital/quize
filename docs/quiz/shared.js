@@ -799,6 +799,24 @@ function rich(tag, text, block = false) {
   return el;
 }
 /** Text ohne Formatierungszeichen (für Tooltips, Listen, Dateinamen) */
+/** Fehlerheft des Tabellen-Spiels als Liste: offene Fragen mit ✕, verbesserte durchgestrichen mit ✓. meta(Eintrag) = Zusatz unter der Frage, fold: Lösung erst nach einem Klick */
+/** Eigene mögliche Fehlvorstellungen, für die Person selbst */
+function errSlipsOwn(slips) {
+  if (!slips || !slips.length) return null;
+  return h('section.er-top', h('b', 'Das könnte dahinterstecken'), h('small', 'Hinweise zum Nachdenken, kein Urteil.'),
+    h('ul.er-slips', slips.map((e) => h('li' + (e.sure ? '.multi' : ''), h('span', e.m), h('small', e.hit > 1 ? `bei ${e.hit} Fragen` : 'bei 1 Frage')))));
+}
+function errBook(list, { levels, meta, fold = false, host = false } = {}) {
+  return h('div.eb', list.map((g) => h('section.eb-g', g.title ? h('h3', h('span', plain(g.title)), levels ? h('small', g.name) : null) : null,
+    h('ul', g.items.map((x) => {
+      const ok = !x.open, sol = x.sol && x.sol.length ? h('ul.eb-sol', x.sol.map((s) => rich('li', s))) : null;
+      return h('li' + (ok ? '.ok' : ''), h('i.eb-ic', { role: 'img', 'aria-label': ok ? 'verbessert' : 'offen' }, icon(ok ? 'check' : 'close')),
+        h('div.eb-t', rich(ok ? 'del' : 'b', x.t || `Frage ${x.no}`), x.gap ? h('span.eb-gap', x.gap) : null, h('small', meta(x)),
+          x.mine ? h('ul.eb-mine', x.mine.map((m) => h('li', h('small', host ? 'Gewählt: ' : 'Deine Antwort: '), m.o ? rich('span', m.o) : null, m.img ? h('img.eb-img', { src: mediaUrl(m.img), alt: '' }) : null,
+            m.m ? h('div.eb-slip', h('small', 'Mögliche Fehlvorstellung: '), m.m) : null))) : null,
+          sol ? (fold ? h('details', h('summary', 'Lösung'), sol) : h('div.eb-s', h('small', 'Lösung'), sol)) : null));
+    })))));
+}
 const plain = (t) => String(t == null ? '' : t).replace(/\$\$?([^$]+?)\$\$?/g, '$1').replace(/\*\*|_{2,}/g, (m) => (m.length > 2 && m[0] === '_' ? m : '')).replace(/(^|\s)\*(\S[^*]*?)\*/g, '$1$2');
 /** Längenklasse für automatische Schriftgröße bei langen Texten */
 const lenClass = (t, a = 70, b = 150) => { const n = plain(t).length; return n > b ? 'len-xl' : n > a ? 'len-l' : ''; };

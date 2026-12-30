@@ -46,6 +46,12 @@ function mapsRow(cur, onChange) {
     h('span.sd-opt-t', h('span.sd-opt-ic', icon('map')), h('span', 'Lernlandkarten', h('small', on ? 'Quizze als Orte auf einer Karte, Tabellen mit Landschaft' : MAPS_MISSING))), sw));
 }
 
+/** Schalter „Fehlerheft“ im Ablauf */
+function errorsRow(cur, onChange) {
+  return h('label.toggle-row.sd-opt', { 'data-tour': 'lg.errors', title: 'Ist der Schalter aus, wird dazu nichts erhoben.' },
+    h('span.sd-opt-t', h('span.sd-opt-ic', icon('clipboard-list')), h('span', 'Fehlerheft', h('small', 'merkt sich falsch beantwortete Fragen, bis sie richtig sind'))), switchEl(cur, onChange));
+}
+
 /** verbleibende Zeit: unter einem Tag als Uhr (1:05:09), sonst „2 Tage 4 Std.“ */
 function lgLeft(ms) {
   ms = Math.max(0, ms);
@@ -81,6 +87,8 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   let styleTouched = !!prefs.theme;
   let maps = prefs.maps !== false; // Lernlandkarten (Standard: an, wenn das Feature-Paket da ist)
   let mix = prefs.mix !== false; // Antworten mischen (Standard: an)
+  let errors = prefs.errors === true; // Fehlerheft (Standard: aus, dann wird nichts erhoben)
+  const withErrors = () => errors && !user?.errorsOff; // von der Organisation abgeschaltet: Die gemerkte Wahl bleibt, gilt aber nicht
   let lang = Lang.list.includes(prefs.lang) ? prefs.lang : '';
   const langBtn = langChoice(lang, (l) => { lang = l; }, 'lg.lang');
   let step = 1;
@@ -176,7 +184,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     const next = h('button.btn.primary', { type: 'button', onclick: () => go2(step + 1), disabled: !ready(), title: why() }, 'Weiter ', icon('arrowRight'));
     if (step === 1) {
       foot.replaceChildren(
-        known ? h('button.btn', { 'data-tour': 'lg.quick', type: 'button', onclick: () => start(), disabled: !ready(), title: why() || `Mit der letzten Wahl starten: ${lgDur(minutes)}${mix ? ', Antworten gemischt' : ''}` }, playIcon(), ' Sofort starten') : h('span'),
+        known ? h('button.btn', { 'data-tour': 'lg.quick', type: 'button', onclick: () => start(), disabled: !ready(), title: why() || `Mit der letzten Wahl starten: ${lgDur(minutes)}${mix ? ', Antworten gemischt' : ''}${withErrors() ? ', mit Fehlerheft' : ''}` }, playIcon(), ' Sofort starten') : h('span'),
         h('div.sd-foot-r', next));
     } else {
       foot.replaceChildren(
@@ -192,7 +200,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
       nm ? [icon('tag'), nm, dot()] : null,
       icon('library'), ` ${n} ${n === 1 ? 'Quiz' : 'Quizze'}`, dot(),
       t[0] === -1 ? '1 Tabelle' : [t.map((l) => lvSig(l)), ` ${t.length} ${t.length === 1 ? 'Tabelle' : 'Tabellen'}`],
-      step === 3 ? [dot(), icon('timer'), lgDur(minutes), mix ? [dot(), icon('shuffle')] : null] : null,
+      step === 3 ? [dot(), icon('timer'), lgDur(minutes), mix ? [dot(), icon('shuffle')] : null, withErrors() ? [dot(), icon('clipboard-list')] : null] : null,
       h('span.sd-edit', 'ändern'));
   }
   function go2(n) {
@@ -221,7 +229,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
         h('h3', 'Optionen'),
         h('div.sd-opts', h('label.toggle-row.sd-opt', { 'data-tour': 'lg.mix', title: 'Die Antworten der Quizfragen stehen bei jedem Durchlauf an anderer Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' },
           h('span.sd-opt-t', h('span.sd-opt-ic', icon('shuffle')), h('span', 'Antworten mischen', h('small', 'bei jedem Durchlauf neu'))),
-          switchEl(mix, (v) => { mix = v; }))));
+          switchEl(mix, (v) => { mix = v; })), user?.errorsOff ? null : errorsRow(errors, (v) => { errors = v; })));
       drawHead(); drawFoot();
     } else {
       autoStyle();
@@ -245,8 +253,8 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     try {
       const picks = {};
       for (const s of chosen()) if (hasLv(s) && mode === 'plain') { picks[s.id] = pick[s.id]; store.set('ms:lvl:' + s.id, pick[s.id]); } // Stufe je Präsentation merken (wie beim Sitzungsstart)
-      store.set('ms:lgPrefs', { minutes, mix, maps, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
-      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }), maps: maps && LearnMaps.on } });
+      store.set('ms:lgPrefs', { minutes, mix, errors, maps, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
+      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }), maps: maps && LearnMaps.on, ...(withErrors() ? { errors: true } : {}) } });
       close();
       go('#/league/' + r.code);
     } catch (e) { toast(e.message, 'error'); drawFoot(); }
@@ -298,6 +306,8 @@ async function leagueHost(code) {
     return [
       [icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog],
       [icon('palette'), 'Design ändern …', styleDialog],
+      ...(st && st.errors ? [[icon('clipboard-list'), 'Fehlerheft ansehen', () => { rView = 'errors'; setMode('report'); }], [icon('close'), 'Fehlerheft ausschalten …', async () => { if (await confirmBox('Fehlerheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Fehlerheft ausgeschaltet und gelöscht', 'ok'); } }]]
+        : st && !ended && !st.errorsOff ? [[icon('clipboard-list'), 'Fehlerheft einschalten', async () => { await ctl('errors', { on: true }); toast('Fehlerheft ist an. Es zählt, was ab jetzt beantwortet wird.', 'ok'); }]] : []),
       [icon('qr'), 'QR-Code groß', bigQr],
       [icon('fullscreen'), 'Vollbild', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }],
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
@@ -672,11 +682,22 @@ async function leagueHost(code) {
   // ---- Auswertung: je Spieler/in das beste Ergebnis je Quiz und Stufe
   let rq = '', rsort = 'table';
   const rSearch = h('input.input', { type: 'search', placeholder: 'Name suchen …', 'aria-label': 'Name suchen' });
-  rSearch.addEventListener('input', () => { rq = rSearch.value.trim().toLowerCase(); drawReport(); });
-  const rTable = h('div.lg-rep-wrap');
-  reportEl.append(h('div.lg-rep-bar', rSearch,
-    h('label.lg-rep-sort', h('span.muted', 'Sortieren'), (() => { const s = h('select.input', h('option', { value: 'table' }, 'nach Tabelle und Platz'), h('option', { value: 'name' }, 'nach Name'), h('option', { value: 'total' }, 'nach Punkten')); s.addEventListener('change', () => { rsort = s.value; drawReport(); }); return s; })()),
-    h('button.btn', { type: 'button', onclick: () => exportXlsx(), title: 'Auswertung als Excel-Tabelle (.xlsx)' }, '⤓ Excel')), rTable);
+  rSearch.addEventListener('input', () => { rq = rSearch.value.trim().toLowerCase(); errs?.search(rq); drawReport(); });
+  // Umschalter „Ergebnisse | Fehlerheft“ (nur mit eingeschaltetem Fehlerheft)
+  let rView = 'results', errs = null, errSig = '', errT = 0;
+  const rTable = h('div.lg-rep-wrap'), errBox = h('div.lg-rep-err', { hidden: true }), rSwitch = h('div.lg-rep-switch', { hidden: true });
+  const drawSwitch = () => rSwitch.replaceChildren(seg([['results', 'Ergebnisse'], ['errors', 'Fehlerheft']], rView, (v) => { rView = v; rSig = ''; drawReport(); }));
+  cleanup.push(() => clearTimeout(errT));
+  /** Fehlerheft in der Auswertung; bei neuen Antworten lädt es höchstens alle 2 Sekunden nach */
+  function drawErrors() {
+    const sig = JSON.stringify(st.players.map((p) => [p.id, p.name, p.errs]));
+    if (!errs) { errs = errPanel(`/api/leagues/${code}/errors`, { levels: st.levels, title: () => st.title, people: () => st.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, open: p.errs || 0 })) }); errs.search(rq); errBox.replaceChildren(errs.el); errSig = sig; return; }
+    if (sig === errSig || errT) return;
+    errT = setTimeout(() => { errT = 0; if (!errs || !root.isConnected) return; errSig = JSON.stringify(st.players.map((p) => [p.id, p.name, p.errs])); errs.refresh(); }, 2000);
+  }
+  const rSort = h('label.lg-rep-sort', h('span.muted', 'Sortieren'), (() => { const s = h('select.input', h('option', { value: 'table' }, 'nach Tabelle und Platz'), h('option', { value: 'name' }, 'nach Name'), h('option', { value: 'total' }, 'nach Punkten')); s.addEventListener('change', () => { rsort = s.value; drawReport(); }); return s; })());
+  reportEl.append(h('div.lg-rep-bar', rSwitch, rSearch, rSort,
+    h('button.btn', { type: 'button', onclick: () => exportXlsx(), title: 'Auswertung als Excel-Tabelle (.xlsx)' }, '⤓ Excel')), rTable, errBox);
   /** Spalten: je Quiz die Stufen, die es im Spiel hat */
   const columns = () => st.surveys.flatMap((s) => st.tiers.filter((t) => s.lv[t.lv]).map((t) => ({ sid: s.sid, lv: t.lv, max: s.lv[t.lv].max })));
   /** Anteil, mit dem die Stufe lv in der Tabelle der Person zählt (wie weight in league.js) */
@@ -730,6 +751,11 @@ async function leagueHost(code) {
   }
   function drawReport() {
     if (mode !== 'report' || !st) return;
+    if (!st.errors) { rView = 'results'; errs = null; errBox.replaceChildren(); }
+    if (rSwitch.hidden === !!st.errors || rSwitch.dataset.v !== rView) { rSwitch.hidden = !st.errors; rSwitch.dataset.v = rView; drawSwitch(); }
+    const inErrs = rView === 'errors';
+    rTable.hidden = rSort.hidden = inErrs; errBox.hidden = !inErrs;
+    if (inErrs) { drawErrors(); return; }
     const cols = columns();
     const rows = reportRows();
     // Nur neu aufbauen, wenn sich etwas Sichtbares geändert hat (der Stand kommt auch bei jeder Antwort)
@@ -773,11 +799,13 @@ async function leagueHost(code) {
     root.append(bg);
   }
   function standDialog(pid) {
-    const title = h('h2.lg-pd-h'), body = h('div.lg-ps');
-    let sig = '';
+    const title = h('h2.lg-pd-h'), body = h('div.lg-ps'), errsAt = h('div');
+    let sig = '', seen = null;
     const draw = () => {
       const p = st.players.find((x) => x.id === pid), place = p && placeOf(p);
       if (!place) return false; // inzwischen entfernt
+      const n = st.errors ? p.errs || 0 : -1;
+      if (n !== seen) { seen = n; const next = personErrors(pid); errsAt.replaceChildren(...[next].filter(Boolean)); }
       const tier = st.tiers.find((t) => t.lv === p.tier);
       const now = JSON.stringify([p, place, st.surveys, tier]);
       if (now === sig) return true;
@@ -803,13 +831,20 @@ async function leagueHost(code) {
       return true;
     };
     if (!draw()) return;
-    const close = modal((shut) => [title, body,
+    const close = modal((shut) => [title, h('div.lg-ps-scroll', body, errsAt),
       h('div.row-between', { style: { marginTop: '16px' } },
         h('button.btn.lg-pw-b', { type: 'button', onclick: () => { shut(); playerDialog(pid); } }, 'Details ansehen'),
         h('button.btn.primary.qr-close', { type: 'button', onclick: shut }, 'Schließen')),
     ], { x: true, onClose: () => { standBox = null; tablesEl.querySelector(`.lg-row[data-pid="${CSS.escape(pid)}"]`)?.focus({ preventScroll: true }); } });
     skinned(body);
     standBox = { draw, close };
+  }
+  /** Fehlerheft einer Person, unter ihren Ergebnissen */
+  function personErrors(pid) {
+    if (!st.errors) return null;
+    const box = h('section.lg-pd-err', h('h3', 'Fehlerheft'), h('p.muted', 'Wird geladen …'));
+    api(`/api/leagues/${code}/errors?pid=${encodeURIComponent(pid)}`).then((r) => box.lastChild.replaceWith(errPerson(r, st.levels)), (e) => { box.lastChild.textContent = e.message; });
+    return box;
   }
   function playerDialog(pid) {
     const p = st.players.find((x) => x.id === pid);
@@ -828,7 +863,7 @@ async function leagueHost(code) {
             h('small', b ? `${b.tries}× trainiert · ${new Date(b.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'nicht trainiert'),
             b && weightOf(p, t.lv) < 1 ? h('small.lg-share', `zählt ${share(weightOf(p, t.lv))} % = ${lgN(Math.round(b.pts * weightOf(p, t.lv)))}`) : null,
             h('i', { 'aria-hidden': 'true' }));
-        }))))), list),
+        }))))), list.append(...[personErrors(pid)].filter(Boolean)), list),
       h('div.row-between', { style: { marginTop: '16px' } },
         h('button.btn.danger.lg-pw-b', { type: 'button', onclick: async () => { if (await removePlayer(p)) close(); } }, 'Entfernen'),
         h('button.btn.primary.qr-close', { type: 'button', onclick: close }, 'Schließen')),
@@ -838,10 +873,10 @@ async function leagueHost(code) {
   function exportXlsx() {
     const cols = columns();
     const H = { s: 1 };
-    const head = ['Spieler/in', 'Tabelle', 'Platz', /*@title*/'Punkte', 'Höchstpunkte', ...cols.map((c) => plain(st.surveys.find((s) => s.sid === c.sid).title) + (st.levels ? ` (${lgName(c.lv)})` : ''))].map((v) => ({ v, s: H.s }));
-    const rows = reportRows().map(({ p, place }) => [p.name, p.tier != null ? lgName(p.tier) : '–', place ? place.rank : '', place ? place.score : '', place ? place.max : '',
+    const head = ['Spieler/in', 'Tabelle', 'Platz', /*@title*/'Punkte', 'Höchstpunkte', ...(st.errors ? ['Offene Fehler'] : []), ...cols.map((c) => plain(st.surveys.find((s) => s.sid === c.sid).title) + (st.levels ? ` (${lgName(c.lv)})` : ''))].map((v) => ({ v, s: H.s }));
+    const rows = reportRows().map(({ p, place }) => [p.name, p.tier != null ? lgName(p.tier) : '–', place ? place.rank : '', place ? place.score : '', place ? place.max : '', ...(st.errors ? [p.errs || 0] : []),
       ...cols.map((c) => { const b = p.best[c.sid] && p.best[c.sid][c.lv]; return b ? `${b.pts}/${b.max} · ${pctOf(b.pts, b.max)} %${weightOf(p, c.lv) < 1 ? ` (zählt ${share(weightOf(p, c.lv))} %)` : ''}` : ''; })]);
-    const sheets = [{ name: 'Auswertung', cols: [22, 14, 8, 9, 13, ...cols.map(() => 18)], freeze: 3, rows: [[{ v: `${plain(st.title)} – Tabellen-Spiel`, s: 3 }], [new Date(st.createdAt).toLocaleString('de-DE') + (st.phase === 'ended' ? ' · beendet' : ' · läuft')], head, ...rows] }];
+    const sheets = [{ name: 'Auswertung', cols: [22, 14, 8, 9, 13, ...(st.errors ? [13] : []), ...cols.map(() => 18)], freeze: 3, rows: [[{ v: `${plain(st.title)} – Tabellen-Spiel`, s: 3 }], [new Date(st.createdAt).toLocaleString('de-DE') + (st.phase === 'ended' ? ' · beendet' : ' · läuft')], head, ...rows] }];
     for (const t of st.tables) {
       const meta = st.tiers.find((x) => x.lv === t.lv);
       sheets.push({ name: st.levels ? 'Tabelle ' + meta.name : 'Tabelle', cols: [8, 22, 10, 12, 24], freeze: 1, rows: [['Platz', 'Spieler/in', /*@title*/'Punkte', 'Quizze', ...(st.levels ? ['davon aus leichteren Stufen'] : [])].map((v) => ({ v, s: 1 })),

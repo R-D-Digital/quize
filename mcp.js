@@ -425,6 +425,11 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         },
       },
     },
+    misconceptions: {
+      type: 'array', maxItems: 40,
+      description: 'Sammlung der Fehlvorstellungen dieser Präsentation (meist 3 bis 6), nur fachdidaktisch belegte, nichts ausdenken. Lege sie zuerst fest und nenne in den Fragen bei "misconceptions" die id. Thematisiere wichtige möglichst in 2–3 Fragen, eine Frage reicht aber auch. Bei Änderungen weglassen, um die Sammlung zu behalten.',
+      items: { type: 'object', required: ['id', 'text', 'source'], properties: { id: { type: 'string', maxLength: 16 }, text: { type: 'string', maxLength: 160, description: 'Fachdidaktisch benannte Denkweise in einem kompakten Satz' }, source: { type: 'string', maxLength: 400, description: 'Fachdidaktische Quelle, in der du sie bei der Recherche gefunden hast (Autor: Titel, Jahr, Link). Nie erfinden, ohne Beleg wird der Eintrag entfernt' } } },
+    },
     sources: {
       type: 'array', maxItems: app.MAX_SOURCES,
       description: 'Weitere Quellen neben den Bildern (Bücher, Artikel, Webseiten) als Text, Text mit Link oder nur Link. Erscheinen auf einer Folie mit layout "sources". Nur echte Quellen nennen. Bei Änderungen vollständig angeben oder zum Beibehalten weglassen.',
@@ -480,6 +485,10 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         anyOf: [{ type: 'array', items: { type: 'integer', minimum: 0 } }, { type: 'number' }, { type: 'boolean' }],
         description: 'quiz: Liste der Indizes der richtigen Optionen (ab 0); truefalse: true (wahr) oder false (falsch); estimate: die richtige Zahl; group: je Karte der Index ihrer Gruppe (ab 0)',
       },
+      aim: { type: 'string', maxLength: 300, description: 'Bei allen Aufgaben mit Punkten angeben: didaktischer Zweck in einem Satz. Sieht nur die ‹Lehrkraft:Konto›' },
+      insights: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 160 }, description: 'Bei allen Aufgaben mit Punkten angeben: 1–3 kurze Aspekte, was sich an den Antworten erkennen lässt' },
+      misconceptions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 160 }, description: 'Fehlvorstellungen hinter falschen Antworten: ids aus der Sammlung "misconceptions" der Präsentation (oder genau derselbe Text). quiz und truefalse: misconceptions[i] gehört zur Antwort i (truefalse: zuerst Wahr, dann Falsch), "" bei richtigen und bei zufälligen Antworten ohne Zusammenhang. gap, match, group, ranking, estimate: höchstens eine, dazu das Erkennungszeichen in sign' },
+      sign: { type: 'string', maxLength: 160, description: 'Nur gap, match, group, ranking, estimate und nur zusammen mit einer Fehlvorstellung: der eine falsche Teil der Antwort, an dem man sie erkennt. gap "1 → Wort" (in Lücke 1 steht das Wort einer anderen Lücke), match "Eintrag → falscher Partner", group "Karte → falsche Gruppe", ranking "zuerst → danach" (verdreht), estimate "12" oder "10–20" (falscher Bereich ohne die Lösung). Texte genau wie in der Aufgabe' },
       unit: { type: 'string', description: 'estimate: Einheit, z. B. "m" oder "Jahr"' },
       decimals: { type: 'integer', description: 'estimate: Nachkommastellen (0–3)' },
       time: { type: 'integer', description: 'Sekunden für Aufgaben mit Punkten (0 = ohne Zeit; bei gap, match, group, ranking und quiz mit multi am besten weglassen, dann passt die Zeit zur Zahl der Karten)' },
@@ -515,6 +524,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     required: ['type'],
   };
 
+  const unproven = (gone) => (gone.length ? [`Fehlvorstellungen ohne Beleg entfernt: ${gone.slice(0, 6).map((t) => `„${t}“`).join(', ')}. Nur mit einer wirklich gefundenen fachdidaktischen Quelle in "source" wieder aufnehmen, sonst weglassen.`] : []);
   const TOOLS = [
     {
       name: 'get_authoring_guide',
@@ -639,7 +649,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       description: 'Fügt einer vorhandenen Präsentation neue Folien oder Fragen hinzu (am Ende oder ab Position "position", gezählt ab 1). Für "sec" vorhandene IDs aus get_presentation nutzen. Neue Abschnitte über update_presentation anlegen.',
       inputSchema: {
         type: 'object',
-        properties: { id: { type: 'string' }, items: { type: 'array', items: ITEM, minItems: 1, maxItems: 60 }, position: { type: 'integer', minimum: 1 } },
+        properties: { id: { type: 'string' }, misconceptions: appearance.misconceptions, items: { type: 'array', items: ITEM, minItems: 1, maxItems: 60 }, position: { type: 'integer', minimum: 1 } },
         required: ['id', 'items'],
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -881,7 +891,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     if (name === 'get_presentation') {
       const s = app.loadSurveys(tid)[String(a.id || '')];
       if (!aiUntil(s)) return noAccess();
-      const out = { id: s.id, title: s.title, theme: s.theme, design: s.design, ...(s.levels ? { levels: true } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.sources ? { sources: s.sources } : {}), questions: withLevelNames(s.questions) };
+      const out = { id: s.id, title: s.title, theme: s.theme, design: s.design, ...(s.levels ? { levels: true } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.sources ? { sources: s.sources } : {}), ...(s.misconceptions ? { misconceptions: s.misconceptions } : {}), questions: withLevelNames(s.questions) };
       return { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out };
     }
     if (['create_presentation', 'update_presentation', 'add_items'].includes(name)) {
@@ -895,15 +905,16 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         if (!Array.isArray(a.questions) || !a.questions.length) return toolError('"questions" fehlt oder ist leer.');
         if (Object.keys(app.loadSurveys(tid)).length >= 500) return toolError('Das Konto hat schon 500 Präsentationen. Bitte erst alte löschen.');
         const design = /^legende(-(holz|ruine|karte))?$/.test(a.design) ? a.design + '-schlicht' : a.design; // Vorgabe wie in der Oberfläche
-        const body = { title: a.title, theme: a.theme, design, outline: a.outline, sources: a.sources, questions: a.questions };
+        const body = { title: a.title, theme: a.theme, design, outline: a.outline, sources: a.sources, misconceptions: a.misconceptions, questions: a.questions };
         const error = outlineError(body.outline, body.questions);
         if (error) return toolError(error);
         noNotes(body.questions);
+        const gone = ki.sourcedOnly(body, body.questions);
         ki.sortStops(body.questions, app.videoFields);
         const check = ki.checkVideos(body.questions, app.videoFields);
         if (check.errors.length) return videoError(check.errors);
         ki.arrangeQuizOptions(body.questions.filter(isNew));
-        const hints = [...check.hints, ...ki.qualityHints(body.questions, app.normalizeQuestion)];
+        const hints = [...unproven(gone), ...check.hints, ...ki.qualityHints(body.questions, app.normalizeQuestion, body.misconceptions)];
         const warnings = [...resolveUploads(tid, body.questions), ...await app.absorbMedia(body)];
         const all = app.loadSurveys(tid);
         // Selbst Angelegtes darf die KI 2 Stunden lang nachbessern (in der Übersicht sichtbar und widerrufbar)
@@ -915,6 +926,8 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const old = app.loadSurveys(tid)[String(a.id || '')];
       if (!aiUntil(old)) return noAccess();
       let questions;
+      if (Array.isArray(a.misconceptions)) a.misconceptions = [...a.misconceptions];
+      const gone = Array.isArray(submitted) ? ki.sourcedOnly(a, submitted, (old.misconceptions || []).map((x) => x.text)) : [];
       if (name === 'update_presentation') {
         if (!Array.isArray(a.questions) || !a.questions.length) return toolError('"questions" fehlt oder ist leer.');
         // Bei verkürzten Änderungen vorhandene Zuordnungen und Einstellungen erhalten.
@@ -926,7 +939,9 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           if (!o) return q;
           if (q.type === 'keep') return { ...o };
           const keep = o.notes ? { notes: o.notes } : {};
-          for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
+          for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart', 'aim', 'insights']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
+          // Fehlvorstellungen gehören zu ihren Antworten: nur behalten, solange diese gleich sind
+          if (o.misconceptions && q.misconceptions === undefined && ['type', 'options', 'correct', 'text', 'pairs', 'groups'].every((k) => q[k] === undefined || JSON.stringify(q[k]) === JSON.stringify(o[k]))) Object.assign(keep, { misconceptions: o.misconceptions, ...(o.sign ? { sign: o.sign } : {}) });
           // Titel der Bilder gehört zum Bild: nur behalten, solange es dasselbe ist
           const same = (k) => q[k] === o[k] && JSON.stringify(q[k === 'image' ? 'optionImages' : k]) === JSON.stringify(o[k === 'image' ? 'optionImages' : k]);
           for (const [k, t] of [['image', 'creditTitle'], ['image2', 'credit2Title'], ['optionImages', 'optionCredits']]) if (o[t] && q[t] === undefined && same(k)) keep[t] = o[t];
@@ -944,7 +959,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         questions = [...old.questions.slice(0, at), ...items, ...old.questions.slice(at)];
       }
       // Quiz mit Stufen bleibt gestuft (Elemente ohne "level" landen in „mittel“)
-      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, questions };
+      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, misconceptions: [...(Array.isArray(a.misconceptions) ? a.misconceptions : []), ...(a.misconceptions === undefined || name === 'add_items' ? old.misconceptions || [] : [])], questions };
       if (name === 'update_presentation') {
         if (a.design !== undefined) body.design = a.design;
         if (a.outline !== undefined) body.outline = a.outline;
@@ -957,7 +972,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const before = new Map(old.questions.map((q) => [q.id, q]));
       const check = ki.checkVideos(questions, app.videoFields, (q) => { const o = q.id && before.get(q.id); return !!o && o.at === q.at && o.video === q.video; });
       if (check.errors.length) return videoError(check.errors);
-      const hints = (submitted.some((q) => q && app.normalizeQuestion(q).type === 'video' || q && q.at != null) ? check.hints : []).concat(ki.qualityHints(name === 'add_items' ? a.items : questions, app.normalizeQuestion));
+      const hints = unproven(gone).concat(submitted.some((q) => q && app.normalizeQuestion(q).type === 'video' || q && q.at != null) ? check.hints : []).concat(ki.qualityHints(name === 'add_items' ? a.items : questions, app.normalizeQuestion, name === 'add_items' ? a.misconceptions : body.misconceptions));
       const warnings = [...resolveUploads(tid, questions), ...await app.absorbMedia(body)];
       const all = app.loadSurveys(tid);
       if (!aiUntil(all[old.id])) return noAccess(); // inzwischen gelöscht oder Freigabe beendet

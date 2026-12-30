@@ -55,7 +55,7 @@ function lgPlay(sid, lv, told = false) {
   }
   go();
 }
-/** Quiz abbrechen (Leiste über dem Quiz) */
+/** Quiz abbrechen (Menü am Namen, solange ein Quiz läuft) */
 function lgQuit() {
   lgSheet('Quiz abbrechen?', 'Dieser Durchlauf zählt dann nicht. Dein bisheriger Bestwert bleibt.', 'Abbrechen', () => lgCall('lg-quit'), '.danger');
 }
@@ -67,15 +67,6 @@ function lgBack() {
   lgLv = L.levels ? L.last.lv : null;
   return lgCall('lg-quit', { seen: true });
 }
-/** Leiste im Quiz: welches Quiz, welche Stufe, abbrechen */
-function lgAttemptBar() {
-  const a = state.lg.attempt;
-  return h('div.lg-att', { style: { ...lgVars(a.lv) } },
-    state.lg.levels ? lgSig(a.lv) : h('span', '🏆'),
-    h('span.lg-att-t', h('b', a.title), state.lg.levels ? h('small', a.name) : null),
-    h('button.lg-att-x', { type: 'button', onclick: lgQuit, 'aria-label': 'Quiz abbrechen' }, icon('close')));
-}
-
 // ------------------------------------------------------------ Bildschirme
 function lgRender() {
   const lg = state.lg;
@@ -93,25 +84,27 @@ const lgN = (n) => Number(n || 0).toLocaleString('de-DE'); // Punkte mit Tausend
 const lgPct = (a, b) => (b ? Math.max(0, Math.min(1, a / b)) : 0);
 /** Rang als runde Plakette (Gold/Silber/Bronze für die ersten drei mit Punkten) */
 const lgRank = (rank, score) => h('b.lg-rk' + (rank <= 3 && score > 0 ? '.m' + rank : ''), String(rank));
+/** Rang als runder Ring wie bei den Quizzen: innen der Platz (Gold/Silber/Bronze), außen der Anteil an den möglichen Punkten */
+const lgPlace = (rank, score, max, more = null) => lgRing(lgPct(score, max), [h('b', String(rank)), more], '.lg-place' + (rank <= 3 && score > 0 ? '.m' + rank : ''));
 /** Anteil, mit dem eine leichtere Stufe in der eigenen Tabelle zählt, als Zahl für „… %“ */
 const lgShare = (w) => (w * 100).toLocaleString('de-DE');
 /** Fortschrittsring (Anteil p), innen ein Text */
 const lgRing = (p, inner, cls = '') => h('span.lg-ring' + cls, { style: { '--p': p.toFixed(3) } }, h('span', inner));
 
-/** eigene Tabelle (Ausschnitt: Spitze und die Plätze um einen herum) */
-function lgTableCard(final = false) {
+/** eigene Tabelle (Ausschnitt: Spitze und die Plätze um einen herum): Kopf und Zeilen */
+function lgTableParts(final = false) {
   const tb = state.lg.table;
-  if (!tb) return null;
   const t = lgTier(tb.lv);
   const rows = [];
   tb.rows.forEach((r, i) => {
     if (i && r.pos - tb.rows[i - 1].pos > 1) rows.push(h('div.lg-tr-sep', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))); // Lücke im Ausschnitt
-    rows.push(h('div.lg-tr' + (r.rank <= 3 && r.score > 0 ? '.r' + r.rank : '') + (r.id === me.pid ? '.me' : ''), { style: { '--i': i } }, lgRank(r.rank, r.score), avatar(r.name, r.avatar), h('span.lg-tr-n', r.name), h('strong', lgN(r.score)), h('i.lg-bar', { style: { '--pct': lgPct(r.score, tb.max).toFixed(3) }, 'aria-hidden': 'true' })));
+    rows.push(h('div.lg-tr' + (r.rank <= 3 && r.score > 0 ? '.r' + r.rank : '') + (r.id === me.pid ? '.me' : ''), { style: { '--i': i } }, final ? lgPlace(r.rank, r.score, tb.max) : lgRank(r.rank, r.score), avatar(r.name, r.avatar), h('span.lg-tr-n', r.name), h('strong', lgN(r.score)), final ? null : h('i.lg-bar', { style: { '--pct': lgPct(r.score, tb.max).toFixed(3) }, 'aria-hidden': 'true' })));
   });
-  return h('section.lg-board', { style: { ...lgVars(tb.lv) } },
+  return [
     h('div.lg-board-h', state.lg.levels ? lgSig(tb.lv) : h('span', '🏆'), h('b', state.lg.levels ? `Tabelle ${t.name}` : 'Tabelle'), h('small', `${final ? 'Endstand · ' : ''}${tb.n} ${tb.n === 1 ? 'Person' : 'Personen'}`)),
-    h('div.lg-board-rows', rows));
+    h('div.lg-board-rows', rows)];
 }
+const lgTableCard = () => (state.lg.table ? h('section.lg-board', { style: { ...lgVars(state.lg.table.lv) } }, lgTableParts()) : null);
 
 /** Quizze einer Stufe als Karten: Fortschrittsring (Bestwert), Titel, Spielen/Nochmal */
 function lgSurveyRows(lv) {
@@ -124,7 +117,8 @@ function lgSurveyRows(lv) {
       lgRing(p, b ? Math.round(p * 100) + '%' : '–'),
       h('div.lg-q-t', rich('b', s.title),
         h('small', `${x.q} ${x.q === 1 ? 'Frage' : 'Fragen'} · bis ${lgN(x.max)} Punkte`),
-        b ? h('small.lg-q-best', '⭐ ', h('b', lgN(b.pts)), ` Bestwert${b.tries > 1 ? ` · ${b.tries}× trainiert` : ''}`) : h('small.lg-q-best.none', 'noch nicht trainiert')),
+        b ? h('small.lg-q-best', '⭐ ', h('b', lgN(b.pts)), ` Bestwert${b.tries > 1 ? ` · ${b.tries}× trainiert` : ''}`) : h('small.lg-q-best.none', 'noch nicht trainiert'),
+        x.open ? h('small.lg-q-open', icon('close'), x.open === 1 ? '1 Frage offen' : `${x.open} Fragen offen`) : null),
       h('button.lg-q-go' + (b ? '.again' : ''), { type: 'button', onclick: go, 'aria-label': (b ? 'Nochmal trainieren: ' : 'Trainieren: ') + plain(s.title) }, b ? icon('reset') : icon('play')));
   });
 }
@@ -146,7 +140,7 @@ function lgHero() {
 /** Übersicht: Zeit, eigene Tabelle, Stufen (bzw. ohne Stufen direkt die Quizze) */
 function lgHome() {
   const lg = state.lg;
-  const key = 'lg:home:' + JSON.stringify([lg.tier, lg.table, lg.surveys, lg.endsAt, lg.title]);
+  const key = 'lg:home:' + JSON.stringify([lg.tier, lg.table, lg.surveys, lg.endsAt, lg.title, lg.errs]);
   setScreen(key, () => {
     const sumAt = (lv) => lg.surveys.reduce((s, v) => s + (v.lv[lv] && v.lv[lv].best ? v.lv[lv].best.pts : 0), 0);
     const tiles = lg.levels ? lg.tiers.map((t, i) => {
@@ -166,6 +160,7 @@ function lgHome() {
     return shell(h('div.lg-home.screen-in',
       lgHero(),
       lgTableCard(),
+      lgErrBtn(lg.errs, '.wide'),
       h('h2.lg-h', lg.levels ? 'Stufen' : 'Quizze'),
       lg.levels ? h('div.lg-lvs', tiles) : h('div.lg-qs', lgSurveyRows(lg.tiers[0].lv)),
       lg.levels ? h('p.lg-note', '⬆ Startest du ein Quiz in einer höheren Stufe, kommst du sofort in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null,
@@ -198,6 +193,25 @@ function lgList(lv) {
 const LG_THEMES = [['ozean', '', '#2f6fe4', '#4aa3f0'], ['wald', '', '#17934a', '#69b83e'], ['gelb', '', '#f0bf14', '#ee9a22'], ['bordeaux', '', '#dc3030', '#ee7a3a']];
 const lgResTheme = (st) => (st.lg && !st.lg.attempt && !st.lg.ended && st.phase !== 'ended' && st.lg.levels && st.lg.last && LG_THEMES[st.lg.last.lv]) || null;
 
+/** Fehlerheft (nur, wenn der Host es eingeschaltet hat): Zusatz je Frage */
+const lgErrMeta = (x) => (x.n === 1 ? '1 Fehlversuch' : `${x.n} Fehlversuche`);
+const lgErrSum = (e) => [e.fixed ? `${e.fixed} verbessert` : '', e.open ? `${e.open} offen` : ''].filter(Boolean).join(' · ');
+/** Knopf zum Fehlerheft; ohne Einträge null. e = { open, fixed } */
+const lgErrBtn = (e, cls = '', open = lgErrSheet) => (e && (e.open || e.fixed) ? h('button.lg-err' + cls, { type: 'button', onclick: () => open() }, icon('clipboard-list'), h('span', 'Fehlerheft: ', h('b', lgErrSum(e))), icon('next')) : null);
+/** Fehlerheft als Blatt; only = { sid, lv } zeigt nur ein Quiz */
+async function lgErrSheet(only) {
+  let list, slips;
+  try { ({ list, slips } = await api(`/api/s/${me.code}/lg-errors`, { body: { pid: me.pid, token: me.token } })); } catch (e) { toast(e.message, 'error'); return; }
+  if (only) list = list.filter((g) => g.sid === only.sid && g.lv === only.lv);
+  const bg = h('div.sheet-bg'), close = () => bg.remove();
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Fehlerheft' }, h('b', 'Fehlerheft'),
+    h('p', 'Beantwortest du eine Frage später richtig, wird sie durchgestrichen. Diese Liste sehen nur du und die ‹Lehrkraft›.'),
+    list.length ? h('div.er-own', only ? null : errSlipsOwn(slips), errBook(list, { levels: state.lg.levels, meta: lgErrMeta })) : h('p', 'Hier ist nichts offen.'),
+    h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));
+  document.body.append(bg);
+}
+
 /** Ergebnis eines Durchlaufs: Punkte im Kreis, Bestwert, ggf. Aufstieg. Alles in der Farbe der Stufe (lgResTheme), Kreis und Hinweis im Ton des Designs (--rg) */
 function lgResult() {
   const L = state.lg.last;
@@ -209,11 +223,12 @@ function lgResult() {
     const ring = h('div.lg-res-ring', { style: { '--p': lgPct(L.pts, L.max).toFixed(3) } }, h('div', num, h('small', `von ${lgN(L.max)}`)));
     requestAnimationFrame(() => countUp(num, L.pts, { ms: 900, group: true }));
     return shell(h('div.s-center.screen-in.lg-res' + (up ? '.up' : ''), { style: lgVars(L.lv) },
-      h('p.lg-res-k', rich('span', L.title), state.lg.levels ? ` · ${lgTier(L.lv).name}` : ''),
+      h('p.lg-res-k', rich('b', L.title), state.lg.levels ? h('small', lgSig(L.lv), lgTier(L.lv).name) : null),
       ring,
       h('h2', L.best ? (L.prev == null ? 'Geschafft!' : 'Neuer Bestwert! 🎉') : 'Nicht ganz …'),
-      L.best && L.prev == null ? null : h('p', L.best ? `Vorher: ${lgN(L.prev)}` : `Dein Bestwert bleibt ${lgN(L.prev)} von ${lgN(L.max)}. Es zählt immer das beste Ergebnis.`),
+      L.best && L.prev == null ? null : h('p', L.best ? `Vorher: ${lgN(L.prev)}` : `Dein Bestwert bleibt ${lgN(L.prev)}.`),
       up ? h('div.lg-res-up', '⬆ Aufgestiegen: ', h('b', lgTier(L.from).name), ' → ', h('b', tier.name), '!') : first && state.lg.levels ? h('div.lg-res-up', 'Du stehst jetzt in der Tabelle ', h('b', tier.name), '.') : L.w < 1 ? h('div.lg-res-up', L.gain > 0 ? `+${lgN(L.gain)} Punkte in „${tier.name}“ (zählt ${lgShare(L.w)} %)` : `Zählt in „${tier.name}“ zu ${lgShare(L.w)} %.`) : null,
+      lgErrBtn(L.err, '', () => lgErrSheet(L)),
       h('div.lg-res-btns',
         lgBackBtn('.primary.big'),
         h('button.btn', { type: 'button', onclick: () => lgPlay(L.sid, L.lv) }, icon('reset'), ' Nochmal'))));
@@ -224,25 +239,61 @@ function lgResult() {
   }
 }
 
-/** Ende: Endstand der eigenen Tabelle und alle Bestwerte */
+/** Liste, die in ihrer Karte scrollt: wo es weitergeht, läuft sie weich aus. Die eigene Zeile steht beim Öffnen und nach dem Drehen in der Mitte */
+function lgFade(box) {
+  const set = () => { box.style.setProperty('--fo', box.scrollTop > 6 ? '26px' : '0px'); box.style.setProperty('--fu', box.scrollHeight - box.clientHeight - box.scrollTop > 6 ? '30px' : '0px'); };
+  box.addEventListener('scroll', set, { passive: true });
+  const mine = box.querySelector('.me');
+  new ResizeObserver(() => { if (mine) box.scrollTop = mine.offsetTop - box.offsetTop - (box.clientHeight - mine.offsetHeight) / 2; set(); }).observe(box);
+}
+/** Umschalter „Tabelle | Quizze“ über zwei Seiten nebeneinander: Tippen oder wischen. pages = [[Beschriftung, Inhalt], …] */
+function lgSwipe(pages) {
+  if (pages.length === 1) return [pages[0][1]];
+  const view = h('div.lg-pages', pages.map(([, body], i) => { body.inert = i > 0; return body; }));
+  const tabs = pages.map(([label], i) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(!i), onclick: () => { mark(i); view.scrollTo({ left: i * view.clientWidth, behavior: prefersReducedMotion() ? 'instant' : 'smooth' }); vibrate(8); } }, label));
+  const mark = (at) => { tabs.forEach((x, i) => x.setAttribute('aria-selected', String(i === at))); bar.style.setProperty('--at', at); pages.forEach(([, body], i) => { body.inert = i !== at; }); };
+  const bar = h('div.lg-sw', { role: 'tablist', style: { '--n': pages.length, '--at': 0 } }, tabs);
+  let end = 0; // erst nach dem Wischen umstellen, sonst springt die Markierung beim Tippen zurück
+  view.addEventListener('scroll', () => { clearTimeout(end); end = setTimeout(() => mark(Math.round(view.scrollLeft / (view.clientWidth || 1))), 90); }, { passive: true });
+  return [bar, view];
+}
+/** Frist und „Vom Gerät entfernen“ stehen auf Knopfdruck in einem Blatt */
+function lgKeepSheet() {
+  const bg = h('div.sheet-bg'), close = () => bg.remove(), g = me;
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.append(h('div.sheet.lg-sheet', { role: 'dialog', 'aria-label': 'Dein Ergebnis' }, h('b', 'Dein Ergebnis'),
+    h('p', `Dein Ergebnis wird am ${lgWhenGone(state.lg.keepUntil)} gelöscht. Bis dahin kannst du es auf diesem Gerät wieder ansehen.`),
+    h('div.lg-sheet-btns', h('button.btn.ghost.lg-drop', { type: 'button', onclick: () => { close(); lgRemove(g, () => leave('', '', true)); } }, icon('trash'), ' Vom Gerät entfernen'),
+      h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));
+  document.body.append(bg);
+}
+
+/** Ende: oben das eigene Ergebnis mit den Knöpfen, darunter (nie daneben) Endstand oder Bestwerte zum Umschalten.
+ *  Alles passt auf einen Bildschirm, nur die Listen scrollen in ihrer Karte */
 function lgEnded() {
   const lg = state.lg;
   const tb = lg.table;
-  const medal = tb && tb.rank <= 3 && tb.score > 0;
-  if (setScreen('lg:end:' + JSON.stringify([tb, lg.surveys, lg.keepUntil]), () => shell(h('div.lg-home.screen-in.lg-end' + (medal ? '.winner' : ''),
-    h('div.s-center', h('div.big-emoji' + (medal ? '.medal' : ''), medal ? ['🥇', '🥈', '🥉'][tb.rank - 1] : '🏁'), h('h2', medal ? (tb.rank === 1 ? 'Platz 1 – gewonnen!' : `Platz ${tb.rank}!`) : 'Das Tabellen-Spiel ist vorbei'),
-      lg.surveys.some((s) => Object.values(s.lv).some((x) => x.best)) ? null : h('p', 'Du hast kein Ergebnis abgegeben.')),
-    lgTableCard(true),
-    h('h2.lg-h', 'Deine Bestwerte'),
-    h('div.lg-qs', lg.surveys.flatMap((s) => lg.tiers.filter((t) => s.lv[t.lv] && s.lv[t.lv].best).map((t) => {
+  const medal = tb && tb.rank <= 3 && tb.score > 0, won = medal && tb.rank === 1;
+  if (setScreen('lg:end:' + JSON.stringify([tb, lg.surveys, lg.keepUntil, lg.errs]), () => {
+    const best = lg.surveys.flatMap((s) => lg.tiers.filter((t) => s.lv[t.lv] && s.lv[t.lv].best).map((t) => {
       const x = s.lv[t.lv], p = lgPct(x.best.pts, x.max);
-      return h('div.lg-q.done', { style: { ...lgVars(t.lv) } }, lgRing(p, Math.round(p * 100) + '%'),
-        h('div.lg-q-t', rich('b', s.title), lg.levels ? h('small', t.name + (t.w < 1 ? ` · zählt ${lgShare(t.w)} %` : '')) : null,
-          h('small.lg-q-best', '⭐ ', h('b', lgN(x.best.pts)), ` / ${lgN(x.max)} Punkte`)));
-    }))),
-    h('div.s-center', lg.keepUntil && !EMBED ? h('p.keep-warn', icon('warning'), h('span', `Dein Ergebnis wird am ${lgWhenGone(lg.keepUntil)} gelöscht. Bis dahin kannst du es auf diesem Gerät wieder ansehen.`)) : null,
-      h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'),
-      lg.keepUntil && !EMBED ? h('button.btn.ghost.lg-drop', { type: 'button', onclick: () => { const g = me; lgRemove(g, () => leave('', '', true)); } }, icon('trash'), ' Vom Gerät entfernen') : null))))) {
+      return h('div.lg-tr.lg-best', { style: { ...lgVars(t.lv) } }, lgRing(p, Math.round(p * 100) + '%'),
+        h('span.lg-tr-n', rich('b', s.title), lg.levels ? h('small', lgSig(t.lv), t.name + (t.w < 1 ? ` · zählt ${lgShare(t.w)} %` : '')) : null),
+        h('span.lg-best-p', h('strong', lgN(x.best.pts)), h('small', `von ${lgN(x.max)}`)));
+    }));
+    const pages = [tb ? ['Tabelle', h('div.lg-page', lgTableParts(true))] : null, best.length ? ['Quizze', h('div.lg-page', h('div.lg-board-rows', best))] : null,
+      lg.errs?.list?.length ? ['Fehler', h('div.lg-page', h('div.lg-board-rows.lg-errs', h('p.lg-err-sum', lgErrSum(lg.errs)), errSlipsOwn(lg.errs.slips), errBook(lg.errs.list, { levels: lg.levels, meta: lgErrMeta })))] : null].filter(Boolean);
+    const vars = tb ? lgVars(tb.lv) : {};
+    for (const [, page] of pages) lgFade(page.querySelector('.lg-board-rows'));
+    return shell(h('div.lg-end.screen-in' + (medal ? '.winner' : '') + (pages.length ? '' : '.solo'),
+      h('section.lg-board.lg-fin', { style: vars },
+        tb ? h('div.lg-fin-m', { role: 'img', 'aria-label': `Platz ${tb.rank} von ${tb.n}` }, lgPlace(tb.rank, tb.score, tb.max, h('small', `von ${tb.n}`))) : h('div.lg-fin-m', { 'aria-hidden': 'true' }, '🏁'),
+        h('div.lg-fin-t', rich('small', lg.title), h('h2', won ? 'Gewonnen!' : tb ? `${lgN(tb.score)} Punkte` : 'Das Tabellen-Spiel ist vorbei'),
+          won || !tb ? h('p', tb ? `${lgN(tb.score)} Punkte` : 'Du hast kein Ergebnis abgegeben.') : null),
+        h('div.lg-fin-b', h('button.btn.primary', { type: 'button', onclick: () => leave('') }, 'Neuer Code'),
+          lg.keepUntil && !EMBED ? h('button.lg-keep', { type: 'button', onclick: lgKeepSheet }, icon('hourglass'), h('span', `Wird am ${lgWhenGone(lg.keepUntil)} gelöscht`), icon('next')) : null)),
+      pages.length ? h('section.lg-board.lg-fin-l', { style: vars }, lgSwipe(pages)) : null));
+  })) {
     if (medal) { confetti({ count: tb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
     store.del(SKEY);
     if (wakeLock) wakeLock.release().catch(() => {});

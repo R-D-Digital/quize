@@ -29,6 +29,7 @@
  *   color: '#rrggbb' (nur in der Verwaltung zu sehen, nur Admins ändern sie),
  *   logo?: { file: Bild in data/media, at, by: wer die Rechte am Bild bestätigt hat } (steht beim Laden neben dem QuizE-Logo),
  *   net?: { ips: ['192.0.2.0/24', …], login: Anmelden nur von dort, join: Beitreten zu Sitzungen nur von dort, at, by },
+ *   noErrors?: true (Fehlerheft abgeschaltet: Mitglieder und Gäste können es nicht einschalten; nur Admins ändern das; fehlt = erlaubt),
  *   guest?: { h: Hash des Schlüssels, hint?: 'ab***yz', v: Stand, at }, guestIps?: ['192.0.2.1', '2001:db8::/64'],
  *   guestCap?: Obergrenze (nur Admins; fehlt = GUEST_CAP), guestMax?: eigene Grenze (fehlt = Obergrenze) } }
  */
@@ -95,6 +96,8 @@ module.exports = function orgs(app) {
   const platformLang = () => (get(config.defaultOrg) ? langOf(get(config.defaultOrg)) : only(Object.values(db)) || Langs.clean(config.language));
   /** Konto → Sprache seiner Organisationen (verschiedene oder keine: Plattform) */
   const langFor = (tid) => only(Object.values(db).filter((o) => o.members[tid])) || platformLang();
+  /** Fehlerheft abgeschaltet? Es genügt eine Organisation des Kontos; bei Gast-Sitzungen (oid) zählt nur deren Organisation */
+  const errorsOff = (tid, oid = null) => (oid ? !!get(oid)?.noErrors : Object.values(db).some((o) => o.noErrors && o.members[tid]));
   /** Haben a und b eine Organisation gemeinsam? */
   const share = (a, b) => Object.values(db).some((o) => o.members[a] && o.members[b]);
   const byCode = (code) => { const c = String(code || '').toUpperCase(); return c ? Object.values(db).find((o) => o.code && safeEqual(o.code, c)) || null : null; };
@@ -103,6 +106,7 @@ module.exports = function orgs(app) {
     if (!o) return false;
     if (o.members[tid] !== 'lead' || role === 'lead') o.members[tid] = role;
     save();
+    if (o.noErrors) app.dropErrors(); // laufende Sitzungen des neuen Mitglieds
     return true;
   }
   function removeTeacher(tid) { let n = 0; for (const o of Object.values(db)) if (o.members[tid]) { delete o.members[tid]; n++; } if (n) save(); return n; }
@@ -219,7 +223,7 @@ module.exports = function orgs(app) {
   /** Kurzfassung; Einladungs-Code und -Link nur für Admins und Leitungen dieser Organisation */
   const summary = (o, me, req) => {
     const ids = Object.keys(o.members).filter((tid) => teachers()[tid]);
-    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
+    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), errors: !o.noErrors, count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
       ...(o.logo ? { logo: o.logo.file } : {}), ...(me.admin ? { color: o.color } : {}),
       lead: o.members[me.id] === 'lead', member: !!o.members[me.id], isDefault: config.defaultOrg === o.id,
       ...(req && canManage(me, o) ? { code: o.code, inviteUrl: inviteUrl(req, o), guestKey: !!o.guest, guestLimit: guestLimit(o.id), guestUrl: o.guest ? app.guestUrl(req, guestQr(o)) : null } : {}) };
@@ -288,10 +292,11 @@ module.exports = function orgs(app) {
   route('PUT', '/api/orgs/:id', auth((req, res, { teacher, params, body }) => {
     const o = managed(res, teacher, params.id);
     if (!o) return;
-    if ((body.isDefault != null || body.color != null || body.type != null || body.lang != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
+    if ((body.isDefault != null || body.color != null || body.type != null || body.lang != null || body.errors != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
     if (body.color != null && !/^#[0-9a-f]{6}$/i.test(body.color)) return send(res, 400, { error: 'Ungültige Farbe.' });
     if (body.type != null && !Object.hasOwn(KINDS, body.type)) return send(res, 400, { error: 'Unbekannte Art der Organisation.' });
     if (body.lang != null && !Langs.known(body.lang)) return send(res, 400, { error: 'Diese Sprache gibt es nicht.' });
+    if (body.errors != null && typeof body.errors !== 'boolean') return send(res, 400, { error: 'Ungültige Angabe.' });
     if (body.name != null) {
       const name = cleanName(body.name);
       if (!name) return send(res, 400, { error: 'Bitte einen Namen angeben.' });
@@ -301,8 +306,13 @@ module.exports = function orgs(app) {
     if (body.color != null) o.color = body.color.toLowerCase();
     if (body.type != null) o.type = body.type;
     if (body.lang != null) o.lang = body.lang;
+    if (body.errors != null && body.errors === !!o.noErrors) {
+      if (body.errors) delete o.noErrors; else o.noErrors = true;
+      konten.note(teacher.name, `Fehlerheft ${body.errors ? 'erlaubt' : 'abgeschaltet'}`, { oid: o.id });
+    }
     if (body.isDefault != null) { config.defaultOrg = body.isDefault ? o.id : config.defaultOrg === o.id ? null : config.defaultOrg; app.saveConfig(); }
     save();
+    if (body.errors === false) app.dropErrors();
     send(res, 200, detail(req, o, teacher));
   }), { limit: 4096 });
   route('DELETE', '/api/orgs/:id', adminOnly((req, res, { teacher, params }) => {
@@ -458,5 +468,5 @@ module.exports = function orgs(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
+  return { errorsOff, typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
 };

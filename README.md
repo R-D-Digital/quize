@@ -867,7 +867,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    alle 6 s weiter; eine geänderte Zeile wird kurz hervorgehoben. Wer ein Quiz startet, steht sofort in der Tabelle; am Namen zeigen Stift, Quiz und Balken
    („3/10“), woran jemand gerade arbeitet und wie weit (`activity` in `league-host.js`).
    Tabellen, Zeilen und Köpfe tragen Form und Material des gewählten Designs, die Stufenfarben sind immer dieselben wie in der
-   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=auswertung`: Auswertung in allen Designs, `--only=meldung`: Meldungen und Teilnehmerliste, `--only=ergebnis`: „Geschafft!“ am Gerät, `--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
+   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=auswertung`: Auswertung in allen Designs, `--only=meldung`: Meldungen und Teilnehmerliste, `--only=ergebnis`: „Geschafft!“ und Endstand am Gerät in sieben Größen, `--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
 3. Schüler treten mit Code/QR bei und sehen alle Stufen. Eine Stufe antippen → Liste der Quizze mit Bestwert.
    Jedes Quiz kann beliebig oft trainiert werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
    (Höchstpunkte je Frage, mit Zeitabzug); die Höchstpunktzahl einer Stufe ist die Summe aller Quizfragen.
@@ -906,6 +906,23 @@ Versuche, angefangene nicht. Die Auswertung bleibt danach 2 Tage abrufbar, Host 
 wieder) und wird dann samt Namen gelöscht (`KEEP_MS` in `league.js`). Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
 30 Quizze. Daten: `data/leagues.json`, beendete Spiele in
 `data/leagues-ended.json`.
+
+**Fehlerheft** (Schalter im Ablauf oder ⋯, Standard: aus; je Organisation abschaltbar unter Verwaltung → Organisationen → Datenschutz): Falsch, teilweise oder nicht rechtzeitig beantwortete Fragen stehen je Person als „offen“ im Heft, eine spätere richtige Antwort streicht sie. Punkte und Tabelle ändern sich nicht.
+Mitspielende sehen nur ihr eigenes Heft (Auswahl, Ergebnis, Reiter **Fehler** im Endstand; Lösungen erst nach dem Ende). Der Host schaltet in der Auswertung zwischen **Ergebnisse** und **Fehlerheft** um: **Übersicht** (Rangliste ohne Namen, häufigste mögliche Fehlvorstellungen) und **Einzelansicht** je Person. Ein Klick auf eine Person zeigt ihr Heft auch in den Tabellen, Lösungen zugeklappt. Excel enthält nur die Anzahl.
+Gespeichert wird je offener Frage bei Multiple Choice auch die zuletzt gewählte falsche Antwort, bis die Frage richtig ist.
+Gespeichert werden je Frage nur offen/verbessert und die Fehlversuche (`book` in `league.js`), nie die Antwort. Ausgeschaltet wird nichts erhoben, Ausschalten löscht sofort alles, sonst endet es mit dem Spiel (2 Tage). Text dazu in `public/datenschutz.html`.
+
+**Fehlerheft in Sitzungen** (live, eigenes Tempo, Teams; Schalter in den Startoptionen, Standard: aus): Am Ende sieht jede Person ihre falschen und nicht beantworteten Quizfragen mit Lösung und eigenen möglichen Fehlvorstellungen. Der Host sieht über **Fehlerheft** (⋯ oder nach dem Ende in der Leiste) die Übersicht und die Einzelansicht, in der Teilnehmendenliste das Heft einer Person. Live zählt eine Frage erst nach der Auflösung. Die Übersicht (`public/error-host.js`, auch im Tabellen-Spiel und bei gespeicherten Ergebnissen) beginnt mit **Noch behandeln**: häufigste Fehlvorstellung oder häufigster Fehler, Anteil, für wen es sich lohnt (ab 50 % mit allen, ab 20 % in einer Gruppe, sonst einzeln) und eine Frage zum Einstieg. Daneben stehen die Fehlvorstellungen als Balken, häufigste zuerst, in den Formen des Designs (`--v-…`, `--b-…` in `style.css`).
+Es wird nichts Zusätzliches gespeichert, die Auswertung nutzt die Antworten der laufenden Sitzung. Nach dem Ende bleibt 24 Stunden nur die Rangliste ohne Namen (Übersicht der Sitzungen, Excel-Blatt „Fehlerheft“). Auswertung: [`error-book.js`](error-book.js), Ansicht: [`public/error-host.js`](public/error-host.js).
+
+**Didaktik je Frage** (Editor → Abschnitt **Didaktik**, nur für die Lehrkraft): Zweck, was die Antworten zeigen und mögliche Fehlvorstellungen, bei Multiple Choice und Wahr/Falsch höchstens eine je falscher Antwort (leer, wenn keine passt). Lückentext, Zuordnen, Gruppieren, Reihenfolge und Schätzen haben höchstens **eine** je Aufgabe mit einem Zeichen, an dem sie in der Antwort zu erkennen ist (`sign`, z. B. `1 → Mond`, `Wal → Fisch`, `10–20`; `public/slip-signs.js`). Alle anderen Fehler zählen dort nur als Fehler, ohne Vermutung. **Sammlung der Fehlvorstellungen** je Präsentation: jede ein Satz mit Quelle, Umbenennen gilt für alle Fragen, die sie nutzen. Die KI erstellt das zu jeder Aufgabe mit Punkten aus der fachdidaktischen Recherche (Felder `aim`, `insights`, `misconceptions`, siehe SCHEMA.md). Fehlvorstellungen der KI müssen fachdidaktisch belegt sein: Ohne `source` entfernt QuizE sie (`sourcedOnly` in `ki.js`, beim Einfügen `aiSourced`). Ob die Quelle stimmt, prüft die Lehrkraft. Zweck und Aspekte kommen nie auf die Geräte der Teilnehmenden, eigene mögliche Fehlvorstellungen nur mit Fehlerheft und erst am Ende.
+
+**Diagnose:** Das Fehlerheft zählt dieselbe Fehlvorstellung über alle Fragen zusammen. „Wahrscheinlich“ heißt: in mindestens 2 und mindestens der Hälfte der Fragen dazu gezeigt. Wahr/Falsch, zwei Gruppen, zwei Lücken und Reihenfolge trifft man oft zufällig: Kommen die Treffer nur daraus, braucht es 3. `test/diagnosis.js` prüft das mit simulierten Lerngruppen: Ein einzelner Treffer stimmt dort in 49 bis 71 % der Fälle, der wahrscheinliche Hinweis bei 2 bis 4 Fragen in 88 bis 96 %; gefunden werden mit 2 Fragen 63 %, mit 3 Fragen 86 %. Bei den anderen Aufgabentypen stimmt „wahrscheinlich“ in 86 bis 99 % der Fälle, gemischt mit Multiple Choice in 90 bis 98 %. Das sind Modellannahmen, keine Messung an echten Gruppen. Über **Neue Aufgaben mit KI** geht die Zusammenfassung ohne Namen in den KI-Auftrag.
+
+**Quiz abbrechen:** Über dem laufenden Quiz steht keine Leiste. Heraus geht es über das Menü am Namen (**Quiz abbrechen** mit Rückfrage), in der Auswahl steht dort **Sitzung verlassen**.
+
+**Endstand am Gerät:** Oben stehen Platz (runder Ring: innen der Platz, außen der Anteil an den möglichen Punkten, ebenso in jeder Zeile) und Punkte mit **Neuer Code**, darunter (auch im Querformat, nie daneben) wechselt ein Umschalter zwischen **Tabelle** und **Quizze** (Bestwerte), auch per Wischen.
+Alles passt auf einen Bildschirm, nur die Listen scrollen. Ein Tipp auf „Wird am … gelöscht“ erklärt die Frist und bietet **Vom Gerät entfernen** (`lgEnded` in `public/league.js`).
 
 **Wieder einsteigen:** Jedes Gerät merkt sich seine Tabellen-Spiele und laufenden Sitzungen (`ms:games`: Code, Titel, Fristen, zufällige
 Zugangsdaten, kein Name) und zeigt sie auf der Beitrittsseite als Karte in der Farbe der Sitzung, mit Avatar, Name und bei
@@ -1556,7 +1573,7 @@ der Adresse (z. B. `#/admin/email`) und bleibt beim Neuladen erhalten:
   Bei weniger als zwei Admins erscheint eine Warnung; Admins ohne zweite E-Mail-Adresse sind mit **2. E-Mail fehlt**
   markiert. „+ Lehrkraft einladen“ springt zum Bereich Einladen.
 - **Organisationen** (`#/admin/orgs/<id>`): Liste aller Organisationen; in einer geöffneten gibt es die Reiter
-  **Mitglieder**, **Einladen**, **Gast-Sitzungen**, **Netz** und **Aussehen**. Erklärungen dazu stehen im Tutorial (**?**).
+  **Mitglieder**, **Einladen**, **Gast-Sitzungen**, **Netz**, **Datenschutz** und **Aussehen**. Erklärungen dazu stehen im Tutorial (**?**).
   **Mitglieder** lässt sich nach Name und E-Mail durchsuchen. Hinzufügen kann niemand, auch keine Admin und auch nicht unter **Konten**: Wer dazugehört, tritt
   selbst über den QR-Code oder Link unter **Einladen** bei. So sieht in der Organisation niemand die Konten anderer.
   Anlegen, löschen, Standard festlegen und Leitungen ernennen können nur Admins. Leitungen verwalten unter
@@ -1569,6 +1586,12 @@ der Adresse (z. B. `#/admin/email`) und bleibt beim Neuladen erhalten:
     **Beitreten nur aus diesen Netzen** (strengste Stufe) gilt für Sitzungen, Tabellen-Spiele und das Einsammeln aller Mitglieder.
     Wer in mehreren Organisationen mit Grenze ist, darf aus jedem ihrer Netze. Admins sind bei der Anmeldung ausgenommen, und
     eine Leitung kann sich nicht selbst aussperren. Verbundene KIs (Connector) sind nicht betroffen, sie fragen von ihren eigenen Servern.
+  - **Fehlerheft erlauben** (unter Datenschutz, Standard: an; ändern nur Admins, die Leitung sieht den Stand): Abgeschaltet fehlt der
+    Schalter beim Start, und der Server lehnt es auch von älteren Oberflächen ab (`noErrors` in `orgs.js`). In laufenden Sitzungen und
+    Tabellen-Spielen endet das Fehlerheft sofort, Gesammeltes wird gelöscht; Übersichten ohne Namen in beendeten Sitzungen bleiben höchstens
+    24 Stunden. Bei mehreren Organisationen genügt eine, die es abschaltet. Für Gast-Sitzungen zählt die Organisation des Schlüssels.
+    Gesperrt ist nur das Erheben: Didaktik und Fehlvorstellungen in Fragen lassen sich weiter anlegen, im Editor und mit KI.
+    Das Abschalten steht im Protokoll der Organisation.
   - **Logo** (Admins und Leitung, unter Aussehen): PNG, JPG, WebP oder SVG bis 1 MB, nur mit bestätigten Rechten am Bild
     (gespeichert wird, wer wann bestätigt hat). Mitglieder sehen es beim Laden gerahmt über dem QuizE-Logo, höchstens drei.
     Wie alle Bilder unter `/media/` ist es für jeden abrufbar, der die Adresse kennt.
@@ -1861,10 +1884,13 @@ app-links.json       Kennung der QuizE-App für /.well-known (Fingerabdruck Andr
 mail.js              E-Mail-Versand über SMTP (ohne Abhängigkeiten)
 collect.js           Einsammeln per QR-Code: Kopien ohne Konto annehmen
 league.js            Tabellen-Spiel (Ligen über mehrere Quizze, eigenes Tempo)
+error-book.js        Fehlerheft: Auswertung falscher Antworten und möglicher Fehlvorstellungen
 public/index.html    Schüler-App (student.js)
 public/teacher.html  Lehrer-App: Login, Dashboard, Editor, Präsentation (teacher.js)
 public/passkey.js    Passkeys in der Oberfläche: Anmeldeknopf, Bereich in „Mein Konto“, Seite für die App
 public/league*.js    Tabellen-Spiel: Schüler (league.js, Landkarte league-map.js, Wege map-routes.js) und Beamer/Auswertung (league-host.js)
+public/slip-signs.js   Zeichen für Fehlvorstellungen bei Aufgaben ohne Antwortmöglichkeiten (Server und Editor)
+public/error-host.js   Fehlerheft für den Host: Rangliste, Fehlvorstellungen, Einzelansicht
 public/collect-host.js  Einsammeln: Dialog mit Ordnerwahl und Ansicht für den Beamer
 public/splash.js     Ladebild der Lehrer-App, der Mitmachen-Seite (auch per QR-Code) und der App-Startseite: Logo, bis die Ansicht vollständig ist (vor der Übersicht mindestens 1,5 Sekunden), dann ein Übergang. Beim Start der App läuft dasselbe Ladebild bis in die Übersicht durch (theme.js: Hell/Dunkel vor dem ersten Bild). Logo golden, solange die Plattform die Anmeldung bestätigt, sonst weiß (`platformLogo` in shared.js, Browser und App)
 public/bauen.html    Bauen ohne Anmeldung und Abgeben (local.js, dazu teacher.js)

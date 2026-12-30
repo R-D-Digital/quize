@@ -120,7 +120,7 @@ module.exports = function collect(app) {
     if (files.length && (src.materials.length > 30 || src.rights !== true)) throw httpError(400, 'Dateirechte oder Anzahl prüfen.');
     const uploads = files.map(m => app.uploadedFile(m));
     if (app.quotaLeft(t) < bytes + uploads.reduce((n, x) => n + x.buf.length, 0)) throw httpError(413, full);
-    const s = { title, theme: src.theme, design: src.design, qa: src.qa === true, levels: src.levels === true, outline: src.outline, sources: src.sources, questions: list,
+    const s = { title, theme: src.theme, design: src.design, qa: src.qa === true, levels: src.levels === true, outline: src.outline, sources: src.sources, misconceptions: src.misconceptions, questions: list,
       materials: (Array.isArray(src.materials) ? src.materials : []).filter((m) => m && m.kind === 'link') };
     if (uploads.length) {
       let i = 0;

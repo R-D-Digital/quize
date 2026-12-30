@@ -385,7 +385,8 @@ const optionList = (el) => [
   document.fullscreenEnabled && optionBtn('.wm-full', 'fullscreen', 'Full screen', () => { // schließt das Menü: Die Größe des Fensters ändert sich
     (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   }, !!document.fullscreenElement),
-  !PREVIEW && optionBtn('.wm-leave', 'log-out', 'Leave session', () => leaveBar(el)),
+  !PREVIEW && (state?.lg?.attempt // im Tabellen-Spiel führt der Knopf aus dem Quiz zurück zur Auswahl, erst dort aus der Sitzung
+    ? optionBtn('.wm-leave', 'log-out', 'Quit quiz', () => { closeOptions(); lgQuit(); }) : optionBtn('.wm-leave', 'log-out', 'Leave session', () => leaveBar(el))),
 ].filter(Boolean);
 /** Aus dem Menü wird die Leiste: dasselbe Element, damit Escape, Tippen daneben und Folienwechsel gleich wirken */
 function optionBar(el, label, ...nodes) {
@@ -1518,7 +1519,7 @@ function skinStatusBar() {
 }
 
 function shell(...content) {
-  return [topBar(), ...(state && state.lg && state.lg.attempt ? [lgAttemptBar()] : []), ...(hasSelfBar() ? [selfBar()] : []), h('main.s-main', ...content)];
+  return [topBar(), ...(hasSelfBar() ? [selfBar()] : []), h('main.s-main', ...content)];
 }
 
 // ---------------------------------------------------------------- Eigenes Tempo
@@ -1600,6 +1601,21 @@ function finScore(points) {
   }, quick ? 0 : 1800);
   return h('div.fin-score', { role: 'img', 'aria-label': `${fmtNum(points)} ${points === 1 ? 'point' : 'points'}` }, box, h('span.fin-unit', points === 1 ? 'point' : 'points'));
 }
+/** Knopf zum eigenen Fehlerheft (nur, wenn der Host es eingeschaltet hat und etwas darin steht) */
+function errOwn() {
+  const list = state.errs?.list || [], n = list.reduce((k, g) => k + g.items.length, 0);
+  if (!n) return null;
+  const open = () => {
+    const bg = h('div.sheet-bg'), close = () => bg.remove();
+    bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+    bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Mistake log' }, h('b', 'Mistake log'),
+      h('p', 'See what has not worked yet. Only you and the ‹teacher› can see this list.'),
+      h('div.er-own', errSlipsOwn(state.errs.slips), errBook(list, { meta: (x) => (x.none ? 'not answered' : '') })),
+      h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Close'))));
+    document.body.append(bg);
+  };
+  return h('button.btn.err-own', { type: 'button', onclick: open }, icon('clipboard-list'), n === 1 ? ' View 1 mistake' : ` View ${n} mistakes`);
+}
 /** Alles bearbeitet – nur die eigene Punktzahl; Plätze und Tabelle zeigt der Host */
 function renderFinished() {
   if (demoResults.size) return showDemoSummary();
@@ -1610,11 +1626,12 @@ function renderFinished() {
     h('div.s-center.screen-in', h('div.big-emoji', TEAMS[state.team].icon), h('h2', 'Team ' + TEAMS[state.team].name + ' has finished!'),
       h('p', state.score + ' points · ' + s.steps + ' tasks completed'))));
   const quiz = !!s.rank;
-  setScreen(`fin:${quiz ? state.score : ''}:${state.qa ? 1 : 0}:${s.back ? 1 : 0}`, () => shell(sceneEl('.fin',
+  setScreen(`fin:${quiz ? state.score : ''}:${state.qa ? 1 : 0}:${s.back ? 1 : 0}:${state.errs?.list[0]?.items.length || 0}`, () => shell(sceneEl('.fin',
     emblemEl('.big-emoji.good', icon('check')),
     [h('h2', 'Done!'), quiz ? finScore(state.score) : h('p', 'You have completed everything.')],
     null,
     quiz ? null : h('p.fin-note', 'The result appears when the ‹teacher› ends the session.'),
+    errOwn(),
     !forwardJourney() && s.back ? h('button.btn.ghost', { type: 'button', onclick: () => selfNav(-1) }, icon('prev'), ' Look again') : null, codeBtn('.primary'))));
 }
 
@@ -2700,6 +2717,7 @@ function renderTeamsBoard(lb, final) {
     [h('h2', state.teamPace ? `Team ${tm.name} · rank ${place}` : final ? (won ? `Team ${tm.name} wins!` : `Team ${TEAMS[lb.teams[0].i].name} wins!`) : `Team ${tm.name}: rank ${place}`),
     state.teamPace ? null : own],
     final && state.selfPace ? null : teamBoardEl(lb.teams, { mine }), // eigenes Tempo: Tabelle nur beim Host
+    final ? errOwn() : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'New code') : null)));
 }
 
@@ -2720,12 +2738,14 @@ function renderTeamBoard(t, final) {
     !final && state.self ? h('p.fin-note', 'The ‹course› score may still change until the end of the session.') : null,
     !final && state.self?.back && !forwardJourney() ? h('button.btn.ghost', { onclick: () => selfNav(-1) }, icon('prev'), ' Look again') : null,
     !final && state.self && !state.teamPace ? codeBtn('.primary') : null,
+    final || state.self ? errOwn() : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'New code') : null)));
   return setScreen(`team:${final ? 1 : 0}:${t.score}:${t.solved}`, () => shell(sceneEl(final ? '.winner' : '',
     emblemEl('.big-emoji', icon('class')),
     h('h2', final ? 'Done – all together!' : '‹Course standings›'),
     [classTotal(t, final, fmtNum),
     h('p', `‹Course points› · ${t.solved} of ${t.played} solved together`)],
+    final ? errOwn() : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'New code') : null)));
 }
 
@@ -2755,7 +2775,7 @@ function renderEnded() {
   }
   // Eigenes Tempo: wie auf „Geschafft!“ nur die eigene Punktzahl
   if (lb && state.selfPace) {
-    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Done!'), finScore(state.score)], null,
+    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Done!'), finScore(state.score)], null, errOwn(),
       h('button.btn.primary', { onclick: () => leave('') }, 'New code'))))) {
       store.del(SKEY);
       if (wakeLock) wakeLock.release().catch(() => {});
@@ -2768,6 +2788,7 @@ function renderEnded() {
     emblemEl('.big-emoji' + (winner ? '.medal' : ''), winner ? medalIcon(lb.rank) : icon('sparkle')),
     h('h2', winner ? (lb.rank === 1 ? 'You won!' : `Rank ${lb.rank}!`) : 'Thanks for taking part!'),
     lb ? [h('div.sc-me', avatar(me.name, state.avatar), h('b', me.name)), h('p', ...(winner ? [icon('star'), ` ${state.score} points · ${lb.players} participants`] : [`Rank ${lb.rank} of ${lb.players} · `, icon('star'), ` ${state.score}`]))] : null,
+    errOwn(),
     h('button.btn.primary', { onclick: () => leave('') }, 'New code'),
   )))) {
     if (winner) { confetti({ count: lb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }

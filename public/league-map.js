@@ -144,8 +144,8 @@ const LgMap = (() => {
     drawHead(parts);
     map.replaceChildren(...all.slice(from, from + m).map((s, spot) => {
       const x = s.lv[lv], p = x.best ? pct(x.best.pts, x.max) : null, name = plain(s.title);
-      return h('button.gm-spot', { type: 'button', 'data-i': String(spot), 'data-sid': s.sid, 'aria-label': name + ': ' + (p == null ? 'noch nicht trainiert' : p + ' %'), onclick: (e) => { const b = e.currentTarget; walk(spot, () => open(s.sid, b)); } },
-        medal(p), h('span.gm-name', h('span', name)));
+      return h('button.gm-spot', { type: 'button', 'data-i': String(spot), 'data-sid': s.sid, 'aria-label': name + ': ' + (p == null ? 'noch nicht trainiert' : p + ' %') + (x.open ? ', ' + (x.open === 1 ? '1 Frage offen' : `${x.open} Fragen offen`) : ''), onclick: (e) => { const b = e.currentTarget; walk(spot, () => open(s.sid, b)); } },
+        medal(p), x.open ? h('span.gm-open', { 'aria-hidden': 'true' }, h('b', String(x.open)), h('i', `${x.open} offen`)) : null, h('span.gm-name', h('span', name)));
     }));
     if (!m) map.append(h('p.gm-none', 'In dieser Stufe gibt es kein Quiz.'));
     hero.replaceChildren(avatar(me.name, state.avatar));
@@ -221,6 +221,7 @@ const LgMap = (() => {
       lg.levels ? h('span.gm-chip', name) : null, h('h2#gmTitle', h('span', plain(s.title))),
       h('p.gm-sub', `${x.q} ${x.q === 1 ? 'Frage' : 'Fragen'} · bis ${lgN(x.max)} Punkte`),
       h('div.gm-score', b ? h('div.gm-num', num, h('span', `von ${lgN(x.max)} Punkten`)) : null, track, h('div.gm-goal', h('span', goal), b ? h('span', `${b.tries}× trainiert`) : null)),
+      errRow(x.open ? { open: x.open } : null, { sid, lv }),
       h('div.gm-tip', h('b' + (mark.length === 1 ? '.sign' : ''), { 'aria-hidden': 'true' }, mark), h('span', text)),
       h('div.gm-btns', h('button', { type: 'button', onclick: close }, 'Zurück'), h('button.gm-go', { type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; const l = lv; await close(); lgPlay(sid, l, true); } }, b ? 'Nochmal trainieren' : 'Trainieren'))]);
     if (b) wait(320).then(() => tween(1100, (e) => { // Medaille, Zahl und Balken wachsen zusammen, jede Stufe der Medaille mit Hüpfer
@@ -228,6 +229,8 @@ const LgMap = (() => {
       if (!md.classList.contains(k)) { md.className = 'gm-medal ' + k; cheer(md); }
     })).then(() => { if (p >= GOALS[0][1]) cheer(md, true); });
   }
+  /** Knopf zum Fehlerheft; das Blatt liegt unter dem Fenster, deshalb schließt es zuerst */
+  const errRow = (e, only) => lgErrBtn(e, '.gm-err', async () => { await close(); lgErrSheet(only); });
   /** Woraus sich die Gesamtpunkte zusammensetzen, dazu die eigene Tabelle */
   function breakdown() {
     if (dlg.open) return;
@@ -239,7 +242,7 @@ const LgMap = (() => {
       h('p.gm-sub', T == null ? (lg.levels ? 'Wähle eine Stufe und ein Quiz. Sobald du startest, stehst du in der Tabelle dieser Stufe – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.' : 'Wähle ein Quiz. Sobald du startest, stehst du in der Tabelle – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.')
         : lg.levels ? `Du stehst in der Tabelle „${lgTier(T).name}“. Diese Stufe zählt voll, leichtere je Stufe Abstand halb so viel.` : 'Es zählt immer dein bestes Ergebnis.'),
       T != null && lg.levels ? h('table.gm-sum', h('tbody', lg.tiers.map(row), h('tr', h('td', 'Gesamt'), h('td', { colSpan: 3 }, up(tb?.score || 0), ' Punkte')))) : null,
-      lgTableCard(),
+      errRow(lg.errs), lgTableCard(),
       h('div.gm-btns', h('button.gm-go', { type: 'button', onclick: close }, 'Alles klar'))]);
     wait(320).then(async () => { // erst jede Stufe, dann die Summe; der Ring läuft über die ganze Zeit mit
       tween(1150, (e) => cup.style.setProperty('--p', full * e));

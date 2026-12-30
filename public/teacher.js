@@ -3866,7 +3866,7 @@ async function dashboard() {
         sub: [h('span.se-left', { title: 'Wird dann automatisch gelöscht' }, icon('hourglass'), left(keep)), r.name ? h('span', plain(r.title.slice(r.name.length + 3))) : null],
         stats: [span(r.createdAt, r.endedAt), stat('people', 'people', r.participants, 'Teilnehmende'), stat('num', 'slides', r.count, r.count === 1 ? 'Folie' : 'Folien'),
           !scored ? null : cs ? meter('trophy', '‹Kurs›', `${classPoints(cs.score)} / ${classPoints(cs.max)}`, share(cs.score, cs.max)) : h('span.se-meter.none')],
-        acts: [...exportButtons(() => api('/api/results/' + r.id)),
+        acts: [r.errors ? h('button.btn.icon', { type: 'button', title: 'Fehlerheft', 'aria-label': 'Fehlerheft', onclick: () => errResults(r.id) }, icon('clipboard-list')) : null, ...exportButtons(() => api('/api/results/' + r.id)),
           h('button.btn.icon.danger', { type: 'button', title: 'Löschen', 'aria-label': 'Ergebnis löschen', onclick: async (e) => {
             const el = e.currentTarget.closest('.se-row');
             if (!(await confirmBox('Ergebnisse jetzt löschen?'))) return;
@@ -4099,10 +4099,11 @@ function langChoice(value, onPick, tour) {
   draw();
   return btn;
 }
-async function startSession(surveyId, { title, mode, world, layout, control, teamPace, paceScore, coop, teams, events, secret, lockAnswers, level, shuffle, name, qa, qaAnon, hostImages, fullSlides, noSlides, answersOnly, boardEach, qrSmall, miniMode, lang } = {}) {
+async function startSession(surveyId, { title, mode, world, layout, control, teamPace, paceScore, coop, teams, events, secret, lockAnswers, level, shuffle, name, qa, qaAnon, hostImages, fullSlides, noSlides, answersOnly, boardEach, qrSmall, miniMode, lang, errors } = {}) {
   try {
-    const r = await api('/api/sessions', { body: { surveyId, words: Words.kind, ...(mode === 'live' ? { arcadeWait: true } : {}), ...(lang ? { lang } : {}), ...(mode === 'live' && miniMode && miniMode !== 'off' ? { miniMode } : {}), ...(level != null ? { level } : {}), ...(mode === 'self' ? { mode } : {}), ...(teamPace ? { teamPace: true, ...(paceScore === 'avg' ? { paceScore: 'avg' } : {}) } : {}), ...(world ? { world: true, layout, ...(control === 'stick' ? { control } : {}), ...(events === false ? { events: false } : {}), ...(secret ? { secret: true } : {}) } : {}), ...(coop ? { classScoring: 'average' } : {}), ...(teams >= 2 ? { teams } : {}), ...(lockAnswers ? { lockAnswers: true } : {}), ...(qa === false ? { qa: false } : qaAnon ? { qaAnon: true } : {}), ...(hostImages && !world ? { hostImages: true } : {}), ...(fullSlides ? { fullSlides: true } : noSlides ? { noSlides: true } : {}), ...(answersOnly ? { answersOnly: true } : {}), ...(boardEach && !world && mode !== 'self' ? { boardEach: true } : {}), ...(shuffle === false ? { shuffle: false } : {}), ...(name ? { name } : {}) } });
+    const r = await api('/api/sessions', { body: { surveyId, words: Words.kind, ...(errors ? { errors: true } : {}), ...(mode === 'live' ? { arcadeWait: true } : {}), ...(lang ? { lang } : {}), ...(mode === 'live' && miniMode && miniMode !== 'off' ? { miniMode } : {}), ...(level != null ? { level } : {}), ...(mode === 'self' ? { mode } : {}), ...(teamPace ? { teamPace: true, ...(paceScore === 'avg' ? { paceScore: 'avg' } : {}) } : {}), ...(world ? { world: true, layout, ...(control === 'stick' ? { control } : {}), ...(events === false ? { events: false } : {}), ...(secret ? { secret: true } : {}) } : {}), ...(coop ? { classScoring: 'average' } : {}), ...(teams >= 2 ? { teams } : {}), ...(lockAnswers ? { lockAnswers: true } : {}), ...(qa === false ? { qa: false } : qaAnon ? { qaAnon: true } : {}), ...(hostImages && !world ? { hostImages: true } : {}), ...(fullSlides ? { fullSlides: true } : noSlides ? { noSlides: true } : {}), ...(answersOnly ? { answersOnly: true } : {}), ...(boardEach && !world && mode !== 'self' ? { boardEach: true } : {}), ...(shuffle === false ? { shuffle: false } : {}), ...(name ? { name } : {}) } });
     if (qrSmall) store.set(smallQrKey(r.code), true); // kleiner QR-Code oben links gleich ab der ersten Folie
+    if (r.errorsOff) toast('Das Fehlerheft ist in deiner Organisation abgeschaltet. Die Sitzung läuft ohne.');
     go('#/present/' + r.code);
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -4114,7 +4115,7 @@ async function startSession(surveyId, { title, mode, world, layout, control, tea
  */
 function startDialog(sv) {
   const offline = window.lessonStore?.offline() || (window.LocalWork && (window.QZ_APP || !LocalWork.live()) && !sv.connected);
-  const prefs = Object.assign({ mode: 'live', world: false, layout: 'round', control: 'tap', play: 'solo', teams: 2, paceScore: 'vote', events: true, secret: false, change: true, mix: true, qa: true, hostImages: false, fullSlides: false, noSlides: false, answersOnly: false, boardEach: false, miniMode: 'off', qrSmall: false }, store.get('ms:startPrefs', {}), (user && user.startPrefs) || {}); // gilt auf allen Geräten der Lehrkraft
+  const prefs = Object.assign({ mode: 'live', world: false, layout: 'round', control: 'tap', play: 'solo', teams: 2, paceScore: 'vote', events: true, secret: false, change: true, mix: true, qa: true, hostImages: false, fullSlides: false, noSlides: false, answersOnly: false, boardEach: false, miniMode: 'off', qrSmall: false, errors: false }, store.get('ms:startPrefs', {}), (user && user.startPrefs) || {}); // gilt auf allen Geräten der Lehrkraft
   if (prefs.miniMode === 'off' && prefs.randomArcade) prefs.miniMode = 'random'; // früher eine eigene Einstellung
   const types = new Set(sv.types || []);
   const hasScoring = sv.quiz != null ? !!sv.quiz : types.has('quiz') || ['estimate', 'gap', 'match', 'group'].some((t) => types.has(t));
@@ -4160,7 +4161,7 @@ function startDialog(sv) {
     }, h('span.sd-ic', icon), h('b', title, beta ? [' ', h('span.sd-beta', 'Beta')] : null), sub ? h('small', sub) : null);
   };
   /** Schalter-Zeile: nur Titel, Erklärung höchstens kurz */
-  const opt = (key, icon, title, sub, { off = false, tip = '', set = null } = {}) => h('label.toggle-row.sd-opt' + (off ? '.off' : ''), { title: tip },
+  const opt = (key, icon, title, sub, { off = false, tip = '', set = null, tour = null } = {}) => h('label.toggle-row.sd-opt' + (off ? '.off' : ''), { title: tip, ...(tour ? { 'data-tour': tour } : {}) },
     h('span.sd-opt-t', h('span.sd-opt-ic', icon), h('span', title, sub ? h('small', sub) : null)),
     off ? h('span.sd-opt-na', 'aus') : switchEl(!!s[key], (v) => { s[key] = v; if (set) set(v); }));
 
@@ -4189,12 +4190,12 @@ function startDialog(sv) {
     const teams = teamPace || (quiz && o.play === 'teams') ? o.teams : 0;
     const secret = !!o.secret && o.world && !coop && !teamPace;
     if (needLevel()) { go2(1); toast('Bitte zuerst eine Stufe wählen', 'error'); return; }
-    const keep = { lang: s.lang, mode: o.mode, world: !!o.world, layout: o.layout, control: o.control === 'stick' ? 'stick' : 'tap', play: o.play, teams: o.teams, paceScore: o.paceScore === 'avg' ? 'avg' : 'vote', events: o.events !== false, secret: !!o.secret, change: o.change !== false, mix: o.mix !== false, qa: o.qa !== false, qaNames: o.qaNames !== false, hostImages: !!o.hostImages, fullSlides: !!o.fullSlides, noSlides: !!o.noSlides, answersOnly: !!o.answersOnly, boardEach: !!o.boardEach, miniMode: o.miniMode, qrSmall: !!o.qrSmall };
+    const keep = { lang: s.lang, mode: o.mode, world: !!o.world, layout: o.layout, control: o.control === 'stick' ? 'stick' : 'tap', play: o.play, teams: o.teams, paceScore: o.paceScore === 'avg' ? 'avg' : 'vote', events: o.events !== false, secret: !!o.secret, change: o.change !== false, mix: o.mix !== false, qa: o.qa !== false, qaNames: o.qaNames !== false, hostImages: !!o.hostImages, fullSlides: !!o.fullSlides, noSlides: !!o.noSlides, answersOnly: !!o.answersOnly, boardEach: !!o.boardEach, miniMode: o.miniMode, qrSmall: !!o.qrSmall, errors: !!o.errors };
     store.set('ms:startPrefs', keep);
     if (user && !user.pupil) { user.startPrefs = keep; api('/api/me/start-prefs', { method: 'PUT', body: keep }).catch(() => {}); } // nächste Sitzung – auch auf anderen Geräten – startet mit denselben Werten
     if (lvCounts) store.set('ms:lvl:' + sv.id, s.level);
     closeDlg();
-    startSession(sv.id, { lang: s.lang, miniMode: o.mode === 'live' ? o.miniMode : 'off', mode: o.mode, world: o.world, layout: o.layout, control: o.control, teamPace, paceScore: teamPace && o.paceScore === 'avg' ? 'avg' : null, coop, teams, events: o.events !== false, secret, lockAnswers: changeable && o.change === false, level: lvCounts ? s.level : null, shuffle: !(mixable && o.mix === false), name: nameIn.value.trim(), qa: o.qa !== false, qaAnon: o.qaNames === false, hostImages: !o.world && !teamPace && !!o.hostImages, fullSlides: o.mode === 'live' && !!o.fullSlides, noSlides: o.mode === 'live' && !!o.noSlides, answersOnly: o.mode === 'live' && !o.world && !!o.answersOnly, boardEach: !!quiz && !o.world && o.mode !== 'self' && !!o.boardEach, qrSmall: !teamPace && !!o.qrSmall });
+    startSession(sv.id, { lang: s.lang, miniMode: o.mode === 'live' ? o.miniMode : 'off', mode: o.mode, world: o.world, layout: o.layout, control: o.control, teamPace, paceScore: teamPace && o.paceScore === 'avg' ? 'avg' : null, coop, teams, events: o.events !== false, secret, lockAnswers: changeable && o.change === false, level: lvCounts ? s.level : null, shuffle: !(mixable && o.mix === false), name: nameIn.value.trim(), qa: o.qa !== false, qaAnon: o.qaNames === false, hostImages: !o.world && !teamPace && !!o.hostImages, fullSlides: o.mode === 'live' && !!o.fullSlides, noSlides: o.mode === 'live' && !!o.noSlides, answersOnly: o.mode === 'live' && !o.world && !!o.answersOnly, boardEach: !!quiz && !o.world && o.mode !== 'self' && !!o.boardEach, qrSmall: !teamPace && !!o.qrSmall, errors: quiz && !!o.errors && !user?.errorsOff });
   }
   function go2(n) {
     if (step === n) return;
@@ -4332,6 +4333,7 @@ function startDialog(sv) {
       const answers = group('start.answers', 'Antworten und Punkte',
         mixable ? opt('mix', icon('shuffle'), 'Antworten mischen', s.mode === 'self' ? 'für jede:n anders' : 'zufällige Reihenfolge', { tip: 'Die Antworten von Quizfragen stehen nicht immer an derselben Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' }) : null,
         changeable && s.mode !== 'pace' ? opt('change', icon('edit'), 'Antworten ändern erlauben', s.mode === 'self' ? 'Dafür geht es auch zurück' : 'Bis zum Ende der Abstimmung', { tip: 'Bis die Frage geschlossen wird, können alle ihre Antwort bei Abstimmungen, Skalen und Rankings anpassen. Im eigenen Tempo können sie dafür zurückgehen, sonst geht es nur vorwärts. Quizfragen sind immer endgültig.' }) : null,
+        quiz && !user?.errorsOff ? opt('errors', icon('clipboard-list'), 'Fehlerheft', 'Am Ende sehen alle ihre eigenen Fehler', { tip: 'Du siehst eine Rangliste der häufigsten Fehler und die Fehler jeder Person. Ist der Schalter aus, wird dazu nichts ausgewertet.', tour: 'start.errors' }) : null,
         quiz && !s.world && s.mode !== 'self' ? opt('boardEach', icon('trophy'), s.play === 'class' && coopOk() ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage', 'Zwischenstand im Quiz zeigen', { tip: s.play === 'class' && coopOk() ? 'Nach der Auflösung erscheint vorne der gemeinsame Punktestand. Auf den Geräten bleibt die Auflösung stehen.' : 'Nach jeder aufgelösten Quizfrage kommt vorne die Rangliste, auf den Geräten bleibt „Richtig“ oder „Falsch“ stehen. Sie startet mit dem Stand von vorher, dann rücken alle animiert auf ihre neuen Plätze. Danach geht es mit „Weiter“ zur nächsten Frage. Auch nach einem Minispiel erscheint die Rangliste. Nach der letzten Frage kommt direkt die Siegerehrung.' }) : null,
       );
       // Folien live auf den Geräten: gar nicht, nur der Titel (Standard) oder ganz
@@ -4448,6 +4450,13 @@ function fillConverted(n, q, type) {
   if (q.image) n.image = q.image;
   if (q.image || q.optionImages) for (const k of ['credit', 'creditTitle']) if (q[k]) n[k] = q[k];
   if (q.notes) n.notes = q.notes;
+  if (type !== 'content' && type !== 'video') {
+    for (const k of ['aim', 'insights']) if (q[k]) n[k] = q[k];
+    const by = (t) => t === 'quiz' || t === 'choice'; // je Antwort eine; bei den übrigen Aufgaben eine freie Liste
+    if (q.misconceptions && by(q.type) === by(type) && !n.tf === !q.tf) n.misconceptions = [...q.misconceptions];
+    else if (q.misconceptions && !by(type)) n.misconceptions = q.misconceptions.filter(Boolean).slice(0, 1);
+    if (q.sign && n.misconceptions && n.type === q.type) n.sign = q.sign;
+  }
   if (type === 'content' || type === 'video') delete n.readTime; else if (q.readTime != null) { if (q.readTime) n.readTime = q.readTime; else delete n.readTime; }
   if (q.during && type !== 'content' && type !== 'video') { n.during = true; if (q.taskTime) n.taskTime = q.taskTime; }
   if (q.chart && (type === 'choice' || type === 'quiz')) n.chart = q.chart;
@@ -5439,7 +5448,7 @@ function mergeSurvey(base, local, server) {
   const byId = (arr) => new Map((arr || []).filter((q) => q && q.id).map((q) => [q.id, q]));
   const B = byId(base.questions), L = byId(local.questions), S = byId(server.questions);
   const out = {};
-  for (const k of ['title', 'theme', 'design', 'pinDefault', 'bgDefault', 'blurDefault', 'qa', 'levels', 'materials', 'outline', 'sources']) out[k] = J(local[k]) !== J(base[k]) ? local[k] : server[k];
+  for (const k of ['title', 'theme', 'design', 'pinDefault', 'bgDefault', 'blurDefault', 'qa', 'levels', 'materials', 'outline', 'sources', 'misconceptions']) out[k] = J(local[k]) !== J(base[k]) ? local[k] : server[k];
   const pick = (id) => {
     const b = B.get(id), l = L.get(id), s = S.get(id);
     if (!l) return b ? null : s; // selbst gelöscht → weg; nur dort neu → übernehmen
@@ -5569,7 +5578,7 @@ async function editor(id) {
   let pvMode = store.get('ms:pvMode', 'beamer');
   let saveTimer = null, saving = false, dirty = false;
   const undo = [], redo = [];
-  const snap = () => JSON.stringify({ title: survey.title, theme: survey.theme, design: survey.design || null, pinDefault: survey.pinDefault || 0, bgDefault: survey.bgDefault || 0, blurDefault: survey.blurDefault || 0, qa: survey.qa, levels: !!survey.levels, materials: survey.materials || [], outline: survey.outline || [], sources: survey.sources || [], questions: fullQ() });
+  const snap = () => JSON.stringify({ title: survey.title, theme: survey.theme, design: survey.design || null, pinDefault: survey.pinDefault || 0, bgDefault: survey.bgDefault || 0, blurDefault: survey.blurDefault || 0, qa: survey.qa, levels: !!survey.levels, materials: survey.materials || [], outline: survey.outline || [], sources: survey.sources || [], misconceptions: survey.misconceptions || [], questions: fullQ() });
   let lastSnap = snap(), commitTimer = null;
 
   const saveState = h('span.save-state', survey.conflict ? 'Konflikt · auf Gerät' : survey.localOnly ? 'Auf Gerät ✓' : window.lessonStore?.offline() ? 'Offline' : 'Gespeichert ✓');
@@ -5684,7 +5693,7 @@ async function editor(id) {
 
   // ---- Gemeinsam bearbeiten (mehrere Geräte gleichzeitig)
   const cid = 'e' + uid() + uid(); // dieses Editor-Fenster
-  const pick = (s) => ({ title: s.title, theme: s.theme || 'violett', design: s.design || null, pinDefault: s.pinDefault || 0, bgDefault: s.bgDefault || 0, blurDefault: s.blurDefault || 0, qa: s.qa, levels: !!s.levels, materials: s.materials || [], outline: s.outline || [], sources: s.sources || [], questions: s.questions || [] });
+  const pick = (s) => ({ title: s.title, theme: s.theme || 'violett', design: s.design || null, pinDefault: s.pinDefault || 0, bgDefault: s.bgDefault || 0, blurDefault: s.blurDefault || 0, qa: s.qa, levels: !!s.levels, materials: s.materials || [], outline: s.outline || [], sources: s.sources || [], misconceptions: s.misconceptions || [], questions: s.questions || [] });
   let version = survey.version || 0;
   let base = JSON.parse(JSON.stringify(pick(survey))); // Server-Stand, auf dem die eigenen Änderungen beruhen
   let conflicts = 0, pulling = false, pullAgain = false;
@@ -5714,7 +5723,7 @@ async function editor(id) {
     survey.levels = !!m.levels;
     split(m.questions.map((q) => { const o = live.get(q.id); return o && JSON.stringify(o) === JSON.stringify(q) ? o : q; }));
     if (!Q().length) Q().push(blankQuestion('choice'));
-    survey.title = m.title; survey.theme = m.theme || 'violett'; survey.qa = m.qa; survey.materials = m.materials || []; survey.outline = m.outline || []; survey.sources = m.sources || [];
+    survey.title = m.title; survey.theme = m.theme || 'violett'; survey.qa = m.qa; survey.materials = m.materials || []; survey.outline = m.outline || []; survey.sources = m.sources || []; survey.misconceptions = m.misconceptions || [];
     if (m.design) survey.design = m.design; else delete survey.design;
     survey.pinDefault = m.pinDefault;
     survey.bgDefault = m.bgDefault;
@@ -6135,7 +6144,9 @@ async function editor(id) {
   }
   /** unveränderte leere Startfrage (wird ersetzt, wenn die KI Fragen liefert) */
   const blankish = (q) => { const b = blankQuestion(q.type); return JSON.stringify({ ...b, id: 0, lvl: 0 }) === JSON.stringify({ ...q, id: 0, lvl: 0 }); };
-  async function appendItems(items) {
+  async function appendItems(items, slips = []) {
+    const known = survey.misconceptions || (survey.misconceptions = []);
+    for (const x of slips || []) if (!known.some((y) => y.text === x.text)) known.push(x);
     items = items.filter((x) => x && typeof x === 'object').map((x) => ({ ...x, id: uid() }));
     // gestuft geliefert (KI mit „4 Stufen“): jede Frage in ihre Stufe, ohne Angabe in die offene
     const staged = items.some((x) => levelIdx(x) != null);
@@ -6155,7 +6166,7 @@ async function editor(id) {
     dirty = true;
     while (saving) await new Promise((ok) => setTimeout(ok, 100)); // KI-Bilder (SVG, Weblinks) lädt erst der Server
     const r = await save();
-    if (r) split(r.questions);
+    if (r) { split(r.questions); if (r.misconceptions) survey.misconceptions = r.misconceptions; }
     if (r && r.warnings && r.warnings.length) imageWarnings(r.warnings);
     if (usesMath(fullQ())) loadKatex();
     sel = Math.min(at, Q().length - 1);
@@ -6870,10 +6881,103 @@ async function editor(id) {
     return box;
   }
 
+  /** Fehlvorstellungen der Präsentation: Sammlung und alle aus den Fragen, je mit der Zahl der Fragen dazu */
+  const SLIP_MAX = 160;
+  const slipQs = () => fullQ().filter((x) => x.misconceptions);
+  const slipList = () => [...new Set([...(survey.misconceptions || []).map((x) => x.text), ...slipQs().flatMap((x) => x.misconceptions)])].filter(Boolean)
+    .map((text) => ({ text, source: (survey.misconceptions || []).find((x) => x.text === text)?.source || '', n: slipQs().filter((x) => isScored(x) && x.misconceptions.includes(text)).length }));
+  /** Eingabe in einer Frage abgeschlossen: Ein geänderter Text ersetzt den alten in der Sammlung, wenn ihn keine andere Frage nutzt */
+  function keepSlip(was, now) {
+    const all = survey.misconceptions || (survey.misconceptions = []), at = all.findIndex((x) => x.text === was);
+    if (now === was || !now || all.some((x) => x.text === now)) return;
+    if (at >= 0 && !slipQs().some((x) => x.misconceptions.includes(was))) all[at] = { ...all[at], text: now }; else all.push({ text: now });
+  }
+  /** Sammlung bearbeiten: Umbenennen und Löschen gilt für alle Fragen */
+  function slipsDialog() {
+    const rows = slipList().map((m) => ({ ...m, was: m.text })), box = h('div.did-list', { 'data-tour': 'slips.list' });
+    const draw = (focus) => {
+      box.replaceChildren(...rows.map((r, i) => {
+        const el = h('input.input', { value: r.text, maxlength: SLIP_MAX, placeholder: 'z. B. Der größere Nenner ist der größere Bruch', 'aria-label': `Fehlvorstellung ${i + 1}` });
+        el.addEventListener('input', () => { r.text = el.value; });
+        const src = h('input.input', { value: r.source, maxlength: 400, placeholder: 'Fachdidaktische Quelle, am besten mit Link', 'aria-label': `Quelle zu Fehlvorstellung ${i + 1}` }), url = (r.source.match(/https?:\/\/[^\s<>"]+/) || [])[0];
+        src.addEventListener('input', () => { r.source = src.value; });
+        return h('div.did-row', el, h('div.did-src', src, url ? h('a.btn.icon.ghost', { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Quelle öffnen', 'aria-label': `Quelle ${i + 1} öffnen` }, icon('arrow-up-right')) : null), h('small.muted', !r.n ? 'noch keine Frage' : r.n === 1 ? 'in 1 Frage' : `in ${r.n} Fragen`),
+          h('button.btn.icon.ghost', { type: 'button', title: 'Fehlvorstellung löschen', 'aria-label': `Fehlvorstellung ${i + 1} löschen`, onclick: () => { rows.splice(i, 1); draw(); } }, icon('trash')));
+      }), h('button.btn', { type: 'button', disabled: rows.length >= 40, onclick: () => { rows.push({ text: '', source: '', n: 0 }); draw(true); } }, icon('plus'), ' Fehlvorstellung'));
+      if (focus) [...box.querySelectorAll('.input')].pop().focus();
+    };
+    draw();
+    const apply = (close) => {
+      const now = new Map(rows.filter((r) => r.was).map((r) => [r.was, r.text.trim()]));
+      for (const x of slipQs()) { const m = x.misconceptions.map((t) => now.get(t) || ''); if (!m.some(Boolean)) { delete x.misconceptions; delete x.sign; } else x.misconceptions = x.type === 'quiz' || x.type === 'choice' ? m : m.filter(Boolean); }
+      const seen = new Map();
+      for (const r of rows) { const text = r.text.trim(), source = r.source.trim(); if (text && !seen.has(text)) seen.set(text, { text, ...(source ? { source } : {}) }); }
+      survey.misconceptions = [...seen.values()];
+      close(); changed({ list: false }); drawInspector();
+    };
+    modal((close) => [h('h2', 'Fehlvorstellungen'), h('p.muted', 'Je ein kompakter Satz. Trage sie in den Fragen bei den passenden falschen Antworten ein, wichtige am besten in 2 bis 3 Fragen. Quellen der KI bitte prüfen.'), box,
+      h('div.insp-actions', h('button.btn', { type: 'button', onclick: close }, 'Abbrechen'), h('button.btn.primary', { type: 'button', 'data-tour': 'slips.apply', onclick: () => apply(close) }, 'Übernehmen'))], { wide: true, tour: 'slips' });
+  }
+  /** Beispiele für das Zeichen und alle falschen Teilantworten zum Auswählen */
+  const SIGN_HINT = { gap: '1 → falsches Wort', match: 'Eintrag → falscher Partner', group: 'Karte → falsche Gruppe', ranking: 'zuerst → danach (verdreht)', estimate: 'z. B. 10–20' };
+  const signChoices = (q) => {
+    const words = q.type === 'gap' ? [...String(q.text || '').matchAll(/\[([^\[\]]+)\]/g)].map((x) => x[1].trim()) : [];
+    const left = q.type === 'gap' ? words.map((_, i) => String(i + 1)) : q.options || [], right = { gap: words, match: q.pairs, group: q.groups, ranking: q.options }[q.type] || [];
+    return left.flatMap((x) => right.map((y) => `${x} → ${y}`)).filter((x) => SlipSigns.read(q, x)).slice(0, 40);
+  };
+  /** Abschnitt „Didaktik“: Zweck, Erkenntnisse und je falscher Antwort die mögliche Fehlvorstellung (nur für die Lehrkraft, fürs Fehlerheft) */
+  function didacticSec(q, sec) {
+    const save = () => changed({ typing: true, list: false });
+    const lines = (t, n) => t.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
+    const area = (label, value, attrs, set) => { const el = h('textarea.input', { 'aria-label': label, ...attrs }); el.value = value; el.addEventListener('input', () => { set(el.value); save(); }); return h('label.field', h('span', label), el); };
+    const put = (key, v) => { if (v && v.length) q[key] = v; else delete q[key]; };
+    const kids = [
+      area('Zweck der Frage', q.aim || '', { rows: 2, maxlength: 300, placeholder: 'z. B. Prüft, ob der Unterschied verstanden ist' }, (v) => put('aim', v.trim())),
+      area('Was die Antworten zeigen', (q.insights || []).join('\n'), { rows: 2, maxlength: 660, placeholder: 'Ein Aspekt je Zeile, höchstens 4' }, (v) => put('insights', lines(v, 4)))];
+    const known = h('datalist', { id: 'did-known' }, slipList().map((m) => h('option', { value: m.text })));
+    if (q.type === 'quiz') {
+      const box = h('div.did-wrong');
+      const rows = () => { // die Antworten können sich inzwischen geändert haben
+        const wrong = q.options.map((o, i) => i).filter((i) => !(q.correct || []).includes(i));
+        const sig = JSON.stringify([q.options, q.correct]);
+        if (box.dataset.sig === sig) return;
+        box.dataset.sig = sig;
+        box.replaceChildren(h('b', 'Mögliche Fehlvorstellungen'), ...wrong.map((i) => {
+          const el = h('input.input', { list: 'did-known', maxlength: SLIP_MAX, autocomplete: 'off', placeholder: 'Leer lassen, wenn keine dahintersteckt', 'aria-label': `Fehlvorstellung zu Antwort ${LETTERS[i]}` });
+          el.value = q.misconceptions?.[i] || '';
+          el.addEventListener('input', () => { const m = q.options.map((_, j) => q.misconceptions?.[j] || ''); m[i] = el.value.trim(); put('misconceptions', m.some(Boolean) ? m : null); save(); });
+          let was = el.value;
+          el.addEventListener('change', () => { keepSlip(was, el.value.trim()); was = el.value.trim(); known.replaceChildren(...slipList().map((m) => h('option', { value: m.text }))); save(); });
+          return h('label.field', h('span', `${LETTERS[i]}: `, plain(q.options[i]) ? rich('span', q.options[i]) : q.optionImages?.[i] ? 'Bild' : '(noch leer)'), el);
+        }));
+      };
+      rows();
+      box.addEventListener('pointerenter', rows);
+      kids.push(box);
+    } else {
+      // höchstens eine Fehlvorstellung mit einem Zeichen; alle anderen Fehler bleiben ohne Vermutung (slip-signs.js)
+      const note = h('small.did-sign-no', { role: 'status' }), signs = h('datalist', { id: 'did-signs' });
+      const m = h('input.input', { list: 'did-known', maxlength: SLIP_MAX, autocomplete: 'off', placeholder: 'Leer lassen, wenn keine dahintersteckt' }), sg = h('input.input', { list: 'did-signs', maxlength: 160, autocomplete: 'off', placeholder: SIGN_HINT[q.type] });
+      m.value = q.misconceptions?.[0] || ''; sg.value = q.sign || '';
+      const check = () => { const bad = !!q.misconceptions && !SlipSigns.read(q, q.sign); sg.toggleAttribute('aria-invalid', bad && !!q.sign); note.textContent = !bad ? '' : q.sign ? 'Passt nicht zur Aufgabe oder ist die richtige Lösung.' : 'Ohne Zeichen erkennt das Fehlerheft sie nicht.'; };
+      let was = m.value;
+      m.addEventListener('input', () => { put('misconceptions', m.value.trim() ? [m.value.trim()] : null); check(); save(); });
+      m.addEventListener('change', () => { keepSlip(was, m.value.trim()); was = m.value.trim(); known.replaceChildren(...slipList().map((x) => h('option', { value: x.text }))); save(); });
+      sg.addEventListener('focus', () => signs.replaceChildren(...signChoices(q).map((value) => h('option', { value }))));
+      sg.addEventListener('input', () => { put('sign', sg.value.trim()); check(); save(); });
+      check();
+      kids.push(h('div.did-wrong', h('label.field', h('span', 'Mögliche Fehlvorstellung'), m), h('label.field', h('span', 'Daran erkennt man sie'), sg, note), signs));
+    }
+    kids.push(known, h('button.btn.did-all', { type: 'button', onclick: slipsDialog }, icon('list'), ' Sammlung der Fehlvorstellungen'),
+      h('p.muted.ed-note', 'Steht dieselbe Fehlvorstellung in 2 bis 3 Fragen, erkennt das Fehlerheft sie zuverlässiger. Ist es eingeschaltet, sehen die Teilnehmenden am Ende ihre eigenen, sonst siehst nur du sie.'));
+    const n = (q.misconceptions || []).filter(Boolean).length, el = sec('didactic', [icon('target'), ' Didaktik'], q.aim ? plain(q.aim).slice(0, 40) + (q.aim.length > 40 ? ' …' : '') : n ? (n === 1 ? '1 Fehlvorstellung' : `${n} Fehlvorstellungen`) : 'Zweck und Fehlvorstellungen', kids);
+    return el;
+  }
   /** Reihenfolge der Optionen ändern (samt Bildern) */
   function moveOption(q, i, to) {
-    for (const k of ['optionImages', 'optionCredits']) if (q[k]) q[k] = q.options.map((_, j) => q[k][j] || (k === 'optionImages' ? '' : null));
-    for (const k of ['options', 'optionImages', 'optionCredits']) if (q[k]) q[k].splice(to, 0, ...q[k].splice(i, 1));
+    const own = q.type === 'quiz' || q.type === 'choice' ? ['misconceptions'] : [];
+    for (const k of ['optionImages', 'optionCredits', ...own]) if (q[k]) q[k] = q.options.map((_, j) => q[k][j] || (k === 'optionCredits' ? null : ''));
+    for (const k of ['options', 'optionImages', 'optionCredits', ...own]) if (q[k]) q[k].splice(to, 0, ...q[k].splice(i, 1));
   }
   /** Eingabezeile für Karten und Paare: Enter springt weiter, mehrere Zeilen einfügen füllt mehrere Felder */
   function cardInput(box, bar, { value, label, placeholder, max = 120, onInput, onEnter, onLines }) {
@@ -6999,6 +7103,7 @@ async function editor(id) {
           q.options = q.options.slice(0, 8);
           if (q.optionImages) { q.optionImages.splice(i + 1, 0, ...lines.slice(1).map(() => '')); q.optionImages = q.optionImages.slice(0, 8); }
           if (q.optionCredits) { q.optionCredits.splice(i + 1, 0, ...lines.slice(1).map(() => null)); q.optionCredits = q.optionCredits.slice(0, 8); }
+          if (q.misconceptions && !ranked) { q.misconceptions.splice(i + 1, 0, ...lines.slice(1).map(() => '')); q.misconceptions = q.misconceptions.slice(0, 8); }
           changed({ list: false }); draw(Math.min(i + lines.length - 1, q.options.length - 1));
         });
         inp.addEventListener('keydown', (e) => {
@@ -7022,7 +7127,7 @@ async function editor(id) {
     }
     function removeOpt(i) {
       q.options.splice(i, 1);
-      for (const k of ['optionImages', 'optionCredits']) if (q[k]) q[k].splice(i, 1);
+      for (const k of ['optionImages', 'optionCredits', ...(ranked ? [] : ['misconceptions'])]) if (q[k]) q[k].splice(i, 1);
       tidyOptImgs(q);
       const shift = (list) => list.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x));
       if (q.correct) { q.correct = shift(q.correct); if (!q.correct.length) q.correct = [0]; }
@@ -7809,6 +7914,7 @@ async function editor(id) {
     const notes = h('textarea.input', { rows: 4, maxlength: 3000, placeholder: 'Nur für dich (Referentenansicht)', 'aria-label': 'Notizen' });
     notes.value = q.notes || '';
     notes.addEventListener('input', () => { if (notes.value) q.notes = notes.value; else delete q.notes; changed({ typing: true, list: false }); });
+    if (isScored(q) && !q.mini) parts.push(didacticSec(q, sec));
     parts.push(sec('notes', [icon('notes'), ' Notizen'], q.notes ? plain(q.notes).slice(0, 40) + (q.notes.length > 40 ? ' …' : '') : 'nur für dich', [notes], !!q.notes));
     inspHead.replaceChildren(parts[0]);
     insp.replaceChildren(...parts.slice(1));
@@ -8289,7 +8395,7 @@ function previewDeck() {
 /** Stand für die Teilnehmer-Seite wie vom Server (studentState): Frage ohne Lösung/Notizen, bei Folien die Fragen dazu.
  *  full (Tablet): ganze Folie wie beim Host – sonst stünde dort wie live ohne „Ganze Folie“ nur der Titel */
 function studentPreviewState(list, i, survey, full = false) {
-  const pub = (x) => { const { correct, keptCorrect, notes, video, start, end, ...rest } = publicTask(x); return rest; };
+  const pub = (x) => { const { correct, keptCorrect, notes, video, start, end, aim, insights, misconceptions, sign, ...rest } = publicTask(x); return rest; };
   const q = list[i];
   const st = { role: 'student', mapsOn: LearnMaps.on, world: false, title: survey.title, theme: survey.theme, design: survey.design || null, qa: false, name: 'Max', ...(user?.answersFree ? { answersFree: true } : {}),
     ...(full ? { fullSlides: true, outline: sectionList(survey.outline, list) } : {}),
@@ -8355,10 +8461,22 @@ function arrangeQuizOptions(items) {
     const imgs = Array.isArray(q.optionImages) ? q.optionImages : null;
     q.options = order.map((i) => q.options[i]);
     if (imgs) q.optionImages = order.map((i) => imgs[i] || '');
+    const w = q.misconceptions; // je Antwort eine; fehlt der leere Eintrag bei den richtigen, wird er ergänzt
+    if (Array.isArray(w)) { let k = 0; const by = w.length === q.options.length - c.length ? q.options.map((_, i) => (c.includes(i) ? '' : w[k++])) : w; q.misconceptions = order.map((i) => by[i] || ''); }
     if (Array.isArray(q.optionCredits)) { const by = q.optionCredits; q.optionCredits = order.map((i) => by[i] || null); }
     q.correct = c.map((i) => order.indexOf(i)).sort((a, b) => a - b);
   }
   return items;
+}
+/** Fehlvorstellungen einer KI-Antwort nur mit Quelle übernehmen (wie ki.sourcedOnly), in den Fragen steht danach der Text. Gibt die Zahl der entfernten zurück */
+function aiSourced({ data, items }) {
+  const all = Array.isArray(data.misconceptions) ? data.misconceptions : [], by = new Map(), gone = new Set();
+  const good = all.filter((x) => x && typeof x.text === 'string' && x.text.trim() && String(x.source || '').trim().length >= 12 && !/[<>]/.test(x.source));
+  for (const x of good) { by.set(x.text.trim(), x.text.trim()); if (x.id != null) by.set(String(x.id).trim(), x.text.trim()); }
+  for (const x of all) if (!good.includes(x)) gone.add(String(x?.id ?? x?.text ?? x));
+  for (const q of items) if (q && q.misconceptions != null) q.misconceptions = [].concat(q.misconceptions).map((t) => { const k = String(t || '').trim(); if (k && !by.has(k)) gone.add(k); return by.get(k) || ''; });
+  data.misconceptions = good.map(({ text, source }) => ({ text, source }));
+  return gone.size;
 }
 /** Kurzer Qualitäts-Check einer KI-Antwort (Hinweise für die Lehrkraft, kein Fehler) */
 function aiQualityHints(items) {
@@ -8372,7 +8490,7 @@ function aiQualityHints(items) {
     return Number.isInteger(c) && others.length && len[c] > Math.max(...others) && len[c] > 1.3 * mid;
   }).length;
   if (quiz.length >= 3 && longest / quiz.length >= 0.5) hints.push(`Bei ${longest} von ${quiz.length} Quizfragen ist die richtige Antwort deutlich die längste – das lässt sich erraten.`);
-  const noNotes = quiz.filter((q) => !q.notes).length;
+  const bare = quiz.filter((q) => !q.aim).length;
   // Zuordnen und Gruppieren: der Server kürzt auf 6 Paare bzw. 4 Gruppen und 8 Karten
   const size = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0);
   const over = items.filter((q) => {
@@ -8381,7 +8499,7 @@ function aiQualityHints(items) {
     return !!q.pairs && Math.max(size(q.pairs), size(q.options)) > 6;
   }).length;
   if (over) hints.push(`Zu viele Karten in ${over} Aufgaben: Zuordnen hat höchstens 6 Paare, Gruppieren 4 Gruppen und 8 Karten. Der Rest fällt weg.`);
-  if (noNotes) hints.push(`${noNotes} Quizfragen ohne Lösungshinweis für die ‹Lehrkraft›.`);
+  if (bare) hints.push(`Bei ${bare} von ${quiz.length} Quizfragen fehlt der didaktische Zweck.`);
   return hints;
 }
 /** KI-Connector (Claude, ChatGPT, Gemini, andere): Adresse zum Kopieren, Anleitung je KI und verbundene Apps */
@@ -8623,9 +8741,10 @@ const FAECHER = ['Mathematik', 'Deutsch', 'Englisch', 'Französisch', 'Latein', 
   'Sachunterricht', 'Technik', 'Natur und Technik'];
 const STUDIENFAECHER = ['Architektur', 'Betriebswirtschaftslehre', 'Biologie', 'Chemie', 'Elektrotechnik', 'Erziehungswissenschaft', 'Geographie', 'Germanistik', 'Geschichte', 'Informatik', 'Jura', 'Linguistik', 'Maschinenbau', 'Mathematik', 'Medizin', 'Philosophie', 'Physik', 'Politikwissenschaft', 'Psychologie', 'Soziale Arbeit', 'Soziologie', 'Statistik', 'Volkswirtschaftslehre'];
 let aiMeta = null;
-function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
+/** focus: { title, text } – Fehler und Fehlvorstellungen aus dem Fehlerheft, zu denen neue Aufgaben entstehen sollen */
+function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
   const last = store.get('ai-form', {});
-  const f = { art: mode === 'append' ? (slides ? 'presentation' : 'quiz') : last.art || 'presentation', niveau: last.niveau || 'mittel' };
+  const f = { art: mode === 'append' ? (slides ? 'presentation' : 'quiz') : focus ? 'quiz' : last.art || 'presentation', niveau: last.niveau || 'mittel' };
   if (Words.kind === 'other') f.niveau = last.niveau || 'auto'; else if (f.niveau === 'auto') f.niveau = 'mittel';
   modal((close) => {
     const sel = (label, opts, value) => h('select.input', { 'aria-label': label }, h('option', { value: '' }, label), opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
@@ -8642,7 +8761,7 @@ function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
     // Sprache des Materials: anfangs die Sprache der Oberfläche
     const lang = h('select.input', { 'aria-label': 'Sprache des Materials' });
     const faecher = school || uni ? h('datalist#ai-faecher', (school ? FAECHER : STUDIENFAECHER).map((x) => h('option', { value: x }))) : null;
-    const topic = h('input.input', { 'data-tour': 'ai.topic', placeholder: school ? 'Thema, z. B. Satz des Pythagoras' : uni ? 'Thema, z. B. Lineare Regression' : 'Thema, z. B. Erste Hilfe', 'aria-label': 'Thema', autofocus: true });
+    const topic = h('input.input', { 'data-tour': 'ai.topic', placeholder: school ? 'Thema, z. B. Satz des Pythagoras' : uni ? 'Thema, z. B. Lineare Regression' : 'Thema, z. B. Erste Hilfe', 'aria-label': 'Thema', autofocus: true, value: focus ? focus.title : '' });
     const count = h('select.input', { 'aria-label': 'Anzahl' }, [...(school || uni ? [] : [0]), 6, 8, 10, 12, 15, 20].map((n) => h('option', { value: n, selected: n === (last.anzahl ?? (school || uni ? 12 : 0)) }, n ? `${n} Elemente` : 'Umfang: Automatisch')));
     // Video-Quiz: Link statt Anzahl (die Zahl der Stopps folgt aus dem Video), das Thema ist freiwillig
     const video = h('input.input', { type: 'url', placeholder: 'Link zum Video (YouTube, Vimeo oder Videodatei)', 'aria-label': 'Link zum Video', maxlength: 500 });
@@ -8666,7 +8785,7 @@ function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
     };
     const lvlSeg = lvlWrap;
     drawLvl();
-    const params = () => ({ art: f.art, niveau: f.niveau, ...(school ? { land: land.value, schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
+    const params = () => ({ ...(focus ? { diagnose: focus.text } : {}), art: f.art, niveau: f.niveau, ...(school ? { land: land.value, schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
     // Prompt schon beim Ausfüllen holen, damit "Kopieren" sofort klappt (Safari erlaubt das Kopieren nur direkt nach dem Klick)
     let promptText = '', version = 0, rt = null;
     const refresh = () => {
@@ -8703,7 +8822,8 @@ function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
       try {
         parsed = parseAiJson(answer.value);
         arrangeQuizOptions(parsed.items);
-        hintBox.replaceChildren(...aiQualityHints(parsed.items).map((t) => h('li', t)));
+        const gone = aiSourced(parsed);
+        hintBox.replaceChildren(...[...(gone ? [gone === 1 ? '1 Fehlvorstellung ohne Quelle wurde entfernt.' : `${gone} Fehlvorstellungen ohne Quelle wurden entfernt.`] : []), ...aiQualityHints(parsed.items)].map((t) => h('li', t)));
         const pics = parsed.items.filter((q) => q && (q.svg || q.imageUrl || q.image)).length;
         const lvls = new Set(parsed.items.map(levelIdx).filter((x) => x != null));
         info.textContent = `✓ ${parsed.items.length} Elemente erkannt` + (lvls.size ? ` in ${lvls.size} ${lvls.size === 1 ? 'Stufe' : 'Stufen'}` : '') + (pics ? `, ${pics} mit Bild` : '');
@@ -8716,7 +8836,7 @@ function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
       applyBtn.disabled = true;
       applyBtn.replaceChildren(icon('hourglass'), ' Wird übernommen …');
       try {
-        if (mode === 'append') { await onItems(parsed.items); close(); return; }
+        if (mode === 'append') { await onItems(parsed.items, parsed.data.misconceptions); close(); return; }
         const body = { ...parsed.data };
         if (!body.title) body.title = topic.value.trim() || 'KI-Entwurf';
         const s = await api('/api/surveys', { body: { ...body, dir: lastDir } });
@@ -8727,6 +8847,7 @@ function aiDialog({ mode = 'new', slides = true, onItems } = {}) {
     });
     return [
       h('h2', icon('sparkle'), ' Mit KI erstellen'),
+      focus ? h('details.ai-focus', h('summary', 'Grundlage: Fehler und Fehlvorstellungen aus dem Fehlerheft, ohne Namen'), h('pre', focus.text)) : null,
       h('div.ai-steps',
         h('div.ai-step', h('h3', h('i', '1'), 'Was soll entstehen?'),
           mode === 'append' ? null : tourMark('ai.kind', seg([['presentation', 'Folien + Quiz'], ['slides', 'Nur Folien'], ['quiz', 'Nur Quiz'], ['survey', 'Nur Abstimmung'], ['video', 'Video-Quiz']], f.art, (v) => { f.art = v; drawLvl(); later(); })),
@@ -8793,7 +8914,7 @@ async function exportable(s) {
     if (Array.isArray(optionImages)) q.optionImages = await Promise.all(optionImages.map((x) => (x ? dataUrl(x) : '')));
     return q;
   }));
-  return { format: 'quize', version: 2, title: s.title, theme: s.theme, ...(s.design ? { design: s.design } : {}), ...(s.pinDefault ? { pinDefault: s.pinDefault } : {}), ...(s.bgDefault ? { bgDefault: s.bgDefault } : {}), ...(s.blurDefault ? { blurDefault: s.blurDefault } : {}), qa: s.qa, ...(s.levels ? { levels: true } : {}), ...((s.outline || []).length ? { outline: s.outline } : {}), ...((s.sources || []).length ? { sources: s.sources } : {}), questions };
+  return { format: 'quize', version: 2, title: s.title, theme: s.theme, ...(s.design ? { design: s.design } : {}), ...(s.pinDefault ? { pinDefault: s.pinDefault } : {}), ...(s.bgDefault ? { bgDefault: s.bgDefault } : {}), ...(s.blurDefault ? { blurDefault: s.blurDefault } : {}), qa: s.qa, ...(s.levels ? { levels: true } : {}), ...((s.outline || []).length ? { outline: s.outline } : {}), ...((s.sources || []).length ? { sources: s.sources } : {}), ...((s.misconceptions || []).length ? { misconceptions: s.misconceptions } : {}), questions };
 }
 /**
  * Sicherung: alle Präsentationen der Übersicht in einer Datei (Fragen, Folien, Einstellungen, Bilder eingebettet) –
@@ -9313,7 +9434,9 @@ async function present(code, deck = null) {
   const P = { st: null, nav: null, navAt: 0 };
   // Ein Knopf pro Sitzung behält seinen Fortschritt auch bei Live-Aktualisierungen.
   let finalPdf;
+  const errButton = () => h('button.btn.err-open', { type: 'button', title: 'Häufigste Fehler und mögliche Fehlvorstellungen', onclick: () => errDialog(code, null, P.st?.title) }, icon('clipboard-list'), ' Fehlerheft');
   function showReport(st, actions) {
+    if (!deck && st.errors && st.phase === 'ended' && !actions.querySelector('.err-open')) actions.append(errButton());
     if (deck || st.game || st.test || st.phase !== 'ended') return;
     const thanks = root.querySelector('.ended-screen > div');
     if (window.LocalWork && !st.finalResults) {
@@ -9845,6 +9968,7 @@ async function present(code, deck = null) {
         d.replaceChildren(head(icon('people'), ` ${ps.length}`), ...ps.map((p) => h('div.p-row', avatar(p.name, p.avatar), h('span', p.team != null && TEAMS[p.team] ? TEAMS[p.team].icon + ' ' : '', p.name, p.online ? '' : ' (offline)'),
           self ? h('span.p-step' + (p.done ? '.done' : ''), p.done ? [icon('check'), ' fertig'] : `${p.step}/${st.progress.steps}`) : null,
           st.hasQuiz ? h('b', String(p.score)) : null,
+          st.errors ? h('button.btn.icon', { type: 'button', title: 'Fehlerheft', 'aria-label': `${p.name}: Fehlerheft`, onclick: () => errDialog(code, p) }, icon('clipboard-list')) : null,
           canMoveTeam(st) ? h('button.btn.icon', { title: 'Team wechseln', 'aria-label': `${p.name}: Team wechseln`, onclick: () => teamDialog(p, st, ctl) }, icon('flag')) : null,
           st.qaEnabled ? qaToggle(p, ctl) : null,
           h('button.btn.icon.danger', { title: 'Entfernen', 'aria-label': `${p.name} entfernen`, onclick: () => ctl('kick', { pid: p.id }) }, icon('close')))));
@@ -10309,6 +10433,7 @@ async function present(code, deck = null) {
       ...(st.hasQuiz && !st.arcade && !st.teamPace && (st.index >= 0 || st.mode === 'self') && !ended ? [[icon(st.coop ? 'class' : st.teams ? 'flag' : 'trophy'), (st.leaderboard ? 'Zurück zur Folie – ' : '') + (st.coop ? '‹Kursstand› (L)' : st.teams ? 'Teamwertung (L)' : 'Bestenliste (L)'), () => ctl('leaderboard')]] : []),
       null,
       [icon('people'), `Teilnehmende (${st.participants.length}) (P)`, () => drawer('people')],
+      ...(st.errors && !ended ? [[icon('clipboard-list'), 'Fehlerheft', () => errDialog(code, null, st.title)]] : []),
       ...(st.qaEnabled || st.qa.length ? [[qaIcon(), `Fragen ‹aus dem Kurs› (${st.qa.length})`, () => drawer('qa')]] : []),
       // QR-Code: 1. Mal klein oben links (bleibt über alle Folien), danach groß – im Warteraum und bei Team-Pace gleich groß
       ...(ended ? [] : !qrFloat.hidden || st.teamPace || (st.index < 0 && !st.leaderboard) ? [[icon('qr'), 'QR-Code groß (Q)', bigQr]] : [[icon('qr'), 'QR-Code klein oben links', () => setSmallQr(true)]]),
@@ -11946,7 +12071,7 @@ const orgList = (list, open) => h('div.org-list', { 'data-tour': 'org.list' }, .
     h('small.muted', `${o.count} ${o.count === 1 ? 'Mitglied' : 'Mitglieder'} · ${o.leads.length ? 'Leitung: ' + o.leads.join(', ') : 'noch keine Leitung'}`)),
   icon('next'))));
 /**
- * Eine Organisation verwalten, in Reitern: Mitglieder, Einladen (eigener Link/QR-Code), Gast-Sitzungen, Netz (IP-Grenzen), Aussehen (Logo, für Admins auch die Farbe).
+ * Eine Organisation verwalten, in Reitern: Mitglieder, Einladen (eigener Link/QR-Code), Gast-Sitzungen, Netz (IP-Grenzen), Datenschutz (Fehlerheft erlauben), Aussehen (Logo, für Admins auch die Farbe).
  * opts: { onBack (zur Liste), onChange(o), onRemoved, asLead: Admin sieht die Ansicht der Leitung, onAsLead }
  */
 /** Auswahl „Art der Organisation“: bestimmt die Bezeichnungen für ihre Mitglieder (words.js) */
@@ -12112,6 +12237,26 @@ async function orgPanel(box, oid, opts = {}) {
       toggle('join', 'Beitreten nur aus diesen Netzen', 'Strengste Stufe: ‹Schülerinnen und Schüler› treten Sitzungen dieser Organisation nur dort bei. Übungen im eigenen Tempo gehen dann zu Hause nicht.', 'org.netjoin', 'Beitreten geht jetzt nur noch aus diesen Netzen.', 'Beitreten geht wieder von überall.'),
       err);
   }
+  /** Datenschutz: Fehlerheft erlauben (ändern nur Admins, die Leitung sieht den Stand) */
+  function dataBox() {
+    const err = h('div.error-msg', { role: 'alert' });
+    const set = async (e) => {
+      const el = e.target, on = el.checked;
+      err.textContent = '';
+      if (!on && !await confirmBox(`Fehlerheft für „${o.name}“ abschalten? In laufenden Sitzungen und Tabellen-Spielen der Mitglieder endet es sofort, gesammelte Fehler werden gelöscht. Übersichten ohne Namen in beendeten Sitzungen verschwinden spätestens nach 24 Stunden.`, 'Abschalten')) { el.checked = true; return; }
+      try {
+        changed(await api('/api/orgs/' + o.id, { method: 'PUT', body: { errors: on } }));
+        toast(on ? 'Fehlerheft ist wieder erlaubt.' : 'Fehlerheft ist abgeschaltet.', 'ok');
+        try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
+      } catch (x) { el.checked = !on; err.textContent = x.message; }
+    };
+    return h('div.org-net',
+      h('label.org-switch', { 'data-tour': 'org.errors' },
+        h('input', { type: 'checkbox', name: 'orgErrors', checked: o.errors, disabled: !admin, onchange: set }),
+        h('span', h('b', 'Fehlerheft erlauben'), h('small', 'Mitglieder können es beim Start einer Sitzung oder eines Tabellen-Spiels einschalten. Abgeschaltet fehlt der Schalter, und niemand sammelt Fehler einzelner Personen. Das gilt auch für Gast-Sitzungen dieser Organisation. Fehlvorstellungen in Fragen lassen sich weiterhin anlegen, von Hand oder mit KI.'),
+          admin ? null : h('small', 'Ändern können das nur Admins.'))),
+      err);
+  }
   /** Logo (Admins und Leitung) und Farbe (nur Admins) */
   function lookBox() {
     const err = h('div.error-msg', { role: 'alert' });
@@ -12176,10 +12321,11 @@ async function orgPanel(box, oid, opts = {}) {
       einladen: pane(inviteBox()),
       gast: pane(guestBox()),
       netz: pane(netBox()),
+      daten: pane(dataBox()),
       aussehen: pane(lookBox()),
     };
     const show = (k) => { sec = k; for (const [key, el] of Object.entries(panes)) el.hidden = key !== k; };
-    const tabs = [['mitglieder', /*@title*/'Mitglieder', o.members.length, 'org.s1'], ['einladen', 'Einladen', null, 'org.s2'], ['gast', 'Gast-Sitzungen', null, 'org.s3'], ['netz', 'Netz', null, 'org.s5'], ['aussehen', 'Aussehen', null, 'org.s4']];
+    const tabs = [['mitglieder', /*@title*/'Mitglieder', o.members.length, 'org.s1'], ['einladen', 'Einladen', null, 'org.s2'], ['gast', 'Gast-Sitzungen', null, 'org.s3'], ['netz', 'Netz', null, 'org.s5'], ['daten', 'Datenschutz', null, 'org.s6'], ['aussehen', 'Aussehen', null, 'org.s4']];
     for (const [k, label] of tabs) panes[k].setAttribute('aria-label', label);
     show(sec);
     box.replaceChildren(

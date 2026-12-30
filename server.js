@@ -1072,6 +1072,30 @@ function sortingLines(text) {
 }
 
 /** Wandelt gängige Varianten (Synonyme, Objekt-Optionen, richtige Antwort als Text/Buchstabe) in das Standardformat um */
+/** Didaktischer Hintergrund einer Frage, nur für die Lehrkraft (publicQuestion lässt ihn weg): Zweck, was sich daran erkennen lässt,
+ *  mögliche Fehlvorstellungen. Bei Quizfragen steht misconceptions[i] zur Antwort i (richtige leer), sonst ist es eine einfache Liste */
+function didactics(q, out) {
+  if (['content', 'video'].includes(out.type) || out.mini) return;
+  const SLIP = 160; // ein kompakter Satz
+  const list = (v, n, len) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : []).slice(0, n).map((x) => (typeof x === 'string' ? str(x, len) : ''));
+  const aim = str(pick(q.aim, q.purpose, q.zweck), 300), insights = list(pick(q.insights, q.erkenntnisse), 4, 160).filter(Boolean);
+  if (aim) out.aim = aim;
+  if (insights.length) out.insights = insights;
+  let wrong = pick(q.misconceptions, q.fehlvorstellungen);
+  if (wrong == null) return;
+  if (out.type === 'quiz' || out.type === 'choice') {
+    // Wahr/Falsch: ein einzelner Text gehört zur falschen der beiden Antworten
+    if (out.tf && out.type === 'quiz') { const one = list(wrong, 2, SLIP).filter(Boolean); if (one.length === 1) { wrong = ['', '']; wrong[1 - out.correct[0]] = one[0]; } }
+    let by = list(wrong, 8, SLIP);
+    if (out.type === 'quiz' && by.length === out.options.length - out.correct.length) { let k = 0; by = out.options.map((_, i) => (out.correct.includes(i) ? '' : by[k++])); } // ohne den leeren Eintrag der richtigen
+    wrong = out.options.map((_, i) => (out.type === 'quiz' && out.correct.includes(i) ? '' : by[i] || ''));
+  } else { // höchstens eine Fehlvorstellung, dazu das Zeichen, an dem sie in der Antwort zu erkennen ist (public/slip-signs.js)
+    wrong = scored(out) ? list(wrong, 6, SLIP).filter(Boolean).slice(0, 1) : [];
+    const sign = str(Array.isArray(q.sign) ? q.sign[0] : q.sign, 160);
+    if (wrong.length && sign) out.sign = sign;
+  }
+  if (wrong.some(Boolean)) out.misconceptions = wrong;
+}
 function normalizeQuestion(raw) {
   const q = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : { title: String(raw == null ? '' : raw) };
   let t = String(q.type || q.kind || '').toLowerCase().trim().replace(/[_\s]+/g, '-');
@@ -1336,6 +1360,7 @@ function cleanQuestion(raw, liveImages) {
   if (typeof q.sec === 'string' && /^[a-z0-9]{1,16}$/i.test(q.sec)) out.sec = q.sec;
   const notes = multiline(q.notes, 3000);
   if (notes) out.notes = notes;
+  didactics(q, out);
   // Material zum Teilen auf dieser Folie (IDs aus dem Material der Präsentation)
   if (Array.isArray(q.material)) { const ms = [...new Set(q.material.filter((x) => typeof x === 'string' && /^[a-z0-9]{6,16}$/.test(x)))].slice(0, 10); if (ms.length) out.material = ms; }
   // vorbereiteter Timer beim Präsentieren (nur Host, oben rechts, startet von Hand): 5 s bis 99:59
@@ -1887,6 +1912,23 @@ function splitScales(questions, limit) {
   return result;
 }
 
+/** Sammlung der Fehlvorstellungen einer Präsentation als { text, source }: alle aus den Fragen und noch nicht verwendete, jede einmal. Gleiche Texte
+ *  (ohne Groß/Klein und Punkt) werden vereinheitlicht, damit das Fehlerheft sie über mehrere Fragen zusammenzählt. Die KI gibt { id, text, source } an
+ *  und nennt in den Fragen die id; ohne Beleg nimmt QuizE von ihr nichts an (ki.sourcedOnly) */
+function collectMisconceptions(raw, questions) {
+  const key = (t) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, ''), all = new Map(), ids = new Map();
+  const add = (v, source) => {
+    const t = str(v, 160), src = str(source, 400);
+    if (!t) return '';
+    if (!all.has(key(t))) all.set(key(t), { text: t });
+    const e = all.get(key(t));
+    if (src && !e.source) e.source = src;
+    return e.text;
+  };
+  for (const x of (Array.isArray(raw) ? raw : []).slice(0, 80)) { const o = x && typeof x === 'object' ? x : { text: x }, t = add(o.text, o.source); if (t && o.id != null) ids.set(String(o.id), t); }
+  for (const q of questions) if (q.misconceptions) q.misconceptions = q.misconceptions.map((t) => ids.get(t) || add(t));
+  return [...all.values()].slice(0, 80);
+}
 function cleanSurvey(body, sessionCopy = false, liveImages) {
   const s = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   const raw = surveyItems(body);
@@ -1936,6 +1978,7 @@ function cleanSurvey(body, sessionCopy = false, liveImages) {
   for (const q of questions) {
     if (q.type === 'content' && q.layout === 'agenda') q.agenda = agendaItems(outline, levels ? questions.filter((x) => x.lvl === q.lvl) : questions, levels);
   }
+  const misconceptions = collectMisconceptions(s.misconceptions, questions);
   const sources = cleanSources(s.sources);
   // Laufende Sitzungen behalten ihre Folien, sonst kommen bei langen Listen Folgefolien dazu
   const place = sessionCopy === true ? fillSources : pageSources;
@@ -1953,6 +1996,7 @@ function cleanSurvey(body, sessionCopy = false, liveImages) {
     ...(mats.length ? { materials: mats } : {}),
     ...(outline.length ? { outline } : {}),
     ...(sources.length ? { sources } : {}),
+    ...(misconceptions.length ? { misconceptions } : {}),
     questions,
   };
 }
@@ -2099,7 +2143,7 @@ function shuffleSurvey(s) {
     if (!mixable(q)) continue;
     const perm = shuffled(q.options.length), inv = invert(perm);
     q.options = perm.map((i) => q.options[i]);
-    for (const k of ['optionImages', 'optionCredits']) if (q[k]) q[k] = perm.map((i) => q[k][i]);
+    for (const k of ['optionImages', 'optionCredits', 'misconceptions']) if (q[k]) q[k] = perm.map((i) => q[k][i]);
     if (Array.isArray(q.correct)) q.correct = q.correct.map((c) => inv[c]).sort((a, b) => a - b);
   }
 }
@@ -2523,7 +2567,7 @@ function teacherState(s) {
   };
   // 3D: Der Beamer braucht nur die Teamtabelle und die Quellen, auch bei langen Präsentationen.
   if (s.paces) return {
-    chancePending:s.paces.some(o=>o.chancePending), teamPace: true, mode: 'self', phase: s.phase, title: s.survey.title, world: true, layout: s.layout,
+    chancePending:s.paces.some(o=>o.chancePending), teamPace: true, mode: 'self', phase: s.phase, title: s.survey.title, world: true, layout: s.layout, ...(s.errors ? { errors: true } : {}),
     now: Date.now(), index: -1, teams: teamBoard(s), theme: s.survey.theme, design: s.survey.design || null, ...(s.paceAvg ? { paceAvg: true } : {}),
     ...(s.test ? { test: true } : {}), sourceList: boardSources(s),
   };
@@ -2573,6 +2617,7 @@ function liveTeacherState(s, q, qaShown) {
     autoEvents: s.autoEvents !== false,
     shields: s.world && q ? { key: 'q' + q.id, list: shieldsFor(s, q).filter((o) => !o.by).map(({ id: i, x, z }) => ({ id: i, x, z })) } : null,
     role: 'teacher', mapsOn: features.maps(),
+    ...(s.errors ? { errors: true } : {}),
     code: s.code,
     title: s.survey.title,
     name: s.name || null,
@@ -2663,7 +2708,7 @@ function publicQuestion(q, noImg = false) {
   if (!q) return null;
   // richtige Antwort und Notizen nie an Schüler; die Quelle des Videos nur im eigenen Tempo (selfVideo), live läuft es vorne
   // (Titel der Bilder nur bei Folien: Bei Fragen könnten sie die Lösung verraten)
-  const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, ...rest } = q;
+  const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, aim, insights, misconceptions, sign, ...rest } = q;
   if (q.type === 'content') for (const k of ['creditTitle', 'credit2Title', 'bgCreditTitle']) if (q[k]) rest[k] = q[k];
   // „Bilder nur beim Host“: Bilder, Hintergründe und Antwortbilder bleiben auf dem Beamer
   if (noImg && (rest.image || rest.image2 || rest.bg || rest.optionImages)) {
@@ -2922,6 +2967,20 @@ function visiblePlaces(s) {
 // Fortlaufende Nummer je Zustand: das Handy verwirft ältere Zustände (z. B. eine
 // Antwort-Antwort, die erst nach dem Live-Update "nächste Frage" ankommt).
 let stateSeq = Date.now() * 1000;
+/** Fehlerheft der Sitzung: Aufgabe vorbei? Live nach der Auflösung, im eigenen Tempo, sobald die Person weiter ist oder geantwortet hat */
+const errDone = (s) => (q, p) => {
+  const got = s.answers.get(q.id);
+  if (got?.has(p.id)) return isSelf(s) || s.phase === 'ended' || s.revealed.has(q.id);
+  if (s.paces) return s.phase === 'ended' && !!got && [...got.keys()].some((id) => s.participants.get(id)?.team === p.team);
+  if (isSelf(s)) { // ohne Antwort weiter: erst werten, wenn die Zeit um ist oder die Sitzung endet, sonst stünde die Lösung zu früh da
+    const end = selfTiming(s, p, q).deadline;
+    return selfPos(s, p) > s.survey.questions.indexOf(q) && (s.phase === 'ended' || (!!end && Date.now() > end + LATE_MS));
+  }
+  return s.revealed.has(q.id) && !!got && [...got.values()].some((a) => a.at >= p.joinedAt); // wer später kam, hat nichts versäumt
+};
+/** für gespeicherte Ergebnisse und Excel: Fehler und mögliche Fehlvorstellungen ohne Namen */
+const errsKept = (s) => { if (!s.errors) return {}; const { list, slips } = errorBook.session(s, errDone(s)); return { errors: list, errorSlips: slips }; };
+const errsOf = (s, p) => ({ list: errorBook.person(s, p, errDone(s), { own: true }), slips: errorBook.personSlips(s, p, errDone(s)) });
 function studentState(s, pid, batch = {}) {
   const p = s.participants.get(pid);
   const q = currentQ(s);
@@ -2962,6 +3021,7 @@ function studentState(s, pid, batch = {}) {
     score: p ? visibleScore(s, p) : 0,
   };
   if (isSelf(s) && s.phase === 'ended') st.selfPace = true; // Endstand auf dem Gerät ohne Tabelle
+  if (s.errors && s.phase === 'ended' && p) st.errs = errsOf(s, p);
   if (s.lockAnswers) st.lockAnswers = true; // Host hat „Antworten ändern“ ausgeschaltet
   if (s.phase === 'mini') {
     st.miniBreak = s.miniBreaks[q.id];
@@ -3084,7 +3144,7 @@ function selfStudentState(s, p, st) {
   if (s.handouts && s.handouts.length) st.handouts = publicHandouts(s);
   if (s.method && s.phase !== 'ended') st.method = s.method;
   st.deadline = 0; st.deadlineTotal = 0; st.startsAt = 0;
-  if (!q) return st;
+  if (!q) { if (s.errors) st.errs = errsOf(s, p); return st; }
   const video = selfVideo(s, pos, p.clip === q.id);
   if (video) { st.question = video; st.myAnswer = null; if (p.clip === q.id) st.self.back = !forwardOnly(s) && changeable(s, q); return st; }
   // Material der Folie: live teilt es die Lehrkraft von Hand – im eigenen Tempo gibt es niemanden vorne, also liegt es an der Folie
@@ -3736,7 +3796,7 @@ function snapshotSessions() {
     showResults: s.showResults, leaderboard: s.leaderboard, deadline: s.deadline, qStart: s.qStart,
     lastActivity: s.lastActivity, createdAt: s.createdAt, startedAt: s.startedAt, videoPos: s.videoPos, videoAfter: s.videoAfter, step: s.step || 0, startsAt: s.startsAt, launchAt: s.launchAt || 0, deadlineTotal: s.deadlineTotal, remoteKey: s.remoteKey, mode: s.mode, world: !!s.world, secret: !!s.secret, autoEvents: s.autoEvents !== false, ...(s.shuffle === false ? { shuffle: false } : {}), ...(s.name ? { name: s.name } : {}), ...(s.test ? { test: true } : {}),
     classScoring: s.classScoring, coop: !!s.coop, coopQs: [...s.coopQs], coopRes: s.coopRes, teams: s.teams || 0,
-    ...(s.deckId ? { deckId: s.deckId } : {}), layout: s.layout, ...(s.control ? { control: s.control } : {}), route:s.route, paces: s.paces, ...(s.paceAvg ? { paceAvg: true } : {}), lockAnswers: !!s.lockAnswers,
+    ...(s.deckId ? { deckId: s.deckId } : {}), layout: s.layout, ...(s.control ? { control: s.control } : {}), route:s.route, paces: s.paces, ...(s.paceAvg ? { paceAvg: true } : {}), lockAnswers: !!s.lockAnswers, ...(s.errors ? { errors: true } : {}),
     chance:s.chance, chancePending:s.chancePending, paceEvents:s.paceEvents, miniBreaks:s.miniBreaks, miniOptions:s.miniOptions, miniPoll:s.miniPoll,
     game:s.game, arcadePlan:s.arcadePlan, arcadeSeen:s.arcadeSeen, arcadeWait:s.arcadeWait, boardGo:s.boardGo, boardDone:s.boardDone, boardNo:s.boardNo, boardClass:s.boardClass, ...(s.arcade?.automatic || s.arcade?.slot ? {arcade:s.arcade,arcadeNext:s.arcadeNext} : {}),
     revealed: [...s.revealed], ...(s.tk ? { tk: s.tk } : {}), qa: s.qa, qaShown: s.qaShown, ...(s.qaOff ? { qaOff: true } : {}), ...(s.qaAnon ? { qaAnon: true } : {}), ...(s.reactOff ? { reactOff: true } : {}), ...(s.hostImages ? { hostImages: true } : {}), ...(s.fullSlides ? { fullSlides: true } : {}), ...(s.noSlides ? { noSlides: true } : {}), ...(s.answersOnly ? { answersOnly: true } : {}), ...(s.boardEach ? { boardEach: true } : {}), ...(s.boardBase ? { boardBase: s.boardBase } : {}), ...(s.groups ? { groups: s.groups } : {}), ...(s.handouts && s.handouts.some(hoKeep) ? { handouts: s.handouts.filter(hoKeep) } : {}), ...(s.method ? { method: s.method } : {}), ...(s.banned ? { banned: s.banned } : {}), ...(s.qaMuted?.length ? { qaMuted: s.qaMuted } : {}), ...(s.fixedNames ? { fixedNames: s.fixedNames } : {}),
@@ -3950,6 +4010,7 @@ function addResults(s) {
     ...(s.classScoring ? { classScore: classStats(s, true, true) } : {}),
     questions: s.survey.questions.map((q) => ({ ...q, results: results(s, q, true) })),
     qa: s.qa.map((x) => x.text),
+    ...errsKept(s), // Rangliste ohne Namen
   });
   writeJson(resultsFile(s.teacherId), all.slice(0, 300));
 }
@@ -4284,7 +4345,7 @@ route('GET', '/api/me', (req, res, { teacher, pupil }) => {
     recoveryEmail: teacher.recoveryEmail || null, recoveryOk: !!teacher.recoveryOk,
     ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.play ? { play: teacher.play } : {}),
     imageRights: !blocks.rightsMissing(teacher), termsMissing: legal.termsMissing(teacher),
-    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(isIsolated(teacher) ? { isolated: true } : {}),
+    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), ...(isIsolated(teacher) ? { isolated: true } : {}),
     ...(teacher.admin ? { reportMissing: legal.reportMissing(), admins: Object.values(teachers).filter((t) => t.admin).length, minAdmins: acct.MIN_ADMINS, teacherCount: Object.keys(teachers).length } : {}) });
 });
 
@@ -4302,7 +4363,7 @@ route('POST', '/api/me/terms', auth((req, res, { teacher, body }) => {
 }));
 
 /** Zuletzt gewählte Start-Optionen je Lehrkraft (gelten auf allen Geräten) */
-const START_BOOL = ['world', 'events', 'secret', 'change', 'mix', 'qa', 'qaNames', 'hostImages', 'fullSlides', 'noSlides', 'answersOnly', 'boardEach', 'randomArcade', 'qrSmall'];
+const START_BOOL = ['world', 'events', 'secret', 'change', 'mix', 'qa', 'qaNames', 'hostImages', 'fullSlides', 'noSlides', 'answersOnly', 'boardEach', 'randomArcade', 'qrSmall', 'errors'];
 route('PUT', '/api/me/start-prefs', auth((req, res, { teacher, body }) => {
   const b = body || {};
   const p = {};
@@ -4372,7 +4433,7 @@ const passkeys = SESSION_ONLY ? null : require('./passkeys')({
 // ---- Organisationen: Zusammenarbeit nur innerhalb, Leitungen verwalten sie, siehe orgs.js
 const orgs = SESSION_ONLY ? null : require('./orgs')({
   konten, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
-  teachers: () => teachers, ipMatcher, endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
+  teachers: () => teachers, ipMatcher, dropErrors: () => dropErrors(), endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
   /** Gast-Sitzungen einer Organisation gerade jetzt: Sitzungen, Geräte, die präsentieren, und verbundene Teilnehmende */
   guestsNow(oid) {
     const live = [...sessions.values()].filter((s) => s.guestOrg === oid && s.phase !== 'ended');
@@ -4433,11 +4494,33 @@ const connector = SESSION_ONLY ? null : require('./mcp')({
   surveyChanged: (tid, sid, version) => collab.changed(tid, sid, version, 'ki'),
   accessChanged: (tid, sid, aiUntil) => collab.aiAccess(tid, sid, aiUntil),
 });
+/** Frage in Worten für das Fehlerheft des Tabellen-Spiels, beim Lückentext mit Strichen statt Lösung */
+const askText = (q) => ({ t: q.title || '', ...(q.type === 'gap' ? { gap: gapParse(q.text).segs.join(' ___ ').replace(/\s+/g, ' ').trim().slice(0, 300) } : {}) });
+/** Lösung in Worten, je Teil eine Zeile; leer, wenn sie sich nur zeigen lässt (Bilder, Minispiele) */
+function solveText(q) {
+  if (q.mini) return [];
+  if (q.type === 'estimate') return [[String(q.correct).replace('.', ','), q.unit].filter(Boolean).join(' ')];
+  if (q.type === 'gap') return gapParse(q.text).words;
+  if (q.type === 'ranking') return rankRight(q).map((i, k) => `${k + 1}. ${q.options[i]}`);
+  if (q.type === 'match') return q.pairs.map((p, i) => `${q.options[i]} → ${p}`);
+  if (q.type === 'group') return q.options.map((o, i) => `${o} → ${q.groups[q.correct[i]]}`);
+  return (q.correct || []).map((i) => q.options[i]).filter(Boolean);
+}
+/** Hat die Organisation dieser Sitzung das Fehlerheft abgeschaltet? */
+const noErrors = (s) => !!orgs && orgs.errorsOff(s.teacherId, s.guestOrg);
+/** Nach dem Abschalten: Auswertung in allen betroffenen Sitzungen und Tabellen-Spielen beenden, Gesammeltes löschen (siehe orgs.js) */
+function dropErrors() {
+  let n = 0;
+  for (const s of sessions.values()) if (s.errors && noErrors(s)) { delete s.errors; pushAll(s); n++; }
+  if (n) snapshotSessions();
+  league.dropErrors();
+}
+const errorBook = require('./error-book')({ scored, askText, solveText, matchOrder });
 // ---- Tabellen-Spiel: mehrere Quizze eines Ordners, je Stufe eine Tabelle, alle im eigenen Tempo, siehe league.js
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
   playerInfo, DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
-  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
+  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, errorsOff: (tid) => orgs.errorsOff(tid), codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, errorBook, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
   hostGone: (tid) => !konten.locked.size && !teachers[tid], // Konto gelöscht (auch über admin.js): Spiele samt Ergebnissen weg
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
@@ -4919,6 +5002,8 @@ route('POST', '/api/sessions', (req, res, ctx) => {
   if (body.boardEach && !sess.world && sess.mode !== 'self') sess.boardEach = true; // Live: nach jeder Quizfrage die Rangliste (Plätze wechseln animiert)
   if (body.qa === false) sess.qaOff = true; // „Fragen zulassen“ aus: keine Fragen aus der Klasse (Standard: an)
   if (body.qaAnon) sess.qaAnon = true; // Fragen aus der Klasse ohne Namen anzeigen (Standard: mit Namen)
+  const errorsOff = body.errors === true && noErrors(sess); // von der Organisation abgeschaltet: Die Sitzung startet ohne
+  if (body.errors === true && !errorsOff) sess.errors = true; // Fehlerheft: am Ende sieht jede Person ihre Fehler, der Host die häufigsten
   if (body.lockAnswers) sess.lockAnswers = true; // Antworten dürfen nach dem Absenden nicht mehr geändert werden
   if (body.events === false) sess.autoEvents = false; // Zufalls-Ereignisse (Standard: an)
   const name = str(body.name, 60);
@@ -4945,7 +5030,7 @@ route('POST', '/api/sessions', (req, res, ctx) => {
     sess.paces = Array.from({ length: teams }, () => freshPace(selfSteps(sess)[0] ?? sess.survey.questions.length));
   }
   if (miniMode) planArcade(sess, miniMode);
-  send(res, 200, { code: sess.code, ...(ephemeral ? { key: sess.remoteKey, device: ctx.device } : {}) });
+  send(res, 200, { code: sess.code, ...(errorsOff ? { errorsOff: true } : {}), ...(ephemeral ? { key: sess.remoteKey, device: ctx.device } : {}) });
 });
 route('GET', '/api/sessions/:code/status', (req, res, { teacher, params }) => {
   const s = controlledSession(teacher, params.code, req.headers['x-remote-key']);
@@ -5527,6 +5612,14 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
   }
   send(res, 200, { ok: true });
 });
+/** Fehlerheft für den Host: Rangliste ohne Namen und alle Personen, mit ?pid= die Fehler einer Person */
+route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, query }) => {
+  const s = controlledSession(teacher, params.code, req.headers['x-remote-key'], pupil);
+  if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
+  if (!s.errors) return send(res, 200, { list: [], people: [] });
+  const pid = query.get('pid'), p = pid && s.participants.get(pid);
+  send(res, 200, pid ? { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [] } : errorBook.session(s, errDone(s)));
+});
 route('GET', '/api/sessions/:code/export', (req, res, { teacher, pupil, params }) => {
   const s = ownSession(teacher, params.code, pupil);
   if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
@@ -5543,12 +5636,13 @@ function sessionReport(s) {
     questions: s.survey.questions.map((q) => ({ ...q, results: results(s, q) })),
     ...(s.classScoring ? { classScore: classStats(s, false, true) } : {}),
     leaderboard: hasQuiz(s) && !s.classScoring ? leaderboard(s, 1000) : undefined,
+    ...errsKept(s),
   };
 }
 
 // ---- Ergebnis-Archiv (Lehrer)
 route('GET', '/api/results', auth((req, res, { teacher }) => {
-  send(res, 200, teacherResults(teacher.id).map((r) => ({ id: r.id, title: r.title, name: r.name || null, survey: r.survey || null, createdAt: r.createdAt, endedAt: r.endedAt, expiresAt: (r.endedAt || r.createdAt) + RESULT_TTL, participants: r.participants, ...(r.classScore ? { classScore: { score: r.classScore.score, max: r.classScore.max } } : {}), count: r.questions.length })));
+  send(res, 200, teacherResults(teacher.id).map((r) => ({ id: r.id, title: r.title, name: r.name || null, survey: r.survey || null, createdAt: r.createdAt, endedAt: r.endedAt, expiresAt: (r.endedAt || r.createdAt) + RESULT_TTL, participants: r.participants, ...(r.errors ? { errors: r.errors.length } : {}), ...(r.classScore ? { classScore: { score: r.classScore.score, max: r.classScore.max } } : {}), count: r.questions.length })));
 }));
 route('GET', '/api/results/:id', auth((req, res, { teacher, params }) => {
   const r = teacherResults(teacher.id).find((x) => x.id === params.id);

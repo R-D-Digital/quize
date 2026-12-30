@@ -44,7 +44,7 @@ const LocalStore = (() => {
       questions.push(q);
     }
     return { format: 'quize', version: 2, title: deck.title, theme: deck.theme, ...(deck.design ? { design: deck.design } : {}), ...(deck.pinDefault ? { pinDefault: deck.pinDefault } : {}), ...(deck.bgDefault ? { bgDefault: deck.bgDefault } : {}), ...(deck.blurDefault ? { blurDefault: deck.blurDefault } : {}), qa: !!deck.qa, ...(deck.levels ? { levels: true } : {}),
-      ...((deck.outline || []).length ? { outline: deck.outline } : {}), ...((deck.sources || []).length ? { sources: deck.sources } : {}), materials: (deck.materials || []).filter((x) => x.kind === 'link' || files && x.kind === 'file'), questions };
+      ...((deck.outline || []).length ? { outline: deck.outline } : {}), ...((deck.sources || []).length ? { sources: deck.sources } : {}), ...((deck.misconceptions || []).length ? { misconceptions: deck.misconceptions } : {}), materials: (deck.materials || []).filter((x) => x.kind === 'link' || files && x.kind === 'file'), questions };
   }
   const localBlob = async (name) => (await db('images', (s) => s.get(name)))?.blob;
   const isId = (x) => /^local_[a-f0-9]{32}$/.test(x || '');
@@ -85,7 +85,7 @@ const LocalStore = (() => {
     let first = q[0] || null, design = d.design;
     if (slim && first) {
       first = { ...first };
-      for (const k of ['image', 'image2', 'bg', 'optionImages', 'notes']) delete first[k];
+      for (const k of ['image', 'image2', 'bg', 'optionImages', 'notes', 'aim', 'insights', 'misconceptions', 'sign']) delete first[k];
       if (JSON.stringify(first).length > 900) first = { type: 'content', layout: 'title', title: String(first.title || '').slice(0, 200) };
       if (design && JSON.stringify(design).length > 600) design = undefined;
     }
@@ -156,7 +156,7 @@ const LocalStore = (() => {
       questions.push(q);
     }
     const deck = { id: newId('local_'), createdAt: Date.now(), updatedAt: Date.now(), title: String(d.title || 'Ohne Titel').slice(0, 120), dir, qa: !!d.qa, ...(d.theme ? { theme: d.theme } : {}), ...(d.design ? { design: d.design } : {}), ...(d.pinDefault ? { pinDefault: d.pinDefault } : {}), ...(d.bgDefault ? { bgDefault: d.bgDefault } : {}), ...(d.blurDefault ? { blurDefault: d.blurDefault } : {}), ...(d.levels ? { levels: true } : {}),
-      ...(Array.isArray(d.outline) ? { outline: d.outline } : {}), ...(Array.isArray(d.sources) ? { sources: d.sources } : {}), materials: (Array.isArray(d.materials) ? d.materials : []).filter(x => {
+      ...(Array.isArray(d.outline) ? { outline: d.outline } : {}), ...(Array.isArray(d.sources) ? { sources: d.sources } : {}), ...(Array.isArray(d.misconceptions) ? { misconceptions: d.misconceptions } : {}), materials: (Array.isArray(d.materials) ? d.materials : []).filter(x => {
         if (x?.kind === 'link') return typeof x.url === 'string' && /^https?:\/\//i.test(x.url);
         if (x?.kind !== 'file' || typeof x.ext !== 'string' || typeof x.name !== 'string' || !/^data:[^;,]*;base64,[A-Za-z0-9+/=]+$/.test(x.data)) throw new Error('Unvollständiger Anhang.');
         return true;

@@ -59,7 +59,7 @@ window.PlayerTest = (() => {
       let perm = shuffled(q.options.length);
       if (rank && perm.every((o, i) => o === right[i])) perm = [...perm.slice(1), perm[0]]; // nie schon fertig sortiert
       q.options = perm.map((i) => q.options[i]);
-      for (const k of ['optionImages', 'optionCredits']) if (q[k]) q[k] = perm.map((i) => q[k][i]);
+      for (const k of ['optionImages', 'optionCredits', ...(q.type === 'quiz' ? ['misconceptions'] : [])]) if (q[k]) q[k] = perm.map((i) => q[k][i]);
       if (q.type === 'group') q.correct = perm.map((i) => q.correct[i]);
       else q.correct = (rank ? right : q.correct).map((o) => perm.indexOf(o));
       if (choice) q.correct.sort((a, b) => a - b);
@@ -68,7 +68,7 @@ window.PlayerTest = (() => {
   }
   /** Frage ohne Lösung (publicQuestion) */
   function pub(q) {
-    const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, ...rest } =
+    const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, aim, insights, misconceptions, sign, ...rest } =
       q.type === 'gap' || q.type === 'match' ? publicTask(q) : q; // Gruppieren und Ranking sind schon gemischt
     return q.type === 'content' ? { ...rest, creditTitle, credit2Title, bgCreditTitle } : rest;
   }

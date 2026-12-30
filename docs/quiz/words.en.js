@@ -45,7 +45,7 @@ const Words = (() => {
     'Kurs:Beispiel': ['Kurs', 'Group'],
     'Kurs A': ['Kurs A', 'Gruppe A'],
     'Als Kurs': ['Als Kurs', 'Gemeinsam'],
-    'als Kurs': ['als Kurs', 'mit allen'],
+    'als Kurs': ['als Kurs', 'with everyone'],
     'Gemeinsam als Kurs': ['Gemeinsam als Kurs', 'Alle gemeinsam'],
     'Geschafft – als Kurs!': ['Geschafft – als Kurs!', 'Geschafft – alle zusammen!'],
     'Kurs geschafft!': ['Kurs geschafft!', 'Gemeinsam geschafft!'],
