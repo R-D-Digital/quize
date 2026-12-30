@@ -8,6 +8,23 @@
 window.PlayerTest = (() => {
   const LATE = 700; // wie LATE_MS in server.js
 
+  // Lesezeit und Schutz vor Durchklicken wie in server.js (Vergleich: test/pace-guard.js)
+  /** Zeichen, die man bei einer Aufgabe lesen muss; head = auch die Frage (ohne eigene Lesezeit) */
+  function readChars(q, head) {
+    const n = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + String(x == null ? '' : typeof x === 'object' ? x.text || '' : x).length, 0);
+    return (head ? String(q.title || '').length : 0) + String(q.text || '').length + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
+  }
+  /** So lange gibt es die vollen Punkte: ankommen, lesen (12 Zeichen je s), bei mehreren Teilen je Teil 1,5 s; mindestens ein Viertel, höchstens die Hälfte der Zeit.
+   *  Ist die Zeit länger als eingestellt (3D: mit Lesezeit und Laufweg), zählen Frage und Weg dazu */
+  function graceMs(q, total) {
+    const far = !q.during && total > (q.time || 0) * 1000 + 1;
+    const ms = 3000 + readChars(q, far || q.during || !q.readTime) / 12 * 1000 + (isPartial(q) ? 1500 * (q.options || []).length : 0) + (far ? 5000 : 0);
+    return Math.max(total * .25, Math.min(total * .5, ms));
+  }
+  /** Eigenes Tempo, Schutz vor Durchklicken: Antworten sind erst 1 s nach dem Erscheinen wählbar, nach dem Antworten geht es erst nach 1 s weiter.
+   *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger) */
+  const lockMs = (q) => (q.mini || ['content', 'video', 'wordcloud', 'open'].includes(q.type) ? 0 : 1000);
+
   const shuffled = (n) => {
     const a = [...Array(n).keys()];
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -85,20 +102,20 @@ window.PlayerTest = (() => {
   }
 
   /** Sitzung im eigenen Tempo für eine Person, nur im Arbeitsspeicher. push(stand) meldet abgelaufene Zeit. */
-  function engine(deck, { mix = true, change = true, push = () => {}, name = 'Prueba', avatar = randomEmojiAva() } = {}) {
+  function engine(deck, { mix = true, change = true, guard = true, push = () => {}, name = 'Prueba', avatar = randomEmojiAva() } = {}) {
     const qs = prepare(deck.questions, mix), len = qs.length;
     // wie im eigenen Tempo: Videos nur mit Link, ohne Spielpausen der Live-Sitzung
     const steps = qs.map((_, i) => i).filter((i) => (qs[i].type !== 'video' || qs[i].video) && !(qs[i].type === 'content' && qs[i].mini));
     const quiz = qs.some(isScored), answers = new Map(), seen = new Map(), timers = new Set();
-    let pos = steps[0] ?? len, score = 0, seq = 0, clip = false; // clip = Stück Video nach der Haltepunkt-Frage (wie p.clip in server.js)
+    let pos = steps[0] ?? len, score = 0, seq = 0, clip = false, hold = null; // hold = gerade erst geantwortet (p.hold in server.js), clip = Stück Video nach der Haltepunkt-Frage (wie p.clip in server.js)
     const video = () => (qs[pos]?.type === 'video' ? videoPart(qs[pos].id, videoHead(qs, pos)) : clip && videoTail(qs, pos) ? videoPart(qs[pos].id + ':v', videoTail(qs, pos)) : null);
 
     function timing(q) {
       const at = seen.get(q.id);
-      if (!at || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0 };
+      if (!at || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0, openAt: 0 };
       const lead = (q.mini ? MiniGames.INTRO : q.readTime || 0) * 1000, open = at + lead; // Minispiele: erst die Anleitung (wie selfLead in server.js)
       const total = isScored(q) && q.time && !q.during ? q.time * 1000 : 0;
-      return { open, startsAt: lead ? open : 0, deadline: total ? open + total : 0, total };
+      return { open, startsAt: lead ? open : 0, deadline: total ? open + total : 0, total, openAt: guard && !q.mini ? open + lockMs(q) : 0 };
     }
     function touch(q) {
       if (q.type === 'content' || seen.has(q.id)) return;
@@ -144,13 +161,15 @@ window.PlayerTest = (() => {
           const off = a ? Math.abs(a.value - q.correct) : null;
           Object.assign(st.reveal, { unit: q.unit || '', value: a ? a.value : null, off, offPct: a ? Math.round((off / (q.max - q.min || 1)) * 1000) / 10 : null });
         }
-      } else if (!a) Object.assign(st, { startsAt: clock(t.startsAt), deadline: clock(t.deadline), deadlineTotal: t.total });
+      } else if (!a) Object.assign(st, { startsAt: clock(t.startsAt), deadline: clock(t.deadline), deadlineTotal: t.total, ...(Date.now() < t.openAt ? { openAt: clock(t.openAt) } : {}) });
+      if (a && hold?.qid === q.id && Date.now() < hold.to) st.holdTo = clock(hold.to);
       return st;
     }
 
     function nav({ dir, qid, video: end }) {
       if (end && qid !== video()?.id) return;
       const k = stepAt();
+      if (dir !== -1 && !clip && hold && hold.qid === qs[pos]?.id && Date.now() < hold.to - 200) fail('Un momento …');
       if (dir === -1 && !(clip ? changeable(qs[pos]) : mayBack(k))) fail('Aquí solo se puede avanzar.');
       if (clip && dir === -1) { clip = false; return; }
       const next = Math.max(0, Math.min(steps.length, k + (dir === -1 ? -1 : 1)));
@@ -165,12 +184,17 @@ window.PlayerTest = (() => {
       touch(q);
       const t = timing(q), now = Date.now(), prev = answers.get(q.id);
       if (t.startsAt && now < t.startsAt - 200) fail('Empezamos enseguida …');
+      if (now < t.openAt - 200) fail('Primero lee, luego responde.');
       if (t.deadline && now > t.deadline + LATE) fail('Se ha acabado el tiempo.');
       const many = q.type === 'wordcloud' || q.type === 'open';
       if (prev && !many && (isScored(q) || !change)) fail('Ya has respondido.');
-      const max = q.points || 10, factor = t.deadline ? 0.5 + 0.5 * Math.min(1, Math.max(0, t.deadline - now) / t.total) : 1;
+      const max = q.points || 10, factor = t.deadline ? 0.5 + 0.5 * Math.min(1, Math.max(0, t.deadline - now) / (t.total - graceMs(q, t.total))) : 1;
       const secs = Math.round(Math.max(0, now - t.open) / 100) / 10;
-      const save = (a) => { score += a.points || 0; answers.set(q.id, a); };
+      const save = (a) => {
+        score += a.points || 0; answers.set(q.id, a);
+        const ms = guard && !prev ? lockMs(q) : 0;
+        hold = ms ? { qid: q.id, to: now + ms } : null;
+      };
       const number = () => {
         const n = Number(String(v ?? '').replace(',', '.'));
         if (!Number.isFinite(n) || String(v ?? '').trim() === '') fail('Introduce un número.');
@@ -300,5 +324,5 @@ window.PlayerTest = (() => {
     });
   }
 
-  return { engine, show, prepare };
+  return { engine, show, prepare, graceMs, lockMs };
 })();

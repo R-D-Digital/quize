@@ -284,6 +284,7 @@ const TUTORIALS = {
     { t: 'lp.single', h: 'Eine gemeinsame Tabelle', p: 'Dieses Spiel hat keine Stufen. Sobald du ein Quiz startest, stehst du in der Tabelle. Dein Stand ist die Summe deiner besten Ergebnisse.' },
     { t: 'lp.clock', h: 'Restzeit', p: 'Bis dahin kann trainiert werden. Danach zählen nur noch Quizze, in denen schon alles beantwortet ist.' },
     { t: 'lp.report', h: 'Auswertung', p: 'Zeigt alle besten Ergebnisse je Quiz und Stufe. Bei leichteren Stufen steht dabei, zu wie viel Prozent sie zählen.' },
+    { t: 'lp.people', h: 'Wer ist dabei?', p: 'Ein Klick auf die Anzahl öffnet die Liste aller Teilnehmenden mit Stufe und Punkten. Dort lassen sich auch einzelne Personen entfernen.' },
     { t: 'lp.more', h: 'Zeit, Design und Ende', p: 'Über ⋯ änderst du Zeit und Design, zeigst den QR-Code groß oder beendest das Spiel.' },
   ] },
 

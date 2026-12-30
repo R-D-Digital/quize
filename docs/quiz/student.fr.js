@@ -1519,10 +1519,29 @@ function selfBar() {
     h('button.sn-btn', { type: 'button', disabled: s.done, onclick: () => selfNav(1), 'aria-label': 'Continuer (passer)' }, icon('next')));
 }
 let navBusy = false;
+/** Schutz vor Durchklicken (eigenes Tempo): ms bis zur Freigabe der Antworten (openAt) bzw. von „Weiter“ nach dem Antworten (holdTo) */
+const holdLeft = (k) => (!PREVIEW && state?.[k] ? Math.max(0, state[k] - serverTime()) : 0);
+/** Knopf „Weiter“: nach dem Antworten erst nach einer Sekunde, solange füllt er sich */
+function holdNext(btn) {
+  const ms = holdLeft('holdTo');
+  if (!ms) return btn;
+  btn.disabled = true; btn.classList.add('holding'); btn.style.setProperty('--hold', ms + 'ms');
+  setTimeout(() => { btn.disabled = false; btn.classList.remove('holding'); }, ms);
+  return btn;
+}
+/** Antworten schon lesbar, aber erst nach kurzer Lesezeit wählbar */
+function holdAnswers(box) {
+  const ms = holdLeft('openAt'), parts = [...box.children].slice(1);
+  if (!ms || !parts.length) return;
+  const bar = h('i.hold-bar', { 'aria-hidden': 'true' });
+  box.classList.add('hold-on'); box.style.setProperty('--hold', ms + 'ms'); box.firstElementChild.append(bar);
+  parts.forEach((x) => { x.inert = true; });
+  setTimeout(() => { box.classList.remove('hold-on'); bar.remove(); parts.forEach((x) => { x.inert = false; }); }, ms);
+}
 async function selfNav(dir, extra = {}) {
   if (dir !== 1 && (forwardJourney() || !state?.self?.back)) return;
   if (state?.teamPace && (!['content', 'video'].includes(state.question?.type) || state.pace?.ready)) return;
-  if (navBusy) return;
+  if (navBusy || (dir === 1 && holdLeft('holdTo') > 0)) return; // gerade erst geantwortet
   navBusy = true;
   navDir = dir;
   try {
@@ -1542,7 +1561,7 @@ const codeBtn = (cls = '') => state.lg ? lgBackBtn(cls) : h('button.btn' + cls, 
 const lastSources = (q) => !!state.self && !state.teamPace && q?.layout === 'sources' && state.self.step >= state.self.steps;
 /** Knopf der flachen Leiste unter der Folie: nur ein Symbol, die Beschriftung steht im Tooltip */
 const dockBtn = (label, ic, onclick, cls = '') => h('button.btn.dock-ic' + cls, { type: 'button', title: label, 'aria-label': label, onclick }, icon(ic));
-const nextBtn = (label = 'Continuer') => h('button.btn.primary.big.self-next', { type: 'button', onclick: () => selfNav(1) }, label, ' ', icon('arrowRight'));
+const nextBtn = (label = 'Continuer') => holdNext(h('button.btn.primary.big.self-next', { type: 'button', onclick: () => selfNav(1) }, label, ' ', icon('arrowRight')));
 /** Platz des eigenen Teams nach Ø Punkten (gleiche Punkte = gleicher Platz) */
 const teamPlace = (teams) => 1 + teams.filter((t) => t.avg > (teams.find((x) => x.i === state.team)?.avg ?? 0)).length;
 /** Eigene Punktzahl groß: zählt hoch, danach landet sie Ziffer für Ziffer mit der Bewegung des Designs (style.css → „Eigene Punktzahl“) */
@@ -2058,6 +2077,7 @@ function renderQuestion(q, my, meta = null) {
   const builders = { choice: buildChoice, quiz: buildChoice, scale: buildScale, wordcloud: buildText, open: buildText, ranking: buildRanking, estimate: buildEstimate, gap: buildGap, match: () => sortBoard(q, sendAnswer), group: () => sortBoard(q, sendAnswer) };
   app.replaceChildren(...shell(h('div.screen-in' + (docked(q) ? '.dock' : ''), { style: { display: 'flex', flexDirection: 'column', flex: '1' } }, qHead(q, meta), builders[q.type](q, my))));
   $('.s-main').style.display = 'flex';
+  if (my == null) holdAnswers($('.s-main > .screen-in'));
   navAnim();
 }
 
@@ -2535,7 +2555,7 @@ function renderReveal(q) {
     kind === 'good' ? revealGain(r) : q.mini ? null : revealSolution(q, r.correct),
     r.team?.average ? h('p.muted.pv-why', classGain(r.team)) : !state.teamPace && r.team && q.type === 'quiz' ? h('p.muted.pv-why', icon('class'), r.team.ok ? ` ‹Classe› : ${r.team.hit} justes sur ${r.team.n} – réussi, +${r.team.points} pour tous` : ` ‹Classe› : ${r.team.hit} justes sur ${r.team.n} – pas de majorité, pas de points`) : null,
     state.teamPace && r.team ? h('p.muted.pv-why', r.team.avg ? paceAvgWhy(r.team) : r.team.majority < 0 ? 'Égalité dans l’équipe – pas de réponse commune' : r.team.plurality ? 'Faute de majorité nette, c’est la réponse avec le plus de voix qui a compté.' : 'Votre équipe a décidé à la majorité.') : null,
-    state.self ? h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight')) : null,
+    state.self ? holdNext(h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight'))) : null,
   ))) return;
   if (lastRevealKey !== key) {
     lastRevealKey = key;
@@ -2558,7 +2578,7 @@ function renderEstimateReveal(q) {
     r.points ? revealGain(r) : null,
     state.teamPace && r.team && r.team.avg ? h('p.muted.pv-why', paceAvgWhy(r.team)) : null,
     r.team?.average ? h('p.muted.pv-why', classGain(r.team)) : !state.teamPace && r.team && r.team.median !== undefined ? h('p.muted.pv-why', icon('class'), ` ‹Médiane de la classe› : ${r.team.median == null ? '–' : fmtNum(r.team.median, dec) + u} · ${r.team.points ? '+' + r.team.points + ' pour tous' : 'aucun point'}`) : null,
-    state.self ? h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight')) : null,
+    state.self ? holdNext(h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight'))) : null,
   ))) return;
   if (lastRevealKey !== key) { lastRevealKey = key; vibrate(kind === 'good' || kind === 'near' ? [30, 50, 30] : 200); }
 }
@@ -2599,7 +2619,7 @@ function renderPartsReveal(q) {
     kind === 'bad' && extra && r.hits ? h('p.muted.pv-why', 'Chaque croix fausse en annule une juste.') : null,
     r.team?.average ? h('p.muted.pv-why', classGain(r.team)) : null,
     r.points ? revealGain(r) : null,
-    state.self ? h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight')) : null,
+    state.self ? holdNext(h('button.btn.big.reveal-next', { type: 'button', onclick: () => selfNav(1) }, state.self.step >= state.self.steps ? 'Terminé' : 'Continuer', ' ', icon('arrowRight'))) : null,
   ))) return;
   if (lastRevealKey !== key) { lastRevealKey = key; vibrate(kind === 'good' || kind === 'near' ? [30, 50, 30] : 200); }
 }

@@ -264,11 +264,13 @@ async function leagueHost(code) {
   const joinUrl = QZ.link(`/${code}`);
   let st = null;
   let mode = store.get('ms:lgView', 'tables'); // tables | report
+  const rSeen = new Map(), rMove = new Map(); // Auswertung: zuletzt gezeigte Werte und laufende Bewegungen je Feld
+  let rSig = '', rTick = 0;
   const qr = qrSvg(joinUrl, { ecc: 'M', margin: 1 });
   const join = h('button.lg-join', { 'data-tour': 'lp.join', type: 'button', title: 'QR-Code groß zeigen', onclick: () => bigQr() }, qr, h('span', h('small', QZ.host), h('b', formatCode(code))));
   const titleEl = h('div.lg-title');
   const clock = h('span.lg-clock.lg-badge', { 'data-tour': 'lp.clock' });
-  const people = h('span.lg-people.lg-badge', { title: 'Teilnehmende' });
+  const people = h('button.lg-people.lg-badge', { 'data-tour': 'lp.people', type: 'button', title: 'Teilnehmende (P)', 'aria-expanded': 'false', onclick: () => drawer('people') });
   const viewBtn = h('button.btn.lg-view-btn', { 'data-tour': 'lp.report', type: 'button', onclick: () => setMode(mode === 'tables' ? 'report' : 'tables') });
   const moreBtn = h('button.btn.icon.lg-more', { 'data-tour': 'lp.more', type: 'button', title: 'Mehr', 'aria-label': 'Weitere Aktionen', 'aria-haspopup': 'menu', onclick: () => menuAt(moreBtn, menu()) }, icon('ellipsis'));
   const help = tourBtn(() => { if (mode === 'report') setMode('tables'); return 'leagueplay'; }); // die Regeln stehen an den Tabellen
@@ -276,7 +278,7 @@ async function leagueHost(code) {
   const tablesEl = h('div.lg-tables');
   const reportEl = h('div.lg-report', { hidden: true });
   const snack = h('div.lg-snack', { 'aria-live': 'polite' });
-  const resBtn = h('button.btn.lg-res-btn', { type: 'button', title: 'Ergebnisse', 'aria-label': 'Ergebnisse', 'aria-expanded': 'false', onclick: () => drawer() }, icon('list'), h('span', ' Ergebnisse'));
+  const resBtn = h('button.btn.lg-res-btn', { type: 'button', title: 'Ergebnisse', 'aria-label': 'Ergebnisse', 'aria-expanded': 'false', onclick: () => drawer('results') }, icon('list'), h('span', ' Ergebnisse'));
   const banners = h('div.lg-banners');
   const root = h('div.lg-host.lg-skin', h('header.lg-top', h('div.lg-top-l', back, join), titleEl, clock), tablesEl, reportEl,
     // unten wie in der normalen Sitzung: Aktionen in der Leiste, Teilnehmende ganz rechts; neue Ergebnisse kurz in der Mitte
@@ -326,6 +328,7 @@ async function leagueHost(code) {
   }
   function setMode(m) {
     mode = m;
+    rSeen.clear(); rMove.clear(); rSig = ''; // beim Öffnen baut sich die Auswertung auf
     store.set('ms:lgView', m);
     tablesEl.hidden = m !== 'tables';
     reportEl.hidden = m !== 'report';
@@ -544,37 +547,76 @@ async function leagueHost(code) {
   cleanup.push(() => watch.disconnect());
 
   // ---- Ereignisse: kurze Meldung in der Leiste, Liste im Seitenmenü, Aufstiegs-Banner
-  function evText(e) {
-    const pts = e.pts == null ? null : h('b', `${lgN(e.pts)}/${lgN(e.max)}`); // Einstieg und Aufstieg beim Start: noch ohne Punkte
-    const lvTxt = st.levels ? ` (${lgName(e.lv)})` : '';
-    if (e.from === 'new') return ['🎉', h('span', h('b', e.name), ` steigt ein${st.levels ? ' in ' + lgName(e.lv) : ''} · ${plain(e.title)} `, pts)];
-    if (typeof e.from === 'number') return ['⬆', h('span', h('b', e.name), ` steigt auf: ${lgName(e.from)} → ${lgName(e.lv)} · ${plain(e.title)} `, pts)];
-    if (e.best) return ['⭐', h('span', h('b', e.name), ` · ${plain(e.title)}${lvTxt} `, h('b', `${lgN(e.pts)}/${lgN(e.max)}`), e.prev != null ? ` (vorher ${lgN(e.prev)})` : '')];
-    return ['↻', h('span', h('b', e.name), ` · ${plain(e.title)}${lvTxt} ${lgN(e.pts)}/${lgN(e.max)} – Bestwert bleibt ${lgN(e.prev)}`)];
+  const EV_IC = { up: 'up', new: 'flag', best: 'star', again: 'repeat' };
+  const evKind = (e) => (typeof e.from === 'number' ? 'up' : e.from === 'new' ? 'new' : e.best ? 'best' : 'again');
+  /** Zuwachs in der Tabelle; 0 ohne neuen Bestwert */
+  const evGain = (e) => e.gain ?? (e.best ? e.pts - (e.prev || 0) : 0);
+  /** Meldung: so knapp wie die Zeile im Seitenmenü, also Name, Quiz und Zuwachs */
+  function evShort(e, kind) {
+    const gain = evGain(e);
+    return h('span', h('span.lg-ev-t', h('b', e.name), ` · ${plain(e.title)}`),
+      gain > 0 ? h('b.lg-ev-p', gain === 1 ? '+1 Punkt' : `+${lgN(gain)} Punkte`) : h('small', kind === 'new' ? 'neu dabei' : 'Bestwert bleibt'));
   }
-  /** Seitenmenü mit den letzten Ergebnissen, neueste oben (wie die Fragen in der normalen Sitzung) */
-  let side = null;
-  function drawer(open = !side) {
-    if (side) side.remove();
-    side = open ? h('aside.drawer.lg-drawer', { role: 'dialog', 'aria-label': 'Ergebnisse' }) : null;
-    resBtn.setAttribute('aria-expanded', String(open));
-    if (!open) return resBtn.focus({ preventScroll: true });
-    side.append(h('div.row-between', h('h2', icon('list'), ' Ergebnisse'), h('button.btn.icon.ghost', { type: 'button', onclick: () => drawer(false), 'aria-label': 'Schließen' }, icon('close'))), h('div.lg-res-list', { role: 'list' }));
-    drawResults();
+  function evText(e) {
+    const pts = e.pts == null ? null : h('b.lg-ev-p', `${lgN(e.pts)}/${lgN(e.max)}`); // Einstieg und Aufstieg beim Start: noch ohne Punkte
+    const lvTxt = st.levels ? ` (${lgName(e.lv)})` : '';
+    const line = (t, ...rest) => h('span', h('span.lg-ev-t', h('b', e.name), t), ...rest); // langer Titel wird gekürzt, die Punkte bleiben ganz
+    if (e.from === 'new') return ['🎉', line(` steigt ein${st.levels ? ' in ' + lgName(e.lv) : ''} · ${plain(e.title)} `, pts)];
+    if (typeof e.from === 'number') return ['⬆', line(` steigt auf: ${lgName(e.from)} → ${lgName(e.lv)} · ${plain(e.title)} `, pts)];
+    if (e.best) return ['⭐', line(` · ${plain(e.title)}${lvTxt} `, h('b.lg-ev-p', `${lgN(e.pts)}/${lgN(e.max)}`), e.prev != null ? h('small', ` (vorher ${lgN(e.prev)})`) : '')];
+    return ['↻', line(` · ${plain(e.title)}${lvTxt} ${lgN(e.pts)}/${lgN(e.max)} – Bestwert bleibt ${lgN(e.prev)}`)];
+  }
+  /** Seitenmenüs: 'results' = letzte Ergebnisse, neueste oben; 'people' = Teilnehmende verwalten (wie in der normalen Sitzung). Ohne Angabe oder erneut: schließen */
+  let side = null, sideKind = '', peopleSig = '';
+  const veil = h('div.drawer-veil', { onclick: () => drawer() });
+  function drawer(kind) {
+    const was = sideKind, btn = (k) => (k === 'people' ? people : resBtn);
+    side?.remove(); veil.remove(); side = null; sideKind = ''; peopleSig = '';
+    if (was) btn(was).setAttribute('aria-expanded', 'false');
+    if (!kind || kind === was) { if (was) btn(was).focus({ preventScroll: true }); return; }
+    sideKind = kind;
+    btn(kind).setAttribute('aria-expanded', 'true');
+    const isPeople = kind === 'people';
+    side = h('aside.drawer.lg-drawer', { role: 'dialog', 'aria-label': isPeople ? 'Teilnehmende' : 'Ergebnisse' },
+      h('div.row-between', h('h2', isPeople ? [icon('people'), ' ', h('span.lg-dr-n')] : [icon('list'), ' Ergebnisse']), h('button.btn.icon.ghost', { type: 'button', onclick: () => drawer(), 'aria-label': 'Schließen' }, icon('close'))),
+      h('div' + (isPeople ? '.lg-pp-list' : '.lg-res-list'), { role: 'list' }));
+    drawSide();
+    if (isPeople) root.append(veil);
     root.append(side); // im Spiel: übernimmt Farben, Schrift und Stil des gewählten Designs
     side.querySelector('.btn').focus({ preventScroll: true });
   }
+  function drawSide() { if (sideKind === 'people') drawPeople(); else drawResults(); }
+  /** Teilnehmende: Stufe, Punkte, woran jemand sitzt; Name öffnet die Details, ✕ entfernt nach Rückfrage */
+  function drawPeople() {
+    const sig = JSON.stringify([st.levels, st.players.map((p) => [p.id, p.name, p.avatar, p.online, p.tier, p.cur, placeOf(p)])]);
+    if (sig === peopleSig) return; // nichts Neues: Fokus und Stelle in der Liste bleiben
+    peopleSig = sig;
+    side.querySelector('.lg-dr-n').textContent = st.players.length;
+    side.querySelector('.lg-pp-list').replaceChildren(...(st.players.length ? st.players.map((p) => {
+      const place = placeOf(p);
+      return h('div.p-row.lg-pp' + (p.online ? '' : '.off'), { role: 'listitem' }, avatar(p.name, p.avatar),
+        h('button.lg-pp-t', { type: 'button', title: 'Details ansehen', onclick: () => playerDialog(p.id) }, h('b', p.name, p.online ? '' : ' (offline)'),
+          h('small', p.tier == null ? 'noch kein Ergebnis' : [st.levels ? [h('i.lg-rs-lv', { style: lgVars(p.tier) }, lvSig(p.tier)), h('em', lgName(p.tier))] : null, place ? h('em', `Platz ${place.rank}`) : null],
+            p.cur ? h('span.p-step', { title: 'trainiert gerade' }, '✎ ', `${p.cur.k}/${p.cur.n}`) : null)),
+        place ? h('strong.lg-pp-s', lgN(place.score)) : null,
+        h('button.btn.icon.danger', { type: 'button', title: 'Entfernen', 'aria-label': `${p.name} entfernen`, onclick: () => removePlayer(p) }, icon('close')));
+    }) : [h('p.muted', 'Noch niemand dabei.')]));
+  }
+  async function removePlayer(p) {
+    if (!(await confirmBox(`„${p.name}“ aus dem Tabellen-Spiel entfernen? Alle Ergebnisse dieser Person werden gelöscht.`, 'Entfernen'))) return false;
+    await ctl('kick', { pid: p.id });
+    return true;
+  }
   /** Kompakte Zeile: Symbol am Avatar (dabei, Aufstieg, Bestwert, wiederholt), Stufe als Balken, rechts nur der Zuwachs in der Tabelle. Der ganze Satz steht im Tooltip */
   function resRow(e) {
-    const up = typeof e.from === 'number', kind = up ? 'up' : e.from === 'new' ? 'new' : e.best ? 'best' : 'again', full = evText(e)[1].textContent;
-    const gain = e.gain ?? (e.best ? e.pts - (e.prev || 0) : 0), sig = (lv) => h('i.lg-rs-lv', { style: lgVars(lv) }, lvSig(lv));
+    const kind = evKind(e), up = kind === 'up', full = evText(e)[1].textContent;
+    const gain = evGain(e), sig = (lv) => h('i.lg-rs-lv', { style: lgVars(lv) }, lvSig(lv));
     return h('div.p-row.lg-rs.' + kind, { role: 'listitem', title: full, 'aria-label': full },
-      h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon({ up: 'up', new: 'flag', best: 'star', again: 'repeat' }[kind]))),
+      h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))),
       h('div.lg-rs-t', h('b', e.name), h('small', st.levels ? [up ? [sig(e.from), icon('arrowRight')] : null, sig(e.lv)] : null, h('em', plain(e.title)))),
       h('div.lg-rs-p', gain > 0 ? h('i.lg-rs-plus', '+' + lgN(gain)) : null, e.at ? h('time', new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : null));
   }
   function drawResults() {
-    if (!side) return;
     side.querySelector('.lg-res-list').replaceChildren(...(st.feed.length ? [...st.feed].reverse().map(resRow) : [h('p.muted', 'Noch keine Ergebnisse.')]));
   }
   // Meldungen nacheinander; stauen sich viele, steht nur noch die Anzahl da
@@ -589,10 +631,10 @@ async function leagueHost(code) {
     if (!snQ.length || !root.isConnected) { snBusy = false; return; }
     snBusy = true;
     let el;
-    if (snQ.length > 3) el = h('div.lg-ev.many', h('span.lg-ev-ic', '⭐'), h('b', `${snQ.splice(0).length} neue Ergebnisse`));
+    if (snQ.length > 3) el = h('div.lg-ev.many.best', h('i.lg-rs-ic', icon('star')), h('b', `${snQ.splice(0).length} neue Ergebnisse`));
     else {
-      const e = snQ.shift(), [ic, txt] = evText(e);
-      el = h('div.lg-ev', { style: lgVars(e.lv) }, avatar(e.name, e.avatar), h('span.lg-ev-ic', ic), txt);
+      const e = snQ.shift(), kind = evKind(e);
+      el = h('div.lg-ev.' + kind, { style: lgVars(e.lv) }, h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))), evShort(e, kind));
     }
     snack.replaceChildren(el);
     snT = setTimeout(() => { el.classList.add('out'); snT = setTimeout(() => { el.remove(); nextSnack(); }, 300); }, snQ.length ? 2500 : 4500);
@@ -649,33 +691,71 @@ async function leagueHost(code) {
     else list.sort((a, b) => tierRank(a) - tierRank(b) || (a.place ? a.place.rank : 999) - (b.place ? b.place.rank : 999) || a.p.name.localeCompare(b.p.name, 'de'));
     return list;
   }
-  function cell(p, c) {
+  /** erreichter Anteil in ganzen Prozent; 100 nur, wenn wirklich alles erreicht ist */
+  const pctOf = (pts, max) => (!max ? 0 : pts >= max ? 100 : Math.min(99, Math.round(pts / max * 100)));
+  const R_MS = 900, rEase = (x) => 1 - (1 - x) ** 3;
+  /** Wert der Auswertung: Punkte, Balken und Prozent. Neue und verbesserte Werte wachsen vom alten Stand aus */
+  function meter(key, pts, max, { tries = 0, weight = 1, order = 0 } = {}) {
+    const now = performance.now(), old = rSeen.get(key);
+    if (old !== pts && !prefersReducedMotion()) rMove.set(key, { from: old || 0, t0: now + (old == null ? Math.min(order, 14) * 45 : 0), up: old != null && pts > old });
+    rSeen.set(key, pts);
+    const m = rMove.get(key);
+    const num = h('b', `${lgN(pts)}/${lgN(max)}`), pct = h('strong', `${pctOf(pts, max)} %`), bar = h('i.lg-mb', { 'aria-hidden': 'true' }, h('i'));
+    const el = h('div.lg-v' + (weight < 1 ? '.part' : ''), h('span', num, tries > 1 ? h('small', `×${tries}`) : null), bar, h('span', pct, weight < 1 ? h('small.lg-share', `zählt ${share(weight)} %`) : null));
+    const draw = (v) => { bar.firstChild.style.width = (max ? Math.min(100, v / max * 100) : 0) + '%'; num.textContent = `${lgN(Math.round(v))}/${lgN(max)}`; pct.textContent = `${pctOf(Math.round(v), max)} %`; };
+    draw(pts);
+    if (m && now < m.t0 + R_MS) { m.draw = (t) => draw(m.from + (pts - m.from) * rEase(Math.max(0, Math.min(1, (t - m.t0) / R_MS)))); m.draw(now); if (m.up) { el.classList.add('up'); el.style.animationDelay = m.t0 - now + 'ms'; } } else rMove.delete(key);
+    return el;
+  }
+  function runMeters() {
+    cancelAnimationFrame(rTick);
+    rTick = requestAnimationFrame(function step() {
+      const t = performance.now();
+      for (const [k, m] of rMove) { m.draw?.(t); if (t >= m.t0 + R_MS) rMove.delete(k); }
+      if (rMove.size) rTick = requestAnimationFrame(step);
+    });
+  }
+  function cell(p, c, order) {
     const b = p.best[c.sid] && p.best[c.sid][c.lv];
     if (!b) return h('td.lg-c.none', '–');
-    const pct = b.max ? b.pts / b.max : 0;
     const w = weightOf(p, c.lv);
-    return h('td.lg-c' + (w < 1 ? '.part' : ''), { style: { '--p': pct.toFixed(2) }, title: `${lgN(b.pts)} von ${lgN(b.max)} Punkten · ${b.tries}× trainiert${w < 1 ? ` · zählt ${share(w)} % = ${lgN(Math.round(b.pts * w))}` : ''}` },
-      h('b', `${lgN(b.pts)}/${lgN(b.max)}`), b.tries > 1 ? h('small', `×${b.tries}`) : null, w < 1 ? h('small.lg-share', `${share(w)} %`) : null);
+    return h('td.lg-c', { style: lgVars(c.lv), title: `${lgN(b.pts)} von ${lgN(b.max)} Punkten · ${b.tries}× trainiert${w < 1 ? ` · zählt ${share(w)} % = ${lgN(Math.round(b.pts * w))}` : ''}` },
+      meter(`${p.id}|${c.sid}|${c.lv}`, b.pts, b.max, { tries: b.tries, weight: w, order }));
   }
   function drawReport() {
     if (mode !== 'report' || !st) return;
     const cols = columns();
     const rows = reportRows();
+    // Nur neu aufbauen, wenn sich etwas Sichtbares geändert hat (der Stand kommt auch bei jeder Antwort)
+    const sig = JSON.stringify([rq, rsort, st.players.length, st.surveys, rows.map(({ p, place }) => [p.id, p.name, p.avatar, p.tier, p.best, !!p.cur, place])]);
+    if (sig === rSig) return;
+    const first = !rSig; rSig = sig;
+    const tops = new Map([...rTable.querySelectorAll('tbody tr')].map((r) => [r.dataset.id, r.offsetTop]));
     const scroll = rTable.querySelector('.lg-rep-scroll');
     const keep = scroll ? [scroll.scrollLeft, scroll.scrollTop] : null;
     const head1 = h('tr', h('th.lg-h-name', { rowspan: st.levels ? 2 : 1 }, `Spieler/in (${st.players.length})`), h('th', { rowspan: st.levels ? 2 : 1 }, 'Tabelle'), h('th', { rowspan: st.levels ? 2 : 1 }, 'Platz'), h('th', { rowspan: st.levels ? 2 : 1 }, /*@title*/'Punkte'),
       ...st.surveys.map((s) => { const n = cols.filter((c) => c.sid === s.sid).length; return n ? h('th.lg-h-s', { colspan: n, title: plain(s.title) }, plain(s.title)) : null; }));
-    const head2 = st.levels ? h('tr', cols.map((c) => h('th.lg-h-lv', { style: lgVars(c.lv), title: `${lgName(c.lv)} · max. ${lgN(c.max)} Punkte` }, lvSig(c.lv), h('span', lgName(c.lv).slice(0, 1))))) : null;
-    const body = rows.map(({ p, place }) => h('tr', { onclick: () => playerDialog(p.id) },
+    const head2 = st.levels ? h('tr', cols.map((c, i) => h('th.lg-h-lv' + (i && cols[i - 1].sid === c.sid ? '' : '.start'), { style: lgVars(c.lv), title: `${lgName(c.lv)} · max. ${lgN(c.max)} Punkte` }, lvSig(c.lv), h('span', lgName(c.lv).slice(0, 1))))) : null;
+    const body = rows.map(({ p, place }, i) => h('tr', { 'data-id': p.id, onclick: () => playerDialog(p.id) },
       h('th.lg-r-name', avatar(p.name, p.avatar), h('span', p.name), p.cur ? h('i.lg-playing', { title: 'trainiert gerade' }, '✎') : null),
       h('td', p.tier != null ? h('span.lg-tier', { style: lgVars(p.tier) }, lgName(p.tier)) : h('span.muted', '–')),
-      h('td', place ? `${place.rank}. / ${place.n}` : '–'),
-      h('td.lg-total', place ? h('b', `${lgN(place.score)}/${lgN(place.max)}`) : '–'),
-      ...cols.map((c) => cell(p, c))));
+      h('td', place ? h('span.lg-pl' + (place.rank <= 3 ? '.r' + place.rank : ''), h('b', `${place.rank}.`), h('small', `/ ${place.n}`)) : '–'),
+      h('td.lg-total', place ? meter(p.id, place.score, place.max, { order: i }) : '–'),
+      ...cols.map((c, k) => cell(p, c, i + k + 1))));
     rTable.replaceChildren(h('div.lg-rep-scroll', h('table.lg-rep', h('thead', head1, head2), h('tbody', body))),
       rows.length ? null : h('p.muted.lg-rep-note', { style: { padding: '20px' } }, st.players.length ? 'Niemand gefunden.' : 'Noch niemand dabei.'),
-      h('p.muted.lg-rep-note', 'Es zählt je Quiz und Stufe nur das beste Ergebnis (×n = so oft trainiert). Werte mit Prozentzahl stammen aus leichteren Stufen und zählen nur zu diesem Anteil. Zeile antippen für Details.'));
-    if (keep) { const s2 = rTable.querySelector('.lg-rep-scroll'); s2.scrollLeft = keep[0]; s2.scrollTop = keep[1]; }
+      h('p.muted.lg-rep-note', 'Die Prozentzahl zeigt, wie viel der möglichen Punkte erreicht ist. Es zählt je Quiz und Stufe nur das beste Ergebnis (×n = so oft trainiert). „zählt 50 %“: Ergebnis aus einer leichteren Stufe, das nur zu diesem Anteil zählt. Zeile antippen für Details.'));
+    const s2 = rTable.querySelector('.lg-rep-scroll');
+    if (head2) s2.style.setProperty('--hh', Math.round(head1.lastElementChild.getBoundingClientRect().height) + 'px'); // zweite Kopfzeile klebt genau unter der ersten
+    if (keep) { s2.scrollLeft = keep[0]; s2.scrollTop = keep[1]; }
+    runMeters();
+    if (prefersReducedMotion()) return;
+    const last = s2.scrollTop + s2.clientHeight, tr = [...s2.querySelectorAll('tbody tr')].filter((r) => r.offsetTop < last);
+    if (first) tr.forEach((r, i) => r.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: Math.min(i, 14) * 45, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' }));
+    else for (const r of tr) { // Platzwechsel gleiten
+      const d = tops.has(r.dataset.id) ? tops.get(r.dataset.id) - r.offsetTop : 0;
+      if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.3, 1, .4, 1)' });
+    }
   }
   function playerDialog(pid) {
     const p = st.players.find((x) => x.id === pid);
@@ -690,13 +770,13 @@ async function leagueHost(code) {
           const b = p.best[s.sid] && p.best[s.sid][t.lv];
           return h('div.lg-pd-lv' + (b ? '' : '.none') + (b && weightOf(p, t.lv) < 1 ? '.part' : ''), { style: { '--lc': lgColor(t.lv), '--p': b && b.max ? (b.pts / b.max).toFixed(2) : 0 } },
             st.levels ? h('span', lvSig(t.lv), ' ', t.name) : null,
-            h('strong', b ? `${lgN(b.pts)}/${lgN(b.max)}` : '–'),
+            h('strong', b ? [`${lgN(b.pts)}/${lgN(b.max)}`, h('em', `${pctOf(b.pts, b.max)} %`)] : '–'),
             h('small', b ? `${b.tries}× trainiert · ${new Date(b.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'nicht trainiert'),
             b && weightOf(p, t.lv) < 1 ? h('small.lg-share', `zählt ${share(weightOf(p, t.lv))} % = ${lgN(Math.round(b.pts * weightOf(p, t.lv)))}`) : null,
             h('i', { 'aria-hidden': 'true' }));
         }))))),
       h('div.row-between', { style: { marginTop: '16px' } },
-        h('button.btn.danger.ghost', { type: 'button', onclick: async () => { if (await confirmBox(`„${p.name}“ aus dem Tabellen-Spiel entfernen? Alle Ergebnisse dieser Person werden gelöscht.`, 'Entfernen')) { await ctl('kick', { pid: p.id }); close(); } } }, 'Entfernen'),
+        h('button.btn.danger.ghost', { type: 'button', onclick: async () => { if (await removePlayer(p)) close(); } }, 'Entfernen'),
         h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen')),
     ], { wide: true, x: true });
   }
@@ -705,7 +785,7 @@ async function leagueHost(code) {
     const H = { s: 1 };
     const head = ['Spieler/in', 'Tabelle', 'Platz', /*@title*/'Punkte', 'Höchstpunkte', ...cols.map((c) => plain(st.surveys.find((s) => s.sid === c.sid).title) + (st.levels ? ` (${lgName(c.lv)})` : ''))].map((v) => ({ v, s: H.s }));
     const rows = reportRows().map(({ p, place }) => [p.name, p.tier != null ? lgName(p.tier) : '–', place ? place.rank : '', place ? place.score : '', place ? place.max : '',
-      ...cols.map((c) => { const b = p.best[c.sid] && p.best[c.sid][c.lv]; return b ? `${b.pts}/${b.max}${weightOf(p, c.lv) < 1 ? ` (zählt ${share(weightOf(p, c.lv))} %)` : ''}` : ''; })]);
+      ...cols.map((c) => { const b = p.best[c.sid] && p.best[c.sid][c.lv]; return b ? `${b.pts}/${b.max} · ${pctOf(b.pts, b.max)} %${weightOf(p, c.lv) < 1 ? ` (zählt ${share(weightOf(p, c.lv))} %)` : ''}` : ''; })]);
     const sheets = [{ name: 'Auswertung', cols: [22, 14, 8, 9, 13, ...cols.map(() => 18)], freeze: 3, rows: [[{ v: `${plain(st.title)} – Tabellen-Spiel`, s: 3 }], [new Date(st.createdAt).toLocaleString('de-DE') + (st.phase === 'ended' ? ' · beendet' : ' · läuft')], head, ...rows] }];
     for (const t of st.tables) {
       const meta = st.tiers.find((x) => x.lv === t.lv);
@@ -728,7 +808,7 @@ async function leagueHost(code) {
     people.replaceChildren(icon('people'), h('b', String(s.players.length)), on ? h('small', ` · ${on} online`) : null);
     root.classList.toggle('ended', s.phase === 'ended');
     tickClock();
-    drawResults();
+    if (side) drawSide();
     if (first) setMode(mode);
     else if (mode === 'tables') drawTables(false); else drawReport();
     const maxId = s.feed.length ? s.feed[s.feed.length - 1].id : 0;
@@ -748,8 +828,9 @@ async function leagueHost(code) {
   cleanup.push(() => stream.close());
   onKey((e) => {
     if ($('.modal-bg') || isTyping(e)) return;
-    if (e.key === 'Escape' && side && !$('.menu-pop, .tour')) drawer(false);
-    if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) drawer();
+    if (e.key === 'Escape' && side && !$('.menu-pop, .tour')) drawer();
+    if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) drawer('results');
+    if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) drawer('people');
     if (e.key === 'a' || e.key === 'A') setMode(mode === 'tables' ? 'report' : 'tables');
     if (e.key === 'f' || e.key === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
   });

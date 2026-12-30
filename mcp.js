@@ -480,7 +480,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       unit: { type: 'string', description: 'estimate: Einheit, z. B. "m" oder "Jahr"' },
       decimals: { type: 'integer', description: 'estimate: Nachkommastellen (0–3)' },
       time: { type: 'integer', description: 'Sekunden für Aufgaben mit Punkten (0 = ohne Zeit; bei gap, match, group, ranking und quiz mit multi am besten weglassen, dann passt die Zeit zur Zahl der Karten)' },
-      points: { type: 'integer', description: 'Höchstpunktzahl für Aufgaben mit Punkten (1–10000, weglassen = 10; gap, match, group, ranking und quiz mit multi: anteilig je richtigem Teil); sinkt mit Ablauf der Zeit bis auf die Hälfte' },
+      points: { type: 'integer', description: 'Höchstpunktzahl für Aufgaben mit Punkten (1–10000, weglassen = 10; gap, match, group, ranking und quiz mit multi: anteilig je richtigem Teil); sinkt nach einer Lesephase bis zum Ablauf der Zeit auf die Hälfte' },
       readTime: { type: 'integer', enum: [5, 7, 10], description: 'Lesezeit in Sekunden: Die Frage steht schon da, die Antworten sind noch verdeckt. 5 = Standard, 7 oder 10 bei längeren Fragen' },
       during: { type: 'boolean' },
       taskTime: { type: 'integer', minimum: 0, maximum: 600, description: 'Nur mit during: Sekunden ab „Aufgabe stellen“, danach endet die Aufgabe von selbst. 0/fehlt = ohne Zeit.' },

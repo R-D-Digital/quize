@@ -895,13 +895,34 @@ function armArcade(s) {
   }
   if(!g.done) finish();
 }
+// Lesezeit und Schutz vor Durchklicken – dieselben Regeln stehen in public/player-test.js (Vergleich: test/pace-guard.js)
+/** Zeichen, die man bei einer Aufgabe lesen muss; head = auch die Frage (ohne eigene Lesezeit) */
+function readChars(q, head) {
+  const n = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + String(x == null ? '' : typeof x === 'object' ? x.text || '' : x).length, 0);
+  return (head ? String(q.title || '').length : 0) + String(q.text || '').length + n(q.options) + n(q.pairs) + n(q.groups) + n(q.statements);
+}
+/** So lange gibt es die vollen Punkte: ankommen, lesen (12 Zeichen je s), bei mehreren Teilen je Teil 1,5 s; mindestens ein Viertel, höchstens die Hälfte der Zeit.
+ *  Ist die Zeit länger als eingestellt (3D: mit Lesezeit und Laufweg), zählen Frage und Weg dazu */
+function graceMs(q, total) {
+  const far = !q.during && total > (q.time || 0) * 1000 + 1;
+  const ms = 3000 + readChars(q, far || q.during || !q.readTime) / 12 * 1000 + (partial(q) ? 1500 * (q.options || []).length : 0) + (far ? 5000 : 0);
+  return Math.max(total * .25, Math.min(total * .5, ms));
+}
+/** Eigenes Tempo, Schutz vor Durchklicken: Antworten sind erst 1 s nach dem Erscheinen wählbar, nach dem Antworten geht es erst nach 1 s weiter.
+ *  Nicht bei Minispielen und beim Schreiben (dort dauert es ohnehin länger) */
+const lockMs = (q) => (q.mini || ['content', 'video', 'wordcloud', 'open'].includes(q.type) ? 0 : 1000);
+/** Schutz vor Durchklicken; nur Tests schalten ihn ab (MS_GUARD=off) */
+const GUARD = process.env.MS_GUARD !== 'off';
 /**
- * Zeitfaktor 0,5–1: mit Zeitlimit sinkt er gleichmäßig bis zum Ablauf auf die Hälfte;
+ * Zeitfaktor 0,5–1: mit Zeitlimit volle Punkte, solange man noch liest (graceMs), dann sinkt er gleichmäßig bis zum Ablauf auf die Hälfte;
  * ohne Zeitlimit (Zeit ausgeschaltet, oder Frage während einer Folie): volle Punkte – live wie im eigenen Tempo
  */
 function timeFactor(q, deadline, self, secs, total) {
   const sec = q.during ? q.taskTime : q.time;
-  if (sec && deadline) return 0.5 + 0.5 * Math.min(1, Math.max(0, deadline - Date.now()) / (total || sec * 1000));
+  if (sec && deadline) {
+    const all = total || sec * 1000;
+    return 0.5 + 0.5 * Math.min(1, Math.max(0, deadline - Date.now()) / (all - graceMs(q, all)));
+  }
   return 1;
 }
 /** YouTube-Video-ID aus Link oder ID (watch?v=, youtu.be/, shorts/, embed/, live/) */
@@ -2118,10 +2139,10 @@ function limitSec(s, q, extra = 0) {
 const selfLead = (q) => (q.mini ? MiniGames.INTRO : q.readTime || 0) * 1000;
 function selfTiming(s, p, q) {
   const seen = s.paces ? s.paces[p.team].since : p.seen && p.seen[q.id];
-  if (!seen || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0 };
+  if (!seen || q.type === 'content') return { startsAt: 0, deadline: 0, total: 0, openAt: 0 };
   const lead = selfLead(q), startsAt = seen + lead;
   const total = limitSec(s, q) * 1000;
-  return { startsAt: lead ? startsAt : 0, deadline: total ? startsAt + total : 0, total };
+  return { startsAt: lead ? startsAt : 0, deadline: total ? startsAt + total : 0, total, openAt: GUARD && !q.mini ? startsAt + lockMs(q) : 0 };
 }
 /** Frage wird zum ersten Mal angezeigt → Lesezeit/Timer starten; bei Zeitablauf Handy aktualisieren */
 function selfTouch(s, p, q) {
@@ -2137,6 +2158,8 @@ function selfTouch(s, p, q) {
   clearTimeout(s.selfTimers.get(k));
   s.selfTimers.set(k, setTimeout(() => { s.selfTimers.delete(k); if (isSelf(s)) { pushStudent(s, p.id); pushTeacher(s); if (s.classScoring) pushFinished(s); } }, t.deadline - Date.now() + LATE_MS + 50));
 }
+/** Eigenes Tempo: Gerade erst geantwortet? Dann geht es noch nicht weiter */
+const onHold = (p, q) => !!(q && p.hold && p.hold.qid === q.id && Date.now() < p.hold.to - 200);
 function clearSelfTimers(s) {
   if (!s.selfTimers) return;
   for (const t of s.selfTimers.values()) clearTimeout(t);
@@ -3062,7 +3085,8 @@ function selfStudentState(s, p, st) {
   const t = selfTiming(s, p, q);
   const a = answerOf(s, q, p.id);
   st.myAnswer = a ? a.value : null;
-  if (!a) { st.startsAt = t.startsAt; st.deadline = t.deadline; st.deadlineTotal = t.total; }
+  if (!a) { st.startsAt = t.startsAt; st.deadline = t.deadline; st.deadlineTotal = t.total; if (Date.now() < t.openAt) st.openAt = t.openAt; }
+  else if (p.hold && p.hold.qid === q.id && Date.now() < p.hold.to) st.holdTo = p.hold.to;
   if (scored(q) && (a || (t.deadline && Date.now() >= t.deadline + LATE_MS))) {
     st.reveal = { ...revealOf(q, a), wasCorrect: !!(a && a.correct), points: a ? a.points : 0, ...(a && a.secs != null ? { secs: a.secs } : {}) }; // ohne Platz (kommt erst am Ende)
     st.deadline = 0;
@@ -3124,6 +3148,7 @@ function paceStudent(s, p, st) {
   } else {
     const t = selfTiming(s, p, q);
     st.startsAt = t.startsAt; st.deadline = t.deadline; st.deadlineTotal = t.total;
+    if (!a && Date.now() < t.openAt) st.openAt = t.openAt;
     if (!s.paceAvg) {
       if (scored(q) && !partial(q)) st.coop = live;
       teamCouncil(s,p,q,st);
@@ -3521,6 +3546,7 @@ function submitAnswer(s, pid, raw) {
     selfTouch(s, p, q); // falls die Frage noch nie angezeigt wurde (Uhr startet jetzt)
     const t = selfTiming(s, p, q);
     if (t.startsAt && Date.now() < t.startsAt - 200) return { error: 'Gleich geht’s los …' };
+    if (Date.now() < t.openAt - 200) return { error: 'Erst lesen, dann antworten.' };
     if (t.deadline && Date.now() > t.deadline + LATE_MS) return { error: 'Die Zeit ist abgelaufen.' };
     deadline = t.deadline; total = t.total;
     selfStart = (pace ? pace.since : p.seen[q.id]) + selfLead(q);
@@ -3671,6 +3697,10 @@ function submitAnswer(s, pid, raw) {
     ans.set(pid, { value: list, at: Date.now() });
   } else {
     return { error: 'Hier gibt es nichts zu beantworten.' };
+  }
+  if (GUARD && self && !pace && !prev) { // kurz die Rückmeldung ansehen, bevor es weitergeht (im Team steht sie ohnehin 5,5 s)
+    const p = s.participants.get(pid), ms = lockMs(q);
+    if (ms) p.hold = { qid: q.id, to: Date.now() + ms }; else delete p.hold;
   }
   s.lastActivity = Date.now();
   pushTeacher(s);
@@ -4372,7 +4402,7 @@ const connector = SESSION_ONLY ? null : require('./mcp')({
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
   DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
-  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
+  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
   hostGone: (tid) => !konten.locked.size && !teachers[tid], // Konto gelöscht (auch über admin.js): Spiele samt Ergebnissen weg
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
@@ -5819,6 +5849,7 @@ route('POST', '/api/s/:code/nav', async (req, res, { params, body }) => {
   };
   // Ende eines Videostücks, das auf einem anderen Gerät schon vorbei ist: nicht noch einen Schritt weiter
   const video = selfVideo(s, pos, clip);
+  if (body.dir === 1 && !clip && !p.chance && onHold(p, here)) return send(res, 409, { error: 'Einen Moment noch …' });
   if (!p.chance && body.video && body.qid !== video?.id) return send(res, 200, { ok: true, state: studentState(s, p.id) });
   if (body.dir === -1 && !(clip ? changeable(s, here) : selfMayBack(s, p, k))) return send(res, 409, { error: 'Hier geht es nur vorwärts.' });
   if (clip && body.dir === -1) { delete p.clip; return done(); } // aus dem Video zurück zur Frage

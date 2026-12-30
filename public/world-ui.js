@@ -453,7 +453,7 @@ function worldHud(st, d) {
       }
     },'Üben') : null;
     const pass = st.self && !st.teamPace && (s.done || st.practice) && !act
-      ? h('button.w-pass', { type: 'button', onclick: () => { worldNext(0); selfNav(1); }, 'aria-label': 'Weiter zur nächsten Aufgabe' }, 'Weiter ', icon('arrowRight'))
+      ? holdNext(h('button.w-pass', { type: 'button', onclick: () => { if (holdLeft('holdTo')) return; worldNext(0); selfNav(1); }, 'aria-label': 'Weiter zur nächsten Aufgabe' }, 'Weiter ', icon('arrowRight')))
       : null;
     function toggleGates() {
       gatePanel.open = !gatePanel.open;
@@ -681,6 +681,7 @@ async function worldChoose(v) {
   }
   if (q.type === 'gap') v = v.map((c) => q.words[c]);
   try {
+    if (holdLeft('openAt')) await new Promise((r) => setTimeout(r, holdLeft('openAt'))); // Tor vor der Lesezeit erreicht: Antwort geht gleich danach ab
     const r = await api(`/api/s/${me.code}/answer`, { body: { pid: me.pid, token: me.token, value: game === 'scale' || game === 'multi' || game === 'rank' || game === 'carry' || game === 'estimate' ? v : [v], qid: q.id } });
     vibrate([15, 40, 15]);
     if (r.state && (!state || !(state.seq > r.state.seq))) state = r.state;

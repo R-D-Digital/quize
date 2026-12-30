@@ -3772,9 +3772,10 @@ async function dashboard() {
     ];
     const cards = all.filter((c) => !c.done), doneCards = all.filter((c) => c.done); // beendete Tabellen-Spiele bleiben 14 Tage und stehen für sich
     const long = sess.some((s) => s.mode === 'self') || lgs.some((l) => l.phase !== 'ended');
+    const grid = 'div.live-grid' + (all.length > 1 ? '.rows' : ''); // mehrere: eine Zeile je Sitzung, eine einzelne als Karte
     live.replaceChildren(...(cards.length ? [h('div.live-head', h('h2', h('span.dot-live'), 'Läuft gerade'), h('span.lc-count', String(cards.length))),
       !window.LocalWork && long ? h('p.muted.live-note', 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Nach dem Ende bleiben Ergebnisse 24 Stunden, bei Tabellen-Spielen 14 Tage.') : null,
-      h('div.live-grid', cards)] : []), ...(doneCards.length ? [h('div.live-head', h('h2', 'Beendete Tabellen-Spiele'), h('span.lc-count', String(doneCards.length))), h('div.live-grid', doneCards)] : []));
+      h(grid, cards)] : []), ...(doneCards.length ? [h('div.live-head', h('h2', 'Beendete Tabellen-Spiele'), h('span.lc-count', String(doneCards.length))), h(grid, doneCards)] : []));
     liveItems = [
       ...sess.map((s) => ({ id: 's:' + s.code, kind: s.mode === 'self' ? 'Eigenes Tempo' : 'Live', name: plain(s.name || s.survey || s.title),
         sub: s.mode === 'self' ? `${s.participants} teilgenommen · ${s.online || 0} aktiv` : s.phase === 'lobby' ? `Warteraum · ${s.participants} dabei` : `${s.participants} dabei`, open: () => go('#/present/' + s.code), openLabel: 'Fortsetzen' })),
@@ -7580,14 +7581,14 @@ async function editor(id) {
         if (q.chart) flowSum.push(q.chart === 'col' ? 'Säulen' : 'Balken');
       }
       if (isScored(q)) {
-        // Zeit und Höchstpunktzahl: richtig sofort = volle Punkte, bis zum Ablauf der Zeit sinkt es auf die Hälfte
+        // Zeit und Höchstpunktzahl: richtig in der Lesephase (graceMs) = volle Punkte, bis zum Ablauf der Zeit sinkt es auf die Hälfte
         const hint = h('p.muted.pts-hint');
         const scoreSum = h('span');
         const drawHint = () => {
           const p = q.points || PTS_DEFAULT, half = Math.round(p / 2), f = (n) => n.toLocaleString('de-DE');
           const tm = q.during ? q.taskTime : q.time;
           scoreSum.textContent = `${q.during ? '' : q.time ? `${q.time} s · ` : 'ohne Zeit · '}${f(p)} Punkte`;
-          hint.textContent = tm ? `Richtig gleich zu Beginn: ${f(p)} Punkte, kurz vor Ablauf der Zeit: ${f(half)}.`
+          hint.textContent = tm ? `Richtig in den ersten ${Math.round(PlayerTest.graceMs(q, tm * 1000) / 1000)} s: ${f(p)} Punkte. Danach sinkt es bis zum Ablauf der Zeit auf ${f(half)}.`
             : `Ohne Zeit: jede richtige Antwort gibt die vollen ${f(p)} Punkte.`;
           if (q.type === 'estimate') hint.textContent += ' Bei Schätzfragen zusätzlich nach Nähe.';
           if (isPartial(q)) hint.textContent += { gap: ' Beim Lückentext anteilig je richtiger Lücke.', match: ' Anteilig je richtigem Paar.', group: ' Anteilig je richtig einsortierter Karte.', ranking: ' Anteilig je Eintrag auf dem richtigen Platz.', quiz: ' Bei Mehrfachauswahl anteilig je richtigem Kreuz.' }[q.type];

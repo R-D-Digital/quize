@@ -560,6 +560,7 @@ module.exports = function league(app) {
     const pos = app.selfPos(t, tp);
     const k = pos >= len ? steps.length : steps.indexOf(pos);
     // nur vorwärts, außer eine Umfrage weiter hinten lässt sich noch ändern
+    if (body.dir === 1 && app.onHold(tp, t.survey.questions[pos])) return send(res, 409, { error: 'Einen Moment noch …' });
     if (body.dir === -1 && !app.selfMayBack(t, tp, k)) return send(res, 409, { error: 'Hier geht es nur vorwärts.' });
     const nk = Math.max(0, Math.min(steps.length, k + (body.dir === -1 ? -1 : 1)));
     tp.pos = nk >= steps.length ? len : steps[nk];

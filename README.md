@@ -79,7 +79,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   „👣 Eigenes Tempo“ im Start-Dialog arbeitet jede/r selbstständig: vor und überspringen. Quiz-Timer und Lesezeit laufen pro
   Person, Richtig/Falsch kommt sofort nach der Antwort (bei Falsch mit der richtigen Lösung, ohne Platz – den gibt es erst im Endergebnis). **Es geht nur vorwärts.** „‹“
   ist nur aktiv, wenn „Antworten ändern erlauben“ an ist und weiter hinten eine Abstimmung, Skala oder ein Ranking liegt; über eine
-  aufgelöste Quizfrage hinweg und von einer Quizfrage aus nie (`selfMayBack()`, der Server lehnt es ebenfalls ab). Im Team-Tempo gibt es kein Zurück. Punkte gibt es nach Bearbeitungszeit (gemessen ab dem ersten
+  aufgelöste Quizfrage hinweg und von einer Quizfrage aus nie (`selfMayBack()`, der Server lehnt es ebenfalls ab). Im Team-Tempo gibt es kein Zurück. **Schutz vor Durchklicken** (auch im Team-Tempo, im Tabellen-Spiel und in 3D): Antworten sind erst 1 s nach dem Erscheinen wählbar, „Weiter“ erst 1 s nach der Antwort; der Server lehnt Früheres ab (`lockMs`, für Tests aus mit `MS_GUARD=off`). Prüfen: `node test/pace-guard.js`. Punkte gibt es nach Bearbeitungszeit (gemessen ab dem ersten
   Öffnen der Frage, mit Zeitlimit nach Restzeit; ohne Zeitlimit gibt jede richtige Antwort die vollen Punkte). Nach der letzten Folie zeigt der Beamer die Live-Wertung, die sich umsortiert, während nach und
   nach alle fertig werden; wer fertig ist, sieht auf dem eigenen Gerät nur die eigene Punktzahl, animiert im Stil des Designs, und kommt mit „Zur Code-Eingabe“ zurück. Aus dem Warteraum führt „Weiter“ vorne zuerst zu dieser Tabelle, dann zur ersten Folie. Bei Punktgleichstand liegt vorn,
   wer früher fertig war. Die Lehrkraft blättert vorne frei und sieht zu jeder Frage live die
@@ -528,8 +528,9 @@ falsche Säulen und Namen treten blass zurück – ohne ✓/✕-Kästchen an den
 bzw. Meinungsbild ohne richtig/falsch. Neue Fragen übernehmen den Modus der vorherigen Frage. Ältere Dateien mit
 `"type": "quiz"` öffnen sich als Multiple Choice mit eingeschaltetem Quiz.
 
-**Punkte je Quizfrage:** Neben der Zeit stellt man **🏆 Punkte (max.)** ein (1–10 000, Standard **10**). Richtig gleich zu
-Beginn gibt die vollen Punkte, bis zum Ablauf der Zeit sinkt es gleichmäßig auf die Hälfte (Zeit auf **„ohne Zeit“**:
+**Punkte je Quizfrage:** Neben der Zeit stellt man **🏆 Punkte (max.)** ein (1–10 000, Standard **10**). Wer während der
+Lesephase richtig antwortet, bekommt die vollen Punkte: 3 s plus 1 s je 12 Zeichen Text, mindestens ein Viertel, höchstens die Hälfte der Zeit
+(`graceMs` in `server.js`, gleich in `public/player-test.js`). Danach sinkt es bis zum Ablauf der Zeit gleichmäßig auf die Hälfte (Zeit auf **„ohne Zeit“**:
 jede richtige Antwort gibt die vollen Punkte, live wie im eigenen Tempo). Das gilt überall: 2D und 3D, live und eigenes Tempo, Teams,
 „Gemeinsam als Klasse“ (Höchstpunkte × Anteil am richtigen Tor) und Tabellen-Spiel.
 
@@ -862,7 +863,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    alle 6 s weiter; eine geänderte Zeile wird kurz hervorgehoben. Wer ein Quiz startet, steht sofort in der Tabelle; am Namen zeigen Stift, Quiz und Balken
    („3/10“), woran jemand gerade arbeitet und wie weit (`activity` in `league-host.js`).
    Tabellen, Zeilen und Köpfe tragen Form und Material des gewählten Designs, die Stufenfarben sind immer dieselben wie in der
-   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=ergebnis`: „Geschafft!“ am Gerät, `--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
+   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=auswertung`: Auswertung in allen Designs, `--only=meldung`: Meldungen und Teilnehmerliste, `--only=ergebnis`: „Geschafft!“ am Gerät, `--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
 3. Schüler treten mit Code/QR bei und sehen alle Stufen. Eine Stufe antippen → Liste der Quizze mit Bestwert.
    Jedes Quiz kann beliebig oft trainiert werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
    (Höchstpunkte je Frage, mit Zeitabzug); die Höchstpunktzahl einer Stufe ist die Summe aller Quizfragen.
@@ -887,9 +888,11 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    `landkarte-comic-…`, `landkarte-papier-…`, `landkarte-filz-…`, `landkarte-nacht-…`, `landkarte-sanft-…`, `landkarte-tafel-…`, `landkarte-heft-…`, `landkarte-pinnwand-…`, `landkarte-pop-…` (auch für „Standard“), `landkarte-formen-…` (auch für „Prisma“), `landkarte-magazin-…` (auch für „Klar“) ebenso, `landkarte-pixel-<Land>-{nah,weit}.webp` (480 × 270, verlustfrei, ein Bildpunkt = 4 px; Hintergrund „Abenteuer“ mit den Nachtbildern `landkarte-pixelnacht-…`). Wege je Design: `ROUTES`;
    wer eines austauscht, misst den Weg in `map-routes.js` neu. Prüfen: `node test/league-browser.js --only=karte [--map=legende,pixel,pixel-abenteuer,comic,papier,filz,nacht,sanft,tafel,heft,pinnwand,pop,formen,magazin,klar,campus,standard]`.
    **Wortwahl:** In den Texten des Tabellen-Spiels heißt es „trainieren“, nicht „spielen“ (der Name bleibt).
-5. **Auswertung** (Taste `A`): je Spieler und Quiz/Stufe der Bestwert, z. B. „30/41“, mit Anzahl der Versuche;
+5. **Auswertung** (Taste `A`): je Spieler und Quiz/Stufe der Bestwert, z. B. „30/41“, mit Balken, erreichten Prozent und Anzahl der Versuche (Form und Farben folgen dem Design, Verbesserungen wachsen sichtbar);
    bei Ergebnissen aus leichteren Stufen steht, zu wie viel Prozent sie zählen. Klick auf eine Zeile zeigt Details (dort auch
    „Entfernen“). **Excel-Export** mit einem Blatt pro Tabelle.
+6. **Teilnehmende** (Klick auf die Anzahl unten rechts oder Taste `P`): Seitenmenü im Design des Spiels mit Stufe, Platz, Punkten und Fortschritt;
+   ein Klick auf den Namen zeigt Details, ✕ entfernt die Person nach Rückfrage. Neue Ergebnisse meldet unten kurz ein Schild mit Name, Quiz und Zuwachs („+50 Punkte“).
 
 **Regeln erklären:** Das „?“ über den Tabellen startet ein Tutorial zu Tabellen, Aufstieg und Punkteregel
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
