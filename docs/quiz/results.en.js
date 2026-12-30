@@ -1,4 +1,4 @@
-/* QuizE Demo, 2026-12-29 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2026-12-30 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 const scaleSide = (q, i) => h('div.sr-side' + (i ? '.r' : ''), h('b', String(i ? q.max : q.min)), q.labels[i] ? rich('span', q.labels[i]) : null);
 const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const REVEAL_HOLD = 850;

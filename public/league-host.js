@@ -201,7 +201,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     if (step === 1) {
       body.replaceChildren(
         nameBox,
-        h('p.muted.lg-intro', { 'data-tour': 'lg.rules' }, 'Alle trainieren im eigenen Tempo: Stufe wählen, Quiz wählen, beliebig oft trainieren – je Quiz zählt das beste Ergebnis. Wer in einer höheren Stufe ein Ergebnis abgibt, steigt in deren Tabelle auf. Punkte aus leichteren Stufen zählen dort mit, je Stufe Abstand halb so viel (50 %, 25 %, 12,5 %).'),
+        h('p.muted.lg-intro', { 'data-tour': 'lg.rules' }, 'Alle trainieren im eigenen Tempo: Stufe wählen, Quiz wählen, beliebig oft trainieren – je Quiz zählt das beste Ergebnis. Wer in einer höheren Stufe ein Quiz startet, steigt sofort in deren Tabelle auf. Punkte aus leichteren Stufen zählen dort mit, je Stufe Abstand halb so viel (50 %, 25 %, 12,5 %).'),
         h('div.row-between.lg-pick-head', h('h3', 'Quizze'), h('button.btn.ghost.small', { type: 'button', onclick: () => {
           // ohne Auswahl: die häufigere Art; je Stufe eine Tabelle: alle mit Stufen; eine Tabelle: alle
           const k = mode || (lvFirst ? 'lv' : 'plain');
@@ -286,12 +286,7 @@ async function leagueHost(code) {
   document.body.style.overflow = 'hidden';
 
   function bigQr() {
-    modal((close) => [h('div.share-qr', { style: { padding: '10px' } },
-      qrSvg(joinUrl, { ecc: 'M', margin: 2 }),
-      h('div', { style: { fontSize: '2rem', fontWeight: 900 } }, QZ.host),
-      h('div.lobby-code', { style: { fontSize: '4rem', margin: 0 } }, formatCode(code)),
-      h('button.btn.primary', { onclick: close }, 'Schließen'))]);
-    const q = $('.modal .qr'); if (q) q.style.width = 'min(70vh, 80vw)';
+    qrDialog(root, joinUrl, QZ.host, code);
   }
   const ctl = (action, extra = {}) => api(`/api/leagues/${code}/control`, { body: { action, ...extra } }).catch((e) => { toast(e.message, 'error'); throw e; });
   function menu() {
@@ -361,13 +356,18 @@ async function leagueHost(code) {
     const count = h('small.lg-count');
     const card = h('section.lg-table', { style: lgVars(t.lv), 'data-land': st.maps ? LG_LAND[Math.max(0, t.lv)] : null, 'data-eine': t.lv < 0 ? '' : null },
       h('header.lg-th', { 'data-tour': st.levels ? 'lp.levels' : 'lp.single' }, h('span.lg-th-ic', st.levels ? lvSig(t.lv) : icon('trophy')), h('span.lg-th-t', h('b', st.levels ? t.name : plain(st.title)), count)),
-      body, h('div.lg-empty', h('span.lg-empty-ic', icon('flag')), h('span', 'Noch niemand hier'), h('small', 'Wer ein Quiz dieser Stufe abschließt, erscheint in der Tabelle.')));
+      body, h('div.lg-empty', h('span.lg-empty-ic', icon('flag')), h('span', 'Noch niemand hier'), h('small', 'Wer ein Quiz dieser Stufe startet, erscheint in der Tabelle.')));
     const x = { card, body, count, rows: new Map(), pauseUntil: 0 };
     body.addEventListener('pointerenter', () => { x.pauseUntil = Date.now() + 8000; });
     return x;
   }
   function makeRow() {
     return h('div.lg-row', h('b.lg-rk'), h('span.lg-ava'), h('span.lg-nm', h('span.lg-n'), h('small.lg-sub')), h('strong.lg-sc', '0'), h('i.lg-bar', { 'aria-hidden': 'true' }));
+  }
+  /** Was jemand gerade macht: Stift, Stufe (nur wenn nicht die der Tabelle), Quiz und Fortschritt */
+  function activity(c, lv) {
+    return [h('b.lg-act', { style: { '--p': c.n ? (c.k / c.n).toFixed(3) : 0 } }, icon('edit'), c.n ? `${c.k}/${c.n}` : null),
+      ...(st.levels && c.lv !== lv ? [h('i.lg-rs-lv', { style: lgVars(c.lv) }, lvSig(c.lv))] : []), h('em', survTitle(c.sid))];
   }
   function fillRow(r, x, P, t) {
     const rk = r.querySelector('.lg-rk');
@@ -380,7 +380,8 @@ async function leagueHost(code) {
     if (r.dataset.ak !== ak) { r.dataset.ak = ak; r.querySelector('.lg-ava').replaceChildren(avatar(P.name, P.avatar)); }
     r.querySelector('.lg-n').textContent = P.name;
     const sub = r.querySelector('.lg-sub');
-    if (P.cur) { sub.textContent = `✎ trainiert ${survTitle(P.cur.sid)}${P.cur.lv !== t.lv && st.levels ? ' · ' + lgName(P.cur.lv) : ''}`; sub.classList.add('playing'); }
+    sub.title = '';
+    if (P.cur) { const a = activity(P.cur, t.lv); sub.replaceChildren(...a); sub.title = `trainiert gerade: ${survTitle(P.cur.sid)}`; sub.classList.add('playing'); }
     else { sub.textContent = `${x.played}/${t.surveys} ${t.surveys === 1 ? 'Quiz' : 'Quizze'}`; sub.classList.remove('playing'); }
     r.classList.toggle('off', !P.online);
     r.classList.toggle('top', x.rank <= 3 && x.score > 0);
@@ -433,17 +434,17 @@ async function leagueHost(code) {
       t.rows.forEach((row, i) => {
         const P = players.get(row.id);
         if (!P) return;
-        let r = x.rows.get(row.id);
+        let r = x.rows.get(row.id), rose = false;
         if (!r) {
           r = makeRow(); x.rows.set(row.id, r);
           const from = rowLv.get(row.id);
-          if (from != null && from !== t.lv && before.has(row.id)) moved.push([row.id, before.get(row.id), r]); else if (lastEv != null) fresh.push(r);
+          if (from != null && from !== t.lv && before.has(row.id)) { rose = true; moved.push([row.id, before.get(row.id), r]); } else if (lastEv != null) fresh.push(r);
         }
         rowLv.set(row.id, t.lv);
         const had = Number(r.querySelector('.lg-sc').dataset.v || 0), rank = Number(r.dataset.rank || 0);
         fillRow(r, row, P, meta);
         r.dataset.rank = row.rank;
-        if (lastEv != null && row.score > had) gain(r, row.score - had, rank && row.rank < rank);
+        if (lastEv != null && !rose && row.score > had) gain(r, row.score - had, rank && row.rank < rank);
         r.style.setProperty('--k', i);
         if (x.body.children[i] !== r) x.body.insertBefore(r, x.body.children[i] || null);
       });
@@ -544,9 +545,10 @@ async function leagueHost(code) {
 
   // ---- Ereignisse: kurze Meldung in der Leiste, Liste im Seitenmenü, Aufstiegs-Banner
   function evText(e) {
+    const pts = e.pts == null ? null : h('b', `${lgN(e.pts)}/${lgN(e.max)}`); // Einstieg und Aufstieg beim Start: noch ohne Punkte
     const lvTxt = st.levels ? ` (${lgName(e.lv)})` : '';
-    if (e.from === 'new') return ['🎉', h('span', h('b', e.name), ` steigt ein${st.levels ? ' in ' + lgName(e.lv) : ''} · ${plain(e.title)} `, h('b', `${lgN(e.pts)}/${lgN(e.max)}`))];
-    if (typeof e.from === 'number') return ['⬆', h('span', h('b', e.name), ` steigt auf: ${lgName(e.from)} → ${lgName(e.lv)} · ${plain(e.title)} `, h('b', `${lgN(e.pts)}/${lgN(e.max)}`))];
+    if (e.from === 'new') return ['🎉', h('span', h('b', e.name), ` steigt ein${st.levels ? ' in ' + lgName(e.lv) : ''} · ${plain(e.title)} `, pts)];
+    if (typeof e.from === 'number') return ['⬆', h('span', h('b', e.name), ` steigt auf: ${lgName(e.from)} → ${lgName(e.lv)} · ${plain(e.title)} `, pts)];
     if (e.best) return ['⭐', h('span', h('b', e.name), ` · ${plain(e.title)}${lvTxt} `, h('b', `${lgN(e.pts)}/${lgN(e.max)}`), e.prev != null ? ` (vorher ${lgN(e.prev)})` : '')];
     return ['↻', h('span', h('b', e.name), ` · ${plain(e.title)}${lvTxt} ${lgN(e.pts)}/${lgN(e.max)} – Bestwert bleibt ${lgN(e.prev)}`)];
   }
@@ -557,17 +559,23 @@ async function leagueHost(code) {
     side = open ? h('aside.drawer.lg-drawer', { role: 'dialog', 'aria-label': 'Ergebnisse' }) : null;
     resBtn.setAttribute('aria-expanded', String(open));
     if (!open) return resBtn.focus({ preventScroll: true });
-    side.append(h('div.row-between', h('h2', icon('list'), ' Ergebnisse'), h('button.btn.icon.ghost', { type: 'button', onclick: () => drawer(false), 'aria-label': 'Schließen' }, icon('close'))), h('div.lg-res-list'));
+    side.append(h('div.row-between', h('h2', icon('list'), ' Ergebnisse'), h('button.btn.icon.ghost', { type: 'button', onclick: () => drawer(false), 'aria-label': 'Schließen' }, icon('close'))), h('div.lg-res-list', { role: 'list' }));
     drawResults();
     root.append(side); // im Spiel: übernimmt Farben, Schrift und Stil des gewählten Designs
     side.querySelector('.btn').focus({ preventScroll: true });
   }
+  /** Kompakte Zeile: Symbol am Avatar (dabei, Aufstieg, Bestwert, wiederholt), Stufe als Balken, rechts nur der Zuwachs in der Tabelle. Der ganze Satz steht im Tooltip */
+  function resRow(e) {
+    const up = typeof e.from === 'number', kind = up ? 'up' : e.from === 'new' ? 'new' : e.best ? 'best' : 'again', full = evText(e)[1].textContent;
+    const gain = e.gain ?? (e.best ? e.pts - (e.prev || 0) : 0), sig = (lv) => h('i.lg-rs-lv', { style: lgVars(lv) }, lvSig(lv));
+    return h('div.p-row.lg-rs.' + kind, { role: 'listitem', title: full, 'aria-label': full },
+      h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon({ up: 'up', new: 'flag', best: 'star', again: 'repeat' }[kind]))),
+      h('div.lg-rs-t', h('b', e.name), h('small', st.levels ? [up ? [sig(e.from), icon('arrowRight')] : null, sig(e.lv)] : null, h('em', plain(e.title)))),
+      h('div.lg-rs-p', gain > 0 ? h('i.lg-rs-plus', '+' + lgN(gain)) : null, e.at ? h('time', new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : null));
+  }
   function drawResults() {
     if (!side) return;
-    side.querySelector('.lg-res-list').replaceChildren(...(st.feed.length ? [...st.feed].reverse().map((e) => {
-      const [ic, txt] = evText(e);
-      return h('div.p-row', avatar(e.name, e.avatar), txt, h('i.lg-ev-ic', { 'aria-hidden': 'true' }, ic), e.at ? h('time', new Date(e.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : null);
-    }) : [h('p.muted', 'Noch keine Ergebnisse.')]));
+    side.querySelector('.lg-res-list').replaceChildren(...(st.feed.length ? [...st.feed].reverse().map(resRow) : [h('p.muted', 'Noch keine Ergebnisse.')]));
   }
   // Meldungen nacheinander; stauen sich viele, steht nur noch die Anzahl da
   const snQ = [];

@@ -51,7 +51,7 @@ function lgPlay(sid, lv, told = false) {
   const lg = state.lg;
   const go = () => { lgLv = lv; lgCall('lg-play', { sid, lv }); };
   if (!told && lg.levels && lg.tier != null && lv > lg.tier) {
-    return lgSheet(`⬆ In „${lgTier(lv).name}“ trainieren?`, `Gibst du hier ein Ergebnis ab, steigst du in die Tabelle „${lgTier(lv).name}“ auf. Deine Punkte nimmst du mit, dort zählen sie aber nur noch zum Teil: je Stufe Abstand halb so viel.`, 'Los geht’s', go);
+    return lgSheet(`⬆ In „${lgTier(lv).name}“ trainieren?`, `Mit dem Start steigst du sofort in die Tabelle „${lgTier(lv).name}“ auf, zurück geht es nicht. Deine Punkte nimmst du mit, dort zählen sie aber nur noch zum Teil: je Stufe Abstand halb so viel.`, 'Los geht’s', go);
   }
   go();
 }
@@ -140,7 +140,7 @@ function lgHero() {
       h('div.lg-hero-pts', h('div', h('strong', lgN(tb.score)), h('small', ` / ${lgN(tb.max)} Punkte`)),
         h('i.lg-prog', h('i', { style: { width: lgPct(tb.score, tb.max) * 100 + '%' } })),
         h('small', lg.levels ? ['Tabelle ', h('b', lgTier(tb.lv).name)] : 'Deine Punkte')))
-      : h('p.lg-hero-intro', lg.levels ? 'Wähle eine Stufe und ein Quiz. Mit deinem ersten Ergebnis kommst du in die Tabelle dieser Stufe – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.' : 'Wähle ein Quiz. Mit deinem ersten Ergebnis kommst du in die Tabelle – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.'));
+      : h('p.lg-hero-intro', lg.levels ? 'Wähle eine Stufe und ein Quiz. Sobald du startest, stehst du in der Tabelle dieser Stufe – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.' : 'Wähle ein Quiz. Sobald du startest, stehst du in der Tabelle – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.'));
 }
 
 /** Übersicht: Zeit, eigene Tabelle, Stufen (bzw. ohne Stufen direkt die Quizze) */
@@ -168,7 +168,7 @@ function lgHome() {
       lgTableCard(),
       h('h2.lg-h', lg.levels ? 'Stufen' : 'Quizze'),
       lg.levels ? h('div.lg-lvs', tiles) : h('div.lg-qs', lgSurveyRows(lg.tiers[0].lv)),
-      lg.levels ? h('p.lg-note', '⬆ Ein Ergebnis in einer höheren Stufe bringt dich in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null));
+      lg.levels ? h('p.lg-note', '⬆ Startest du ein Quiz in einer höheren Stufe, kommst du sofort in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null));
   });
 }
 
@@ -187,7 +187,7 @@ function lgList(lv) {
         h('div.lg-lhead-main',
           h('div', h('span.lg-lhead-sig', lgSig(lv)), h('b.lg-lh-name', t.name), h('small', `${n} ${n === 1 ? 'Quiz' : 'Quizze'} · ${lgN(sum)} / ${lgN(t.max)} Punkte`)),
           lgRing(lgPct(sum, t.max), Math.round(lgPct(sum, t.max) * 100) + '%', '.big'))),
-      up ? h('p.lg-up', `⬆ Mit einem Ergebnis hier steigst du in die Tabelle „${t.name}“ auf.`) : lg.tier == null ? h('p.lg-up.first', `Mit deinem ersten Ergebnis kommst du in die Tabelle „${t.name}“.`) : lv < lg.tier ? h('p.lg-up.first', `Punkte von hier zählen in deiner Tabelle „${lgTier(lg.tier).name}“ zu ${lgShare(t.w)} %.`) : null,
+      up ? h('p.lg-up', `⬆ Startest du hier ein Quiz, steigst du sofort in die Tabelle „${t.name}“ auf.`) : lg.tier == null ? h('p.lg-up.first', `Sobald du startest, stehst du in der Tabelle „${t.name}“.`) : lv < lg.tier ? h('p.lg-up.first', `Punkte von hier zählen in deiner Tabelle „${lgTier(lg.tier).name}“ zu ${lgShare(t.w)} %.`) : null,
       h('div.lg-qs', lgSurveyRows(lv))));
   });
 }
@@ -226,7 +226,7 @@ function lgEnded() {
   const medal = tb && tb.rank <= 3 && tb.score > 0;
   if (setScreen('lg:end:' + JSON.stringify([tb, lg.surveys, lg.keepUntil]), () => shell(h('div.lg-home.screen-in.lg-end' + (medal ? '.winner' : ''),
     h('div.s-center', h('div.big-emoji' + (medal ? '.medal' : ''), medal ? ['🥇', '🥈', '🥉'][tb.rank - 1] : '🏁'), h('h2', medal ? (tb.rank === 1 ? 'Platz 1 – gewonnen!' : `Platz ${tb.rank}!`) : 'Das Tabellen-Spiel ist vorbei'),
-      tb ? null : h('p', 'Du hast kein Ergebnis abgegeben.')),
+      lg.surveys.some((s) => Object.values(s.lv).some((x) => x.best)) ? null : h('p', 'Du hast kein Ergebnis abgegeben.')),
     lgTableCard(true),
     h('h2.lg-h', 'Deine Bestwerte'),
     h('div.lg-qs', lg.surveys.flatMap((s) => lg.tiers.filter((t) => s.lv[t.lv] && s.lv[t.lv].best).map((t) => {

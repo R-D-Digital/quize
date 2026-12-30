@@ -213,9 +213,9 @@ const LgMap = (() => {
     if (b) { md.className = 'gm-medal ' + kind(0); md.style.setProperty('--p', 0); md.firstChild.textContent = '0%'; }
     const goal = !b ? 'Noch nicht trainiert. Hol dir deine erste Medaille!' : next ? `Noch ${lgN(from(next) - b.pts)} Punkte bis ${next[2]}` : b.pts < x.max ? `Gold geschafft! Noch ${lgN(x.max - b.pts)} bis zur vollen Punktzahl.` : 'Volle Punktzahl, besser geht es nicht!';
     const share = lg.tier != null && lv <= lg.tier ? lgShare(0.5 ** (lg.tier - lv)) : '';
-    const [mark, text] = lg.tier == null ? ['★', lg.levels ? `Mit deinem ersten Ergebnis kommst du in die Tabelle „${name}“.` : 'Mit deinem ersten Ergebnis kommst du in die Tabelle.']
+    const [mark, text] = lg.tier == null ? ['★', lg.levels ? `Sobald du startest, stehst du in der Tabelle „${name}“.` : 'Sobald du startest, stehst du in der Tabelle.']
       : !lg.levels ? ['★', 'Es zählt immer dein bestes Ergebnis.']
-      : lv > lg.tier ? ['▲', `Mit einem Ergebnis hier steigst du in die Tabelle „${name}“ auf. Leichtere Stufen zählen dort nur noch zum Teil.`]
+      : lv > lg.tier ? ['▲', `Mit dem Start steigst du sofort in die Tabelle „${name}“ auf, zurück geht es nicht. Leichtere Stufen zählen dort nur noch zum Teil.`]
       : [share + '%', lv < lg.tier ? `Punkte von hier zählen in deiner Tabelle „${lgTier(lg.tier).name}“ zu ${share} %.` : `Das ist deine Tabelle „${name}“. Hier zählen alle Punkte voll.`];
     popup(spot.querySelector('.gm-medal'), lv, md, [
       lg.levels ? h('span.gm-chip', name) : null, h('h2#gmTitle', h('span', plain(s.title))),
@@ -236,7 +236,7 @@ const LgMap = (() => {
     const row = (t) => { const on = T != null && t.lv <= T; return h('tr' + (on ? '' : '.none'), h('td', h('i.gm-dot', { style: { '--c': vars(t.lv)['--lf'] } }), t.name), h('td', on ? lgN(P.per[t.lv]) : '–'), h('td', on ? `× ${lgShare(0.5 ** (T - t.lv))} %` : ''), h('td', on ? up(P.part[t.lv]) : '–')); };
     popup(tot, T ?? lg.tiers[0].lv, cup, [
       h('h2#gmTitle', h('span', 'Deine Gesamtpunkte')),
-      h('p.gm-sub', T == null ? (lg.levels ? 'Wähle eine Stufe und ein Quiz. Mit deinem ersten Ergebnis kommst du in die Tabelle dieser Stufe – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.' : 'Wähle ein Quiz. Mit deinem ersten Ergebnis kommst du in die Tabelle – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.')
+      h('p.gm-sub', T == null ? (lg.levels ? 'Wähle eine Stufe und ein Quiz. Sobald du startest, stehst du in der Tabelle dieser Stufe – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.' : 'Wähle ein Quiz. Sobald du startest, stehst du in der Tabelle – jedes Quiz geht beliebig oft, es zählt dein bestes Ergebnis.')
         : lg.levels ? `Du stehst in der Tabelle „${lgTier(T).name}“. Diese Stufe zählt voll, leichtere je Stufe Abstand halb so viel.` : 'Es zählt immer dein bestes Ergebnis.'),
       T != null && lg.levels ? h('table.gm-sum', h('tbody', lg.tiers.map(row), h('tr', h('td', 'Gesamt'), h('td', { colSpan: 3 }, up(tb?.score || 0), ' Punkte')))) : null,
       lgTableCard(),

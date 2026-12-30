@@ -505,7 +505,8 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   bleibt der Normalfall. Der Schwierigkeitsgrad bestimmt Umfang **und** Inhalt jeder Aufgabe (`UMFANG` in `ki.js`, z. B. Zuordnen mit
   3/4/5/6 Paaren: vom Begriff mit Bild bis zu Ursache und Wirkung); über den Connector meldet QuizE der KI, wenn eine Aufgabe nicht
   zur Stufe passt oder in zwei Stufen gleich ist. Bei **4 Stufen** liefert die KI vier gut abgestufte Fassungen (Anzahl je Stufe,
-  jedes Element mit `"level"`): Grundlegend und Leicht ohne Hilfen, Scaffolding (Tipp, vorgegebener Zwischenschritt,
+  jedes Element mit `"level"`): Grundlegend ist so einfach, dass es fast alle schaffen (Ziel etwa 9 von 10 richtig), Leicht
+  etwas schwerer (3 von 4), Mittel spürbar anspruchsvoller (6 von 10), Schwer fordert auch die Stärksten (4 von 10). Grundlegend und Leicht ohne Hilfen, Scaffolding (Tipp, vorgegebener Zwischenschritt,
   in Teilfragen zerlegt) erst ab Mittel und Schwer – jede Frage bleibt in ihrer kurzen Zeit lösbar.
   In Organisationen der Art Universität fragt der Dialog statt Bundesland, Schulart und Klasse nach Studienphase und Studiengang, bei
   „Sonstige“ nach Vorwissen und Zielgruppe (beides freiwillig). Die KI recherchiert dann verlässliche Quellen statt des Lehrplans.
@@ -858,17 +859,18 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    bei jedem Durchlauf neu.
 2. Der Beamer zeigt **eine Tabelle pro Stufe**. Platzwechsel und Aufstiege werden animiert (die Zeile fliegt in die
    neue Tabelle), unten läuft ein Ticker. Bei langen Tabellen bleiben die ersten drei Plätze stehen, der Rest blättert
-   alle 6 s weiter; eine geänderte Zeile wird kurz hervorgehoben. Wer noch kein Ergebnis hat, steht in der Warteliste.
+   alle 6 s weiter; eine geänderte Zeile wird kurz hervorgehoben. Wer ein Quiz startet, steht sofort in der Tabelle; am Namen zeigen Stift, Quiz und Balken
+   („3/10“), woran jemand gerade arbeitet und wie weit (`activity` in `league-host.js`).
    Tabellen, Zeilen und Köpfe tragen Form und Material des gewählten Designs, die Stufenfarben sind immer dieselben wie in der
-   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js`.
+   Übersicht (Grundlegend blau, Leicht grün, Mittel gelb, Schwer rot). Prüfen: `node test/league-browser.js` (`--only=qr`: der große QR-Code in Präsentation und Tabellen-Spiel, `qrDialog()` in `teacher.js`).
 3. Schüler treten mit Code/QR bei und sehen alle Stufen. Eine Stufe antippen → Liste der Quizze mit Bestwert.
    Jedes Quiz kann beliebig oft trainiert werden, **es zählt nur das beste Ergebnis**. Punkte wie in jedem Quiz
    (Höchstpunkte je Frage, mit Zeitabzug); die Höchstpunktzahl einer Stufe ist die Summe aller Quizfragen.
    **Minispiele:** Fest eingesetzte Rätsel (Ampelstart, Klangfolge, Licht aus, Sternpfad) spielen und werten für alle
    gleich. Zufällige Spiele, Abstimmungen und Spiele für die ganze Gruppe entfallen, sie würden die Wertung verfälschen.
-4. Das Ergebnis wird beim Weiterblättern nach der letzten Frage abgeschickt (Abbrechen zählt nicht). Mit dem ersten
-   Ergebnis kommt man in die Tabelle dieser Stufe. **Ein Ergebnis in einer höheren Stufe** (vorher mit Rückfrage)
-   bringt den Spieler dorthin. Jeder steht immer nur in einer Tabelle.
+4. Das Ergebnis wird beim Weiterblättern nach der letzten Frage abgeschickt (Abbrechen zählt nicht). In die Tabelle einer
+   Stufe kommt man schon **mit dem Start** des ersten Quiz. **Der erste Start in einer höheren Stufe** (vorher mit Rückfrage)
+   ist sofort ein Aufstieg, auch wenn das Quiz dann abgebrochen wird (`enter` in `league.js`). Jeder steht immer nur in einer Tabelle.
    **Leichtere Stufen** bleiben offen und zählen mit, je Stufe Abstand halb so viel: In „Schwer“ zählen Punkte aus
    Mittel 50 %, aus Leicht 25 %, aus Grundlegend 12,5 %. Beim Aufstieg geht also nichts verloren (`weight` in `league.js`).
    Die Höchstpunktzahl einer Tabelle enthält diese Anteile.

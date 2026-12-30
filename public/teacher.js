@@ -152,6 +152,15 @@ function modal(build, { onClose, wide, tour, x, firm, small } = {}) {
   f && setTimeout(() => f.focus(), 30);
   return close;
 }
+/** QR-Code groß im Design der Präsentation oder des Tabellen-Spiels (root = .present oder .lg-host, von dort kommen Design und Farben) */
+function qrDialog(root, link, host, code) {
+  let shut;
+  modal((close) => { shut = h('button.btn.primary.qr-close', { type: 'button', onclick: close }, 'Schließen'); return [qrSvg(link, { ecc: 'M', margin: 2 }), h('div.qr-plate', host ? h('small', host) : null, h('b', formatCode(code))), shut]; });
+  const box = shut.closest('.modal'), bg = box.parentNode;
+  box.classList.add('qr-win'); box.setAttribute('aria-label', 'QR-Code groß'); bg.classList.add('qr-bg');
+  for (const k of ['design', 'ground', 'frame']) if (root.dataset[k]) bg.dataset[k] = root.dataset[k];
+  root.append(bg);
+}
 /** check = Text eines Kästchens: Dann ist die Antwort false oder { checked } */
 function confirmBox(text, okLabel = 'Löschen', { safe = false, check = '' } = {}) {
   return new Promise((resolve) => {
@@ -9584,12 +9593,7 @@ async function present(code, deck = null) {
   }
   const sourcesBtn = (st) => (liveSources(st).length ? h('button.btn.src-btn', { type: 'button', title: 'Quellen zeigen (S)', 'aria-label': 'Quellen zeigen', onclick: showSources }, icon('book'), h('span.lbl-wide', ' Quellen')) : '');
   function bigQr() {
-    modal((close) => [h('div.share-qr', { style: { padding: '10px' } },
-      qrSvg(joinUrl, { ecc: 'M', margin: 2 }),
-      P.st?.teamPace ? null : h('div', { style: { fontSize: '2rem', fontWeight: 900 } }, host),
-      h('div.lobby-code', { style: { fontSize: '4rem', margin: 0 } }, formatCode(code)),
-      h('button.btn.primary', { onclick: close }, 'Schließen'))]);
-    const q = $('.modal .qr'); if (q) q.style.width = 'min(70vh, 80vw)';
+    qrDialog(root, joinUrl, P.st?.teamPace ? '' : host, code);
   }
   const openRemote = () => window.open(`/teacher#/remote/${code}`, 'ms-remote-' + code, 'width=1200,height=800');
   /** Fernbedienung: QR-Code mit geheimem Link fürs eigene Handy (ohne Anmeldung) oder neues Fenster */

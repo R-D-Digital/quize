@@ -4728,7 +4728,7 @@ body.lg-skin[data-design] .theme-btn { display: none; } /* Design des Spiels bes
 .lg-join b { font-size: clamp(1.2rem, 2vw, 2.1rem); letter-spacing: .08em; color: var(--text); font-variant-numeric: tabular-nums; }
 .lg-top-l { display: flex; align-items: center; gap: clamp(10px, 1.4vw, 22px); }
 .lg-title { min-width: 0; display: grid; justify-items: center; text-align: center; line-height: 1.12; }
-.lg-title b { font-size: clamp(1.2rem, 2.3vw, 2.4rem); letter-spacing: -.025em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-title b { padding-bottom: .14em; margin-bottom: -.04em; font-size: clamp(1.2rem, 2.3vw, 2.4rem); letter-spacing: -.025em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-title small { color: var(--muted); font-weight: 800; font-size: clamp(.65rem, .8vw, .85rem); text-transform: uppercase; letter-spacing: .14em; }
 .lg-top > .lg-clock { justify-self: end; } .lg-clock b { font-variant-numeric: tabular-nums; }
 .lg-clock.low { background: color-mix(in srgb, var(--red) 16%, var(--surface)) !important; color: var(--red) !important; animation: lgPulse 1.4s ease-in-out infinite; }
@@ -4771,8 +4771,15 @@ body.lg-skin[data-design] .theme-btn { display: none; } /* Design des Spiels bes
 .lg-nm { flex: 1; min-width: 0; display: grid; line-height: 1.12; }
 .lg-n { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-sub { color: var(--muted); font-weight: 700; font-size: .66em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-sub.playing { color: var(--lc); filter: saturate(1.2) brightness(.85); }
-.lg-table.compact .lg-sub { display: none; }
+.lg-sub.playing { display: flex; align-items: center; gap: .4em; color: var(--text); opacity: .85; font-variant-numeric: tabular-nums; }
+.lg-sub.playing > * { flex: none; }
+.lg-sub.playing em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+/* Fortschritt im laufenden Quiz: Feld mit Stift und „4/10“, der Hintergrund füllt sich */
+.lg-act { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: .25em; padding: .1em .55em; border-radius: 99px; line-height: 1.25; background: color-mix(in srgb, currentColor 9%, transparent); }
+.lg-act::before { content: ""; position: absolute; z-index: -1; inset: 0; width: calc(var(--p) * 100%); background: color-mix(in srgb, currentColor 26%, transparent); transition: width .5s var(--ease); }
+.lg-act svg { width: 1.1em; height: 1.1em; }
+.lg-table.compact .lg-sub:not(.playing), .lg-table.compact .lg-sub.playing :is(em, .lg-rs-lv) { display: none; }
+.lg-table.compact .lg-nm:has(.playing) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5em; }
 .lg-sc { flex: none; font-size: 1.12em; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 2.6ch; text-align: right; padding: .12em .55em; border-radius: 99px; background: var(--lg-card); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
 .lg-row.top .lg-sc { background: var(--lc-b); color: #fff; box-shadow: none; }
 .lg-row.off .lg-ava, .lg-row.off .lg-n { opacity: .55; }
@@ -4802,8 +4809,24 @@ body.lg-skin[data-design] .theme-btn { display: none; } /* Design des Spiels bes
 .lg-ev { animation: lgEvIn .45s var(--ease) both; } .lg-ev.out { animation: lgEvOut .3s ease-in both; }
 @keyframes lgEvIn { from { transform: translateY(24px); opacity: 0; } }
 @keyframes lgEvOut { to { transform: translateY(16px); opacity: 0; } }
-.lg-res-list { margin-top: 8px; } .lg-drawer .p-row { font-weight: 500; line-height: 1.35; } .lg-drawer .p-row .avatar { flex: none; } .lg-drawer .lg-ev-ic { flex: none; font-style: normal; }
-.lg-drawer time { flex: none; font-size: .8rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lg-res-list { margin-top: 8px; }
+/* Ergebnisse im Seitenmenü: zwei kurze Zeilen je Ereignis, Symbol am Avatar */
+.lg-drawer .lg-rs { gap: 12px; padding-block: 7px; line-height: 1.25; }
+.lg-rs i, .lg-rs em { font-style: normal; }
+.lg-rs-face { position: relative; flex: none; }
+.lg-rs-ic { position: absolute; right: -6px; bottom: -4px; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #5b6472; box-shadow: 0 0 0 2px var(--surface); }
+.lg-rs-ic svg { width: 12px; height: 12px; }
+.lg-rs.best .lg-rs-ic { background: #f7c81e; color: #2a1e00; } .lg-rs.up .lg-rs-ic { background: #17803f; } .lg-rs.new .lg-rs-ic { background: #2f6fe4; }
+.lg-rs-t { flex: 1; min-width: 0; }
+.lg-rs-t > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-rs-t > small { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.lg-rs-t em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-rs-t > small > svg { flex: none; width: 12px; height: 12px; }
+.lg-rs-lv { flex: none; display: grid; place-items: center; width: 20px; height: 17px; border-radius: 5px; background: var(--lf); color: var(--lt); }
+.lg-rs-lv .lv-sig { height: 11px; gap: 1px; padding: 0; background: none; box-shadow: none; } .lg-rs-lv .lv-sig.lv-sig i { width: 3px; border-radius: 1px; background: currentColor; opacity: .35; } .lg-rs-lv .lv-sig.lv-sig i.on { opacity: 1; }
+.lg-rs-p { flex: none; display: grid; justify-items: end; gap: 3px; font-variant-numeric: tabular-nums; }
+.lg-rs-p time { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.lg-rs-plus { padding: 1px 8px; border-radius: 99px; background: #17803f; color: #fff; font-size: .92rem; font-weight: 800; }
 .lg-ev-ic { font-size: 1.1em; }
 .lg-banners { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); display: grid; gap: 12px; z-index: 250; pointer-events: none; }
 .lg-banner { display: flex; align-items: center; gap: 16px; padding: 16px 30px 16px 16px; border-radius: 26px; color: #fff; background: linear-gradient(135deg, color-mix(in oklch, var(--lc) 90%, #000), color-mix(in oklch, var(--lc) 60%, #000)); box-shadow: var(--shadow-lg), 0 0 0 5px color-mix(in srgb, var(--lc) 35%, transparent), 0 0 80px color-mix(in srgb, var(--lc) 55%, transparent); font-size: clamp(1.2rem, 2.4vw, 2.4rem); font-weight: 800; animation: lgBanIn .8s var(--ease) both; text-shadow: 0 1px 2px rgb(0 0 0 / .2); }
@@ -5011,7 +5034,7 @@ body.lg-skin[data-design] .theme-btn { display: none; } /* Design des Spiels bes
   --wall: url(/img/legende-mauer.webp); --flora: none; --wall-fit: 50% 0 / cover; --gold: #ffd45c; --text: #f6e8c9; --ink: #f6e8c9; --muted: #cdb88e; --line: rgb(214 164 78 / .36); --acc: var(--gold); color-scheme: dark;
   --shadow: 0 4px 14px rgb(0 0 0 / .45); --shadow-lg: 0 18px 48px rgb(0 0 0 / .65);
   --d-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --lg-serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", "Noto Serif", Georgia, serif;
+  --lg-serif: var(--d-font);
   --fw: 6.4cqmin; --lx: 7cqmin; --shine: color-mix(in oklab, var(--brand) 82%, #ffe0a0);
   /* Knöpfe in der gewählten Farbe, so dunkel, dass goldene Schrift darauf lesbar bleibt */
   --key-1: color-mix(in oklab, var(--brand) 72%, #000); --key-2: color-mix(in oklab, var(--brand) 50%, #000); --key-3: color-mix(in oklab, var(--brand) 38%, #000); --key-4: color-mix(in oklab, var(--brand) 30%, #120c0a);
@@ -7405,7 +7428,7 @@ body.lg-skin[data-design="magazin"] .btn.primary { background: var(--over); colo
 /* Zitat: Schriftrolle in der Mitte */
 .stage[data-design="legende"] .slide.l-quote:not(.has-bg) { padding: 0 7cqw; }
 .stage[data-design="legende"] .slide.l-quote.l-quote:not(.has-bg) > .s-q.s-q { padding: 9.5cqh 5cqw 5.6cqh; font-family: var(--lg-serif); font-weight: 600; font-style: italic; line-height: 1.26; overflow: visible; }
-.stage[data-design="legende"] .slide.l-quote:not(.has-bg) .s-q::before { content: "“"; left: 4.6cqw; top: 2.8cqh; font: 700 16cqh/1 Georgia, serif; height: 8cqh; overflow: hidden; color: var(--ink-c); opacity: 1; }
+.stage[data-design="legende"] .slide.l-quote:not(.has-bg) .s-q::before { content: "“"; left: 4.6cqw; top: 2.8cqh; font: 700 16cqh/1 var(--d-font); height: 8cqh; overflow: hidden; color: var(--ink-c); opacity: 1; }
 .stage[data-design="legende"] .slide.l-quote:not(.has-bg) .s-by { width: fit-content; margin: 4cqh auto 0; padding: 1cqh 2.2cqw 1.2cqh; color: var(--gold); font-family: var(--lg-serif); font-weight: 700; background: rgb(10 7 5 / .78); }
 
 /* Bilder und „Titel + Bild“ */
@@ -7555,7 +7578,7 @@ body.lg-skin[data-design="legende"] .q-title { padding: 20px 18px 22px; font-fam
 .slide-card[data-design="legende"]:not(.has-bg) li::marker { color: var(--ink-c); }
 .slide-card[data-design="legende"].quote:not(.has-bg) { padding-top: 66px; }
 .slide-card[data-design="legende"].quote blockquote { font-family: var(--lg-serif); font-weight: 600; }
-.slide-card[data-design="legende"].quote:not(.has-bg)::before { color: var(--ink-c); opacity: 1; font: 700 4.6rem/1 Georgia, serif; }
+.slide-card[data-design="legende"].quote:not(.has-bg)::before { color: var(--ink-c); opacity: 1; font: 700 4.6rem/1 var(--d-font); }
 :is(body.lg-skin[data-design="legende"], .slide-card[data-design="legende"]) .q-img { border-radius: 0; }
 body.lg-skin[data-design="legende"] .opt { border-radius: 5px; border: 2px solid #b98835; background: linear-gradient(rgb(255 255 255 / .05), rgb(0 0 0 / .1)), color-mix(in oklab, var(--c) 92%, #2a1404); /* Farbe wie --cm am Host; fast glatt: Schrift über harten Glanzkanten las sich schlecht */ color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .6); box-shadow: 0 0 0 2px #120a04, inset 0 0 0 1px rgb(0 0 0 / .4), inset 0 3px 0 -1px rgb(255 255 255 / .28), 0 5px 10px 1px rgb(0 0 0 / .45); }
 body.lg-skin[data-design="legende"] :is(.scale-btns button, .rank-item, .text-entry .input, .chip, .s-top .pill) { border-radius: 4px; border: 1px solid #8d6528; background: var(--surface); color: var(--text); box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 2px 5px rgb(0 0 0 / .4); }
@@ -10834,7 +10857,6 @@ body.lg-skin:is([data-design="nacht"], [data-design="tafel"]) .gap-hint.gap-hint
 @keyframes lgSheen { 0% { background-position: 130% 0; } 22%, 100% { background-position: -60% 0; } }
 .lg-bar { left: 14px; bottom: calc(var(--rh) * .055 + 4px); opacity: .85; background: var(--lc); }
 .lg-sc, .lg-row.top .lg-sc { background: none; box-shadow: none; color: var(--sc-ink, inherit); padding: 0 .2em; }
-.lg-sub.playing { color: var(--text); filter: none; opacity: .8; }
 .lg-row.off :is(.lg-ava, .lg-n) { opacity: .7; }
 .lg-rk { background: color-mix(in srgb, var(--lg-card) 70%, transparent); }
 /* Neue Punkte, Aufrücken, Landung nach dem Aufstieg */
@@ -13863,7 +13885,8 @@ body.lg-skin:not([data-design]) .gm-plus { font-weight: 700; color: var(--hl); -
 .lg-host.lg-skin[data-design="legende"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="legende"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="legende"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="legende"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-dschungel-nah.webp); --lx: 2%; }
 .lg-host.lg-skin[data-design="legende"] .lg-tables { align-items: stretch; padding-top: 10px; }
-.lg-host.lg-skin[data-design="legende"] .lg-table { padding: 14px 12px 15px; background: linear-gradient(rgb(20 10 6 / .1), rgb(20 10 6 / .28)), var(--land) var(--lx, 50%) 50% / cover no-repeat, #3a2412; background-blend-mode: normal; box-shadow: 0 6px 20px 5px rgb(0 0 0 / .5); --lg-row: #fdefc9; --mf: #fff3d0; --mt: 20%; --muted: #5a3a14; }
+/* Rahmen: goldene Leiste wie um die Folie auf dem Tablet (.d-frame), in allen Varianten gleich */
+.lg-host.lg-skin[data-design="legende"] .lg-table { padding: 12px 11px 13px; border: 5px solid transparent; border-image: none; border-radius: 8px; background: linear-gradient(rgb(20 10 6 / .1), rgb(20 10 6 / .28)) padding-box, var(--land) var(--lx, 50%) 50% / cover no-repeat padding-box, linear-gradient(#3a2412, #3a2412) padding-box, linear-gradient(160deg, #f6d27a, #b98835 30%, #7a5018 55%, #d9a444 80%, #8a5a1c) border-box; background-blend-mode: normal; box-shadow: 0 0 0 2px #120a04, inset 0 0 0 2px #120a04, inset 0 0 0 3px #b98835, inset 0 0 0 7px #1a0e08, 0 8px 20px 2px rgb(0 0 0 / .5); --lg-row: #fdefc9; --mf: #fff3d0; --mt: 20%; --muted: #5a3a14; }
 /* Kopf: Medaillon in Stufenfarbe vor dem Namensschild */
 .lg-host.lg-skin[data-design="legende"] .lg-th { --i: clamp(50px, 4.7vw, 88px); justify-content: center; gap: 0; padding: 1.1vh 4px 1vh; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; color: #3b1b05; filter: drop-shadow(0 3px 5px rgb(20 8 0 / .6)); }
 .lg-host.lg-skin[data-design="legende"] .lg-th-ic { position: relative; z-index: 2; box-sizing: border-box; width: var(--i); padding: calc(var(--i) * .075); border: calc(var(--i) * .06) solid transparent; border-radius: 50%; box-shadow: 0 0 0 1px #2a1203; background: radial-gradient(circle at 36% 26%, rgb(255 255 255 / .5), transparent 46%) content-box, linear-gradient(color-mix(in srgb, var(--hf) 78%, #fff), var(--hf) 60%, color-mix(in srgb, var(--hf) 78%, #000)) content-box, linear-gradient(#2a1a10, #2a1a10) padding-box, var(--edge) border-box; color: var(--ht); }
@@ -13892,9 +13915,9 @@ body.lg-skin:not([data-design]) .gm-plus { font-weight: 700; color: var(--hl); -
 .lg-host.lg-skin[data-design="legende"] .lg-top { background: linear-gradient(color-mix(in srgb, var(--key-3) 45%, rgb(20 10 6 / .9)), color-mix(in srgb, var(--key-3) 30%, rgb(20 10 6 / .5)) 70%, transparent); }
 .lg-host.lg-skin[data-design="legende"] :is(.lg-top .lg-back, .lg-join, .lg-top .lg-clock, .lg-foot .btn, .lg-foot .lg-badge, .lg-report .btn) { border: 2.5px solid transparent; border-radius: 7px; background: var(--taste) padding-box, var(--edge) border-box; color: var(--tt); box-shadow: 0 0 0 1px #2a1203, 0 2px 8px rgb(0 0 0 / .5); }
 .lg-host.lg-skin[data-design="legende"] .lg-join b { color: var(--tt); } .lg-host.lg-skin[data-design="legende"] :is(.lg-join small, .lg-foot .lg-people small) { color: var(--tt); }
-body[data-design="legende"] { --tk: var(--key-1); --tt: #fff1cd; --taste: linear-gradient(color-mix(in srgb, var(--tk) 94%, #fff), var(--tk) 45%, color-mix(in srgb, var(--tk) 74%, #000)); }
+body[data-design="legende"], .qr-bg[data-design="legende"] { --tk: var(--key-1); --tt: #fff1cd; --taste: linear-gradient(color-mix(in srgb, var(--tk) 94%, #fff), var(--tk) 45%, color-mix(in srgb, var(--tk) 74%, #000)); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="legende"], body[data-design="legende"] { --tk: oklch(from var(--brand) calc(min(l, .48) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .48))) c h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .72) calc(c * .3) 85); }
+  .lg-host.lg-skin[data-design="legende"], body[data-design="legende"], .qr-bg[data-design="legende"] { --tk: oklch(from var(--brand) calc(min(l, .48) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .48))) c h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .72) calc(c * .3) 85); }
 }
 body[data-design="legende"] .gm-top { background: linear-gradient(color-mix(in srgb, var(--key-3) 45%, rgb(20 10 6 / .86)), color-mix(in srgb, var(--key-3) 30%, rgb(20 10 6 / .45)) 70%, transparent); } body[data-design="legende"] .list .gm-top { background: linear-gradient(color-mix(in srgb, var(--key-3) 50%, #140a06), color-mix(in srgb, var(--key-3) 40%, #140a06)); }
 body[data-design="legende"] .gm .gm-top :is(.who-btn, .gm-tot) { background: var(--taste) padding-box, var(--edge) border-box; color: var(--tt); } body[data-design="legende"] .gm .gm-tot strong { color: var(--tt); }
@@ -13936,9 +13959,9 @@ body[data-design="legende"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf:
 .lg-host.lg-skin[data-design="pixel"] .lg-empty { margin: auto 8px; padding: 2.4vh 1vw; border: 0; border-radius: 0; background: var(--surface); box-shadow: var(--rim), inset 0 -4px 0 var(--low), 0 9px 0 rgb(0 0 0 / .28); } .lg-host.lg-skin[data-design="pixel"] .lg-table.is-empty .lg-body { display: none; }
 .lg-host.lg-skin[data-design="pixel"] .lg-ghost::before { background: var(--surface) !important; }
 /* Leisten: einzelne Tafeln wie in der Kopfzeile der Landkarte. Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="pixel"], body[data-design="pixel"] { --tk: var(--p-m1); --tt: #fff; --tlo: inset 0 4px 0 rgb(255 255 255 / .28), inset 0 -4px 0 rgb(0 0 0 / .26); }
+.lg-host.lg-skin[data-design="pixel"], body[data-design="pixel"], .qr-bg[data-design="pixel"] { --tk: var(--p-m1); --tt: #fff; --tlo: inset 0 4px 0 rgb(255 255 255 / .28), inset 0 -4px 0 rgb(0 0 0 / .26); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="pixel"], body[data-design="pixel"] { --tk: oklch(from var(--brand) calc(min(l, .5) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .5))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .1) h); }
+  .lg-host.lg-skin[data-design="pixel"], body[data-design="pixel"], .qr-bg[data-design="pixel"] { --tk: oklch(from var(--brand) calc(min(l, .5) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .5))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .1) h); }
 }
 .lg-host.lg-skin[data-design="pixel"] .lg-top { margin: 0; padding: 1.5vh 1.6vw 1.3vh; background: none; box-shadow: none; backdrop-filter: none; }
 .lg-host.lg-skin[data-design="pixel"] :is(.lg-top .lg-back, .lg-join, .lg-top .lg-clock, .lg-foot .btn, .lg-foot .lg-badge, .lg-report .btn) { border: 0; border-radius: 0; background: var(--tk); color: var(--tt); box-shadow: var(--rim), var(--tlo), 0 8px 0 rgb(0 0 0 / .28); }
@@ -13966,9 +13989,9 @@ body[data-design="pixel"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: v
 .lg-host.lg-skin[data-design="comic"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-comic-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="comic"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-comic-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="comic"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-comic-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="comic"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-comic-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="comic"], body[data-design="comic"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); }
+.lg-host.lg-skin[data-design="comic"], body[data-design="comic"], .qr-bg[data-design="comic"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="comic"], body[data-design="comic"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.2 + clamp(0, (.72 - l) * 1000, 1) * .8) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="comic"], body[data-design="comic"], .qr-bg[data-design="comic"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.2 + clamp(0, (.72 - l) * 1000, 1) * .8) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="comic"] { --lg-art: linear-gradient(color-mix(in srgb, var(--tk) 20%, #fff), color-mix(in srgb, var(--tk) 46%, #fff)); }
 .lg-host.lg-skin[data-design="comic"] .lg-tables { align-items: stretch; padding-top: 4px; padding-bottom: 14px; }
@@ -14020,9 +14043,9 @@ body[data-design="comic"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: v
 .lg-host.lg-skin[data-design="papier"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-papier-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="papier"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-papier-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="papier"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-papier-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="papier"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-papier-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="papier"], body[data-design="papier"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fffdf8, 0 2px 3px 3px rgb(43 28 56 / .32), 0 5px 8px 2px rgb(43 28 56 / .26); }
+.lg-host.lg-skin[data-design="papier"], body[data-design="papier"], .qr-bg[data-design="papier"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fffdf8, 0 2px 3px 3px rgb(43 28 56 / .32), 0 5px 8px 2px rgb(43 28 56 / .26); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="papier"], body[data-design="papier"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="papier"], body[data-design="papier"], .qr-bg[data-design="papier"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="papier"] { --lg-art: var(--cloud) 72% 26px / 92px auto no-repeat, var(--sol) calc(100% + 46px) -40px / 210px auto no-repeat, var(--hills) 50% 100% / 100% 100% no-repeat, linear-gradient(var(--front) 0 0); }
 .lg-host.lg-skin[data-design="papier"] .lg-tables { align-items: stretch; padding-top: 5px; padding-bottom: 16px; }
@@ -14076,9 +14099,9 @@ body[data-design="papier"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: 
 .lg-host.lg-skin[data-design="filz"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-filz-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="filz"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-filz-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="filz"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-filz-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="filz"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-filz-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="filz"], body[data-design="filz"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fcf5e7, 0 2px 0 3px #cdb58c, 0 5px 8px 3px rgb(40 20 10 / .42); --stich: color-mix(in srgb, var(--tt) 62%, transparent); }
+.lg-host.lg-skin[data-design="filz"], body[data-design="filz"], .qr-bg[data-design="filz"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fcf5e7, 0 2px 0 3px #cdb58c, 0 5px 8px 3px rgb(40 20 10 / .42); --stich: color-mix(in srgb, var(--tt) 62%, transparent); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="filz"], body[data-design="filz"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="filz"], body[data-design="filz"], .qr-bg[data-design="filz"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="filz"] .lg-tables { align-items: stretch; padding-top: 6px; padding-bottom: 15px; }
 .lg-host.lg-skin[data-design="filz"] .lg-table { padding: 7px 7px 7px; border: 11px solid #fcf5e7; border-radius: 24px; outline: 2px dashed rgb(110 74 44 / .62); outline-offset: -7px; background: linear-gradient(rgb(40 20 10 / .42), transparent 8px) padding-box, var(--land) var(--lx, 50%) 50% / cover no-repeat padding-box, #8fc3e6; box-shadow: 0 2px 0 #cdb58c, 0 4px 3px rgb(40 20 10 / .4), 0 9px 16px rgb(40 20 10 / .42); --mt: 20%; }
@@ -14132,9 +14155,9 @@ body[data-design="filz"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: va
 .lg-host.lg-skin[data-design="nacht"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-nacht-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="nacht"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-nacht-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="nacht"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-nacht-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="nacht"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-nacht-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="nacht"], body[data-design="nacht"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --mond: linear-gradient(150deg, #fff, #8fe9ee 22%, #4a7e9c 52%, #3b5578 78%, #ffd59a); --tbg: linear-gradient(var(--tk) 0 0) padding-box, linear-gradient(150deg, #fff, color-mix(in srgb, var(--tk) 25%, #fff) 45%, color-mix(in srgb, var(--tk) 55%, #fff)) border-box; --tab: 0 0 0 1px rgb(4 8 20 / .7), 0 0 16px color-mix(in srgb, var(--tk) 55%, transparent), 0 5px 12px rgb(2 5 16 / .55); }
+.lg-host.lg-skin[data-design="nacht"], body[data-design="nacht"], .qr-bg[data-design="nacht"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --mond: linear-gradient(150deg, #fff, #8fe9ee 22%, #4a7e9c 52%, #3b5578 78%, #ffd59a); --tbg: linear-gradient(var(--tk) 0 0) padding-box, linear-gradient(150deg, #fff, color-mix(in srgb, var(--tk) 25%, #fff) 45%, color-mix(in srgb, var(--tk) 55%, #fff)) border-box; --tab: 0 0 0 1px rgb(4 8 20 / .7), 0 0 16px color-mix(in srgb, var(--tk) 55%, transparent), 0 5px 12px rgb(2 5 16 / .55); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="nacht"], body[data-design="nacht"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="nacht"], body[data-design="nacht"], .qr-bg[data-design="nacht"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.22 + clamp(0, (.72 - l) * 1000, 1) * .77) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="nacht"] { --glas: rgb(17 27 54 / .93); --sc-ink: #fff; }
 .lg-host.lg-skin[data-design="nacht"] .lg-tables { align-items: stretch; padding-top: 6px; padding-bottom: 13px; }
@@ -14185,9 +14208,9 @@ body[data-design="nacht"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: v
 .lg-host.lg-skin[data-design="sanft"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-sanft-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="sanft"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-sanft-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="sanft"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-sanft-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="sanft"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-sanft-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), etwas gedämpft wie das ganze Design. Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="sanft"], body[data-design="sanft"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fff, 0 7px 18px 1px color-mix(in srgb, var(--tk) 34%, rgb(70 66 130 / .3)); }
+.lg-host.lg-skin[data-design="sanft"], body[data-design="sanft"], .qr-bg[data-design="sanft"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --tab: 0 0 0 3px #fff, 0 7px 18px 1px color-mix(in srgb, var(--tk) 34%, rgb(70 66 130 / .3)); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="sanft"], body[data-design="sanft"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52) + .03)) calc(c * (.78 + clamp(0, (l - .72) * 1000, 1) * .1)) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="sanft"], body[data-design="sanft"], .qr-bg[data-design="sanft"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52) + .03)) calc(c * (.78 + clamp(0, (l - .72) * 1000, 1) * .1)) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="sanft"] { --sc-ink: #2c3048; } .lg-host.lg-skin[data-design="sanft"] .lg-table { --hs: var(--hf); --hb: #fff; } .lg-host.lg-skin[data-design="sanft"] .lg-table[data-land="wueste"] { --hb: #2c3048; } @supports (color: oklch(from red l c h)) { .lg-host.lg-skin[data-design="sanft"] .lg-table { --hs: oklch(from var(--hf) l calc(c * .76) h); } }
 .lg-host.lg-skin[data-design="sanft"] .lg-tables { align-items: stretch; padding-top: 8px; padding-bottom: 18px; }
@@ -14239,9 +14262,9 @@ body[data-design="sanft"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: v
 .lg-host.lg-skin[data-design="tafel"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-tafel-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="tafel"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-tafel-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="tafel"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-tafel-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="tafel"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-tafel-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt) im Holzrahmen. Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="tafel"], body[data-design="tafel"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --holz: linear-gradient(135deg, #dcae72, #b98448 38%, #d3a163 62%, #a87339); --tf: #26312f; --kante: 0 0 0 1px rgb(20 14 8 / .8); }
+.lg-host.lg-skin[data-design="tafel"], body[data-design="tafel"], .qr-bg[data-design="tafel"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --holz: linear-gradient(135deg, #dcae72, #b98448 38%, #d3a163 62%, #a87339); --tf: #26312f; --kante: 0 0 0 1px rgb(20 14 8 / .8); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="tafel"], body[data-design="tafel"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .88) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="tafel"], body[data-design="tafel"], .qr-bg[data-design="tafel"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .88) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="tafel"] { --sc-ink: #fbf8ec; }
 .lg-host.lg-skin[data-design="tafel"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="tafel"] .lg-table[data-land="wueste"] { --hb: #1d2624; }
@@ -14294,9 +14317,9 @@ body[data-design="tafel"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: v
 .lg-host.lg-skin[data-design="heft"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-heft-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="heft"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-heft-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="heft"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-heft-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="heft"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-heft-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt) mit Tintenlinie. Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="heft"], body[data-design="heft"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --ink: #24407f; --blatt: #fffefa; --innen: inset 0 0 0 2px rgb(255 255 255 / .7); --band: color-mix(in srgb, color-mix(in srgb, var(--tk) 62%, #fff) 92%, transparent); }
+.lg-host.lg-skin[data-design="heft"], body[data-design="heft"], .qr-bg[data-design="heft"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --ink: #24407f; --blatt: #fffefa; --innen: inset 0 0 0 2px rgb(255 255 255 / .7); --band: color-mix(in srgb, color-mix(in srgb, var(--tk) 62%, #fff) 92%, transparent); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="heft"], body[data-design="heft"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="heft"], body[data-design="heft"], .qr-bg[data-design="heft"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="heft"] { --sc-ink: #1f2f5c; }
 .lg-host.lg-skin[data-design="heft"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="heft"] .lg-table[data-land="wueste"] { --hb: #1f2f5c; }
@@ -14354,9 +14377,9 @@ body[data-design="heft"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: va
 .lg-host.lg-skin[data-design="pinnwand"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-pinnwand-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="pinnwand"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-pinnwand-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="pinnwand"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-pinnwand-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="pinnwand"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-pinnwand-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe und Nadeln in der gewählten Farbe (--tk, Schrift --tt). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="pinnwand"], body[data-design="pinnwand"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --karte: #fffdf7; --kante: inset 0 0 0 1px rgb(60 35 10 / .35), inset 0 0 0 3.5px var(--karte); --wurf: 0 2px 3px rgb(50 25 5 / .35), 0 7px 14px rgb(50 25 5 / .35); --nadel: radial-gradient(circle at 50% 30%, rgb(255 255 255 / .92) 0 11%, transparent 25%), radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--tk) 78%, #fff), var(--tk) 48%, color-mix(in srgb, var(--tk) 62%, #000)); }
+.lg-host.lg-skin[data-design="pinnwand"], body[data-design="pinnwand"], .qr-bg[data-design="pinnwand"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --karte: #fffdf7; --kante: inset 0 0 0 1px rgb(60 35 10 / .35), inset 0 0 0 3.5px var(--karte); --wurf: 0 2px 3px rgb(50 25 5 / .35), 0 7px 14px rgb(50 25 5 / .35); --nadel: radial-gradient(circle at 50% 30%, rgb(255 255 255 / .92) 0 11%, transparent 25%), radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--tk) 78%, #fff), var(--tk) 48%, color-mix(in srgb, var(--tk) 62%, #000)); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="pinnwand"], body[data-design="pinnwand"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="pinnwand"], body[data-design="pinnwand"], .qr-bg[data-design="pinnwand"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="pinnwand"] { --sc-ink: #2a2017; }
 .lg-host.lg-skin[data-design="pinnwand"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="pinnwand"] .lg-table[data-land="wueste"] { --hb: #2a2017; }
@@ -14414,9 +14437,9 @@ body[data-design="pinnwand"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf
 .lg-host.lg-skin[data-design="pop"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-pop-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="pop"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-pop-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="pop"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-pop-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="pop"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-pop-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), Zierteile im Verlauf zur Nachbarfarbe (--t2). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="pop"], body[data-design="pop"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --t2: color-mix(in srgb, var(--tk) 60%, #fff); --ring: 0 0 0 3px #fff, 0 3px 6px 2px rgb(40 24 90 / .2), 0 8px 18px 2px rgb(40 24 90 / .22); }
+.lg-host.lg-skin[data-design="pop"], body[data-design="pop"], .qr-bg[data-design="pop"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --t2: color-mix(in srgb, var(--tk) 60%, #fff); --ring: 0 0 0 3px #fff, 0 3px 6px 2px rgb(40 24 90 / .2), 0 8px 18px 2px rgb(40 24 90 / .22); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="pop"], body[data-design="pop"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: oklch(from var(--brand) calc(clamp(.62, l + .06, .82)) calc(c * .85) calc(h + 45 - clamp(0, (l - .72) * 1000, 1) * 75)); }
+  .lg-host.lg-skin[data-design="pop"], body[data-design="pop"], .qr-bg[data-design="pop"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: oklch(from var(--brand) calc(clamp(.62, l + .06, .82)) calc(c * .85) calc(h + 45 - clamp(0, (l - .72) * 1000, 1) * 75)); }
 }
 .lg-host.lg-skin[data-design="pop"] { --sc-ink: #251c47; --lauf: linear-gradient(140deg, var(--tk), var(--t2)); }
 .lg-host.lg-skin[data-design="pop"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="pop"] .lg-table[data-land="wueste"] { --hb: #251c47; }
@@ -14471,9 +14494,9 @@ body[data-design="pop"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: var
 .lg-host.lg-skin[data-design="formen"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-formen-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="formen"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-formen-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="formen"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-formen-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="formen"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-formen-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), die versetzte Fläche im helleren Ton (--t2). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="formen"], body[data-design="formen"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --t2: color-mix(in srgb, var(--tk) 46%, #fff); --ring: 0 0 0 3px #fff, 0 3px 6px 2px rgb(20 32 50 / .2), 0 8px 18px 2px rgb(20 32 50 / .22); }
+.lg-host.lg-skin[data-design="formen"], body[data-design="formen"], .qr-bg[data-design="formen"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --t2: color-mix(in srgb, var(--tk) 46%, #fff); --ring: 0 0 0 3px #fff, 0 3px 6px 2px rgb(20 32 50 / .2), 0 8px 18px 2px rgb(20 32 50 / .22); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="formen"], body[data-design="formen"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: color-mix(in srgb, var(--tk) 46%, #fff); }
+  .lg-host.lg-skin[data-design="formen"], body[data-design="formen"], .qr-bg[data-design="formen"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: color-mix(in srgb, var(--tk) 46%, #fff); }
 }
 .lg-host.lg-skin[data-design="formen"] { --sc-ink: #1b2330; }
 .lg-host.lg-skin[data-design="formen"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="formen"] .lg-table[data-land="wueste"] { --hb: #1b2330; }
@@ -14529,9 +14552,9 @@ body[data-design="formen"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: 
 .lg-host.lg-skin[data-design="magazin"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-magazin-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="magazin"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-magazin-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="magazin"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-magazin-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="magazin"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-magazin-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), auch der versetzte Schatten. Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="magazin"], body[data-design="magazin"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); }
+.lg-host.lg-skin[data-design="magazin"], body[data-design="magazin"], .qr-bg[data-design="magazin"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="magazin"], body[data-design="magazin"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="magazin"], body[data-design="magazin"], .qr-bg[data-design="magazin"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="magazin"] { --sc-ink: #1b2330; }
 .lg-host.lg-skin[data-design="magazin"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="magazin"] .lg-table[data-land="wueste"] { --hb: #1b2330; }
@@ -14587,9 +14610,9 @@ body[data-design="magazin"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf:
 .lg-host.lg-skin[data-design="klar"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-magazin-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="klar"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-magazin-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="klar"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-magazin-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="klar"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-magazin-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), über die Knöpfe läuft die Lichtfalte des Designs (--falte). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="klar"], body[data-design="klar"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --falte: linear-gradient(104deg, var(--tk) 0 58%, color-mix(in srgb, var(--tk) 88%, #fff) 58.2%, var(--tk) 80%, color-mix(in srgb, var(--tk) 90%, #fff) 80.2%, var(--tk)); --ring: 0 0 0 1px rgb(20 24 34 / .06), 0 3px 6px rgb(20 24 34 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, #14161b); }
+.lg-host.lg-skin[data-design="klar"], body[data-design="klar"], .qr-bg[data-design="klar"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --falte: linear-gradient(104deg, var(--tk) 0 58%, color-mix(in srgb, var(--tk) 88%, #fff) 58.2%, var(--tk) 80%, color-mix(in srgb, var(--tk) 90%, #fff) 80.2%, var(--tk)); --ring: 0 0 0 1px rgb(20 24 34 / .06), 0 3px 6px rgb(20 24 34 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, #14161b); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="klar"], body[data-design="klar"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin[data-design="klar"], body[data-design="klar"], .qr-bg[data-design="klar"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin[data-design="klar"] { --sc-ink: #14161b; }
 .lg-host.lg-skin[data-design="klar"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="klar"] .lg-table[data-land="wueste"] { --hb: #14161b; }
@@ -14645,9 +14668,9 @@ body[data-design="klar"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: va
 .lg-host.lg-skin[data-design="campus"] .lg-table[data-land="dorf"] { --land: url(/img/landkarte-formen-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin[data-design="campus"] .lg-table[data-land="wald"] { --land: url(/img/landkarte-formen-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin[data-design="campus"] .lg-table[data-land="wueste"] { --land: url(/img/landkarte-formen-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin[data-design="campus"] .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-formen-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), über die Knöpfe läuft die schräge Lichtkante des Designs (--falte). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin[data-design="campus"], body[data-design="campus"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --falte: linear-gradient(115deg, color-mix(in srgb, var(--tk) 89%, #fff) 0 36%, var(--tk) 36.3%); --t2: var(--pink); --ring: 0 0 0 1px rgb(16 24 44 / .06), 0 3px 6px rgb(16 24 44 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, #14161b); }
+.lg-host.lg-skin[data-design="campus"], body[data-design="campus"], .qr-bg[data-design="campus"] { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --falte: linear-gradient(115deg, color-mix(in srgb, var(--tk) 89%, #fff) 0 36%, var(--tk) 36.3%); --t2: var(--pink); --ring: 0 0 0 1px rgb(16 24 44 / .06), 0 3px 6px rgb(16 24 44 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, #14161b); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin[data-design="campus"], body[data-design="campus"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: oklch(from var(--pink) min(l, .64) c h); }
+  .lg-host.lg-skin[data-design="campus"], body[data-design="campus"], .qr-bg[data-design="campus"] { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) calc(c * .95) h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); --t2: oklch(from var(--pink) min(l, .64) c h); }
 }
 .lg-host.lg-skin[data-design="campus"] { --sc-ink: var(--tone); --lauf: linear-gradient(135deg, var(--tk) 22%, var(--t2)); }
 .lg-host.lg-skin[data-design="campus"] .lg-table { --hb: #fff; } .lg-host.lg-skin[data-design="campus"] .lg-table[data-land="wueste"] { --hb: #14161b; }
@@ -14703,9 +14726,9 @@ body[data-design="campus"] .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { --lf: 
 .lg-host.lg-skin:not([data-design]) .lg-table[data-land="dorf"] { --land: url(/img/landkarte-pop-dorf-nah.webp); --lx: 8%; } .lg-host.lg-skin:not([data-design]) .lg-table[data-land="wald"] { --land: url(/img/landkarte-pop-wald-nah.webp); --lx: 78%; }
 .lg-host.lg-skin:not([data-design]) .lg-table[data-land="wueste"] { --land: url(/img/landkarte-pop-wueste-nah.webp); --lx: 44%; } .lg-host.lg-skin:not([data-design]) .lg-table[data-land="dschungel"] { --land: url(/img/landkarte-pop-dschungel-nah.webp); --lx: 2%; }
 /* Knöpfe in der gewählten Farbe (--tk, Schrift --tt), Medaillentöne je Hell/Dunkel (--mp). Die Stufen behalten ihre Farben */
-.lg-host.lg-skin:not([data-design]), body.lg-skin:not([data-design]) { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --ring: 0 0 0 1px rgb(20 24 34 / .06), 0 3px 6px rgb(20 24 34 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, var(--text)); }
+.lg-host.lg-skin:not([data-design]), body.lg-skin:not([data-design]), .qr-bg:not([data-design]) { --tk: var(--brand-btn, var(--brand)); --tt: var(--on-brand, #fff); --ring: 0 0 0 1px rgb(20 24 34 / .06), 0 3px 6px rgb(20 24 34 / .14), 0 12px 22px -8px color-mix(in srgb, var(--tk) 60%, var(--text)); }
 @supports (color: oklch(from red l c h)) { /* helle Farben wie Gelb bleiben hell und bekommen dunkle Schrift */
-  .lg-host.lg-skin:not([data-design]), body.lg-skin:not([data-design]) { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
+  .lg-host.lg-skin:not([data-design]), body.lg-skin:not([data-design]), .qr-bg:not([data-design]) { --tk: oklch(from var(--brand) calc(min(l, .52) + clamp(0, (l - .72) * 1000, 1) * (l - min(l, .52))) c h); --tt: oklch(from var(--brand) calc(.24 + clamp(0, (.72 - l) * 1000, 1) * .75) calc(c * .05) h); }
 }
 .lg-host.lg-skin:not([data-design]) { --sc-ink: var(--text); --mp: 62%; } :root[data-theme="dark"] .lg-host.lg-skin:not([data-design]) { --mp: 22%; } :root[data-theme="dark"] .lg-host.lg-skin:not([data-design]) .lg-row:is([data-r="1"], [data-r="2"], [data-r="3"]) { --muted: #d3d6de; }
 .lg-host.lg-skin:not([data-design]) .lg-table { --hb: #fff; } .lg-host.lg-skin:not([data-design]) .lg-table[data-land="wueste"] { --hb: #16181d; }
@@ -14756,3 +14779,40 @@ body.lg-skin:not([data-design]) .gm:not(:has(.gm-lvs)) :is(.gm-spot, dialog) { -
 @media (max-height: 800px) and (min-width: 900px) {
   % .gm dialog:not(:has(.gm-track)) { --m: 98px; } body.lg-skin:not([data-design]) .gm dialog:not(:has(.gm-track)) .gm-in { gap: 6px; max-height: calc(100dvh / var(--zoom, 1) - 88px); padding-bottom: 12px; } body.lg-skin:not([data-design]) .gm dialog:not(:has(.gm-track)) .gm-sum td { padding-block: 3px; } body.lg-skin:not([data-design]).lg-skin .gm dialog:not(:has(.gm-track)) .lg-tr.lg-tr { padding-block: 4px; } body.lg-skin:not([data-design]) .gm dialog:not(:has(.gm-track)) .lg-board-h { padding-block: 6px 4px; }
 }
+/* Titel in allen Designs mit sichtbarem Rahmen, passend zu den Tabellen (Comic, Filz, Nacht, Tafel, Heft, PixelArt und Prisma haben ihn oben) */
+.lg-host.lg-skin[data-design="legende"] .lg-title { padding: .5vh 2vw .7vh; border: 2.5px solid transparent; border-radius: 10px; background: var(--perg-s) padding-box, var(--edge) border-box; box-shadow: 0 0 0 1px #2a1203, 0 3px 10px rgb(0 0 0 / .5); } .lg-host.lg-skin[data-design="legende"] .lg-title b { color: #3b1b05; font-family: var(--d-font); text-shadow: none; } .lg-host.lg-skin[data-design="legende"] .lg-title small { color: #5a3a14; text-shadow: none; }
+.lg-host.lg-skin:is([data-design="klar"], [data-design="formen"], [data-design="papier"], [data-design="pinnwand"], :not([data-design])) .lg-title { border: 3px solid var(--tk); }
+.lg-host.lg-skin[data-design="magazin"] .lg-title { border: 3px solid var(--over); } .lg-host.lg-skin[data-design="sanft"] .lg-title { border: 3px solid color-mix(in srgb, var(--tk) 55%, #fff); }
+.lg-host.lg-skin[data-design="pop"] .lg-title { border: 3px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--lauf) border-box; }
+@media (max-width: 900px) { .lg-host.lg-skin[data-design="legende"] .lg-title { justify-self: center; } }
+
+/* ---- QR-Code groß (Präsentation und Tabellen-Spiel): Fenster gerahmt wie die Tabellen des Designs, Schild und Knopf wie der Beitritts-Code oben links in der gewählten Farbe. --tk und --tt stehen bei den Farbregeln der Designs. Der Code selbst bleibt schwarz auf weiß */
+.qr-bg .modal.qr-win { --qi: var(--text); position: relative; display: grid; justify-items: center; gap: 1.8dvh; box-sizing: border-box; width: auto; max-width: calc(100vw - 24px); max-height: none; padding: 2.4dvh; overflow: visible; border: 6px solid var(--tk); border-radius: 26px; background: var(--surface); color: var(--qi); font-family: var(--d-font, var(--font)); box-shadow: 0 16px 40px rgb(0 0 0 / .4); }
+.qr-win .qr { --q: min(60dvh, 100vw - 76px); display: block; width: var(--q); height: var(--q); border-radius: 12px; background: #fff; }
+.qr-win .qr-plate { display: grid; justify-items: center; box-sizing: border-box; min-width: min(60dvh, 100vw - 76px); max-width: 100%; padding: 1dvh 1.6em 1.2dvh; line-height: 1.12; }
+.qr-win .qr-plate small { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(1rem, 3.2dvh, 2.6rem); font-weight: 700; }
+.qr-win .qr-plate b { font-size: clamp(2.2rem, 8.4dvh, 7rem); font-weight: 900; letter-spacing: .06em; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.qr-bg .qr-win .btn.qr-close { min-height: 0; padding: 1.1dvh 1.5em; font-size: clamp(1rem, 2.3dvh, 1.7rem); font-weight: 800; }
+.qr-bg .qr-win :is(.qr-plate, .btn.qr-close) { border: 0; border-radius: 16px; background: var(--tk); color: var(--tt); box-shadow: var(--ring, none); text-shadow: none; }
+.qr-bg .qr-win .btn.qr-close { margin-top: .5dvh; } .qr-bg .qr-win .btn.qr-close:focus-visible { outline: 2px solid var(--qi); outline-offset: 4px; }
+.qr-bg[data-design="legende"] .modal.qr-win { --qi: #3b1b05; --edge: linear-gradient(160deg, #fff6c9, #f0c04a 28%, #a86f16 52%, #ffe38c 76%, #8a5a12); padding: calc(2dvh + 8px); border: 6px solid transparent; border-radius: 9px; background: linear-gradient(#fff4d6, #f0d59a) padding-box, linear-gradient(160deg, #f6d27a, #b98835 30%, #7a5018 55%, #d9a444 80%, #8a5a1c) border-box; box-shadow: 0 0 0 2px #120a04, inset 0 0 0 2px #120a04, inset 0 0 0 3px #b98835, inset 0 0 0 7px #1a0e08, 0 10px 30px 4px rgb(0 0 0 / .6); } .qr-bg[data-design="legende"] .qr { border-radius: 6px; box-shadow: 0 0 0 2px #b98835; }
+.qr-bg[data-design="legende"] .qr-win :is(.qr-plate, .btn.qr-close) { border: 2.5px solid transparent; border-radius: 9px; background: var(--taste) padding-box, var(--edge) border-box; box-shadow: 0 0 0 1px #2a1203, 0 2px 8px rgb(20 8 0 / .5); }
+.qr-bg[data-design="pixel"] .modal.qr-win { --rim: 0 -4px 0 var(--pl), 0 4px 0 var(--pl), -4px 0 0 var(--pl), 4px 0 0 var(--pl); padding: 3dvh; border: 0; border-radius: 0; background: var(--surface); box-shadow: var(--rim), inset 0 0 0 4px var(--k-edge), inset 0 0 0 8px var(--tk), 0 13px 0 rgb(0 0 0 / .35); } .qr-bg[data-design="pixel"] .qr { border-radius: 0; }
+.qr-bg[data-design="pixel"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 0; box-shadow: 0 -3px 0 var(--pl), 0 3px 0 var(--pl), -3px 0 0 var(--pl), 3px 0 0 var(--pl), var(--tlo); } .qr-bg[data-design="pixel"] .qr-plate b { font-weight: 400; }
+.qr-bg[data-design="comic"] .modal.qr-win { border: 3px solid var(--ink); border-radius: 22px; background: #fff; box-shadow: 7px 8px 0 var(--ink); } .qr-bg[data-design="comic"] .qr-win :is(.qr-plate, .btn.qr-close) { border: 3px solid var(--ink); border-radius: 16px; box-shadow: 4px 5px 0 var(--ink); }
+.qr-bg[data-design="papier"] .modal.qr-win { border: 10px solid #fffdf8; border-radius: 22px 27px 21px 28px; background: #f3ede2; box-shadow: 0 2px 4px rgb(43 28 56 / .4), 0 14px 30px rgb(43 28 56 / .45); } .qr-bg[data-design="papier"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 12px 15px 11px 16px; box-shadow: var(--tab); }
+.qr-bg[data-design="filz"] .modal.qr-win { padding: 3dvh; border: 0; border-radius: 28px; outline: 2px dashed rgb(110 74 44 / .62); outline-offset: -9px; background: #fcf5e7; box-shadow: 0 3px 0 #cdb58c, 0 6px 5px rgb(40 20 10 / .4), 0 16px 30px rgb(40 20 10 / .5); } .qr-bg[data-design="filz"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 16px; outline: 1.5px dashed var(--stich); outline-offset: -5px; box-shadow: var(--tab); } .qr-bg[data-design="filz"] .qr-win .btn.qr-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.qr-bg[data-design="nacht"] .modal.qr-win { border: 2.5px solid transparent; background: linear-gradient(150deg, #24365c, #121c38 62%) padding-box, var(--mond) border-box; box-shadow: 0 0 0 1px rgb(4 8 20 / .8), 0 0 34px color-mix(in srgb, var(--tk) 45%, transparent), 0 14px 34px rgb(2 5 16 / .7); } .qr-bg[data-design="nacht"] .qr-win :is(.qr-plate, .btn.qr-close) { border: 1.5px solid transparent; background: var(--tbg); box-shadow: var(--tab); }
+.qr-bg[data-design="sanft"] .modal.qr-win { border: 8px solid #fff; border-radius: 38px; background: color-mix(in srgb, var(--tk) 9%, #fff); box-shadow: 0 0 0 1px rgb(122 116 214 / .2), 0 16px 40px rgb(70 66 130 / .4); } .qr-bg[data-design="sanft"] .qr { border-radius: 22px; } .qr-bg[data-design="sanft"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 26px; box-shadow: var(--tab); }
+.qr-bg[data-design="tafel"] .modal.qr-win { --qi: #fbf8ec; border: 13px solid transparent; border-radius: 16px; background: linear-gradient(var(--tf), var(--tf)) padding-box, var(--holz) border-box; box-shadow: 0 0 0 1.5px rgb(20 14 8 / .85), inset 0 0 0 1.5px rgb(20 14 8 / .7), 0 14px 32px rgb(0 0 0 / .55); } .qr-bg[data-design="tafel"] .qr { border-radius: 8px; } .qr-bg[data-design="tafel"] .qr-win :is(.qr-plate, .btn.qr-close) { border: 4px solid transparent; border-radius: 10px; background: linear-gradient(var(--tk), var(--tk)) padding-box, var(--holz) border-box; box-shadow: var(--kante), 0 4px 10px rgb(0 0 0 / .45); } .qr-bg[data-design="tafel"] .qr-plate { font-family: var(--chalk-font); }
+.qr-bg[data-design="heft"] .modal.qr-win { padding-top: 3.2dvh; border: 2px solid var(--ink); border-radius: 14px 10px 15px 11px; background: var(--blatt); box-shadow: 0 14px 34px rgb(20 35 80 / .4); } .qr-bg[data-design="heft"] .qr-win :is(.qr-plate, .btn.qr-close) { border: 2px solid var(--ink); border-radius: 13px 10px 14px 9px; box-shadow: var(--innen), 0 4px 9px rgb(20 35 80 / .3); } .qr-bg[data-design="heft"] .qr-plate { font-family: var(--hand); }
+.qr-bg[data-design="heft"] .modal.qr-win::before, .qr-bg[data-design="heft"] .modal.qr-win::after { content: ""; position: absolute; top: -13px; left: 14px; width: 92px; height: 27px; rotate: -5deg; background: linear-gradient(rgb(255 255 255 / .28), transparent 40% 70%, rgb(0 0 0 / .05)), var(--band); clip-path: polygon(0 0, 100% 0, 97% 25%, 100% 50%, 97% 75%, 100% 100%, 0 100%, 3% 75%, 0 50%, 3% 25%); } .qr-bg[data-design="heft"] .modal.qr-win::after { left: auto; right: 14px; rotate: 5deg; }
+.qr-bg[data-design="pinnwand"] .modal.qr-win { padding-top: 3.4dvh; border: 0; border-radius: 6px; background: var(--karte); box-shadow: inset 0 0 0 1px #cbb795, 0 3px 5px rgb(50 25 5 / .4), 0 16px 32px rgb(50 25 5 / .5); } .qr-bg[data-design="pinnwand"] .qr { border-radius: 4px; } .qr-bg[data-design="pinnwand"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 6px; box-shadow: var(--kante), var(--wurf); }
+.qr-bg[data-design="pinnwand"] .modal.qr-win::before, .qr-bg[data-design="pinnwand"] .modal.qr-win::after { content: ""; position: absolute; top: -9px; left: 12px; width: 26px; height: 26px; margin: 0; border-radius: 50%; background: var(--nadel); box-shadow: 0 5px 5px rgb(50 25 5 / .5); } .qr-bg[data-design="pinnwand"] .modal.qr-win::after { left: auto; right: 12px; }
+.qr-bg[data-design="pop"] .modal.qr-win { border: 8px solid transparent; border-radius: 36px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(140deg, var(--tk), var(--t2)) border-box; box-shadow: 0 0 0 3px #fff, 0 16px 40px rgb(40 24 90 / .45); } .qr-bg[data-design="pop"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 26px; }
+.qr-bg[data-design="formen"] .modal.qr-win { border-radius: 8px; background: #fff; box-shadow: 10px 10px 0 var(--t2), 0 16px 34px rgb(20 32 50 / .35); } .qr-bg[data-design="formen"] .qr { border-radius: 4px; } .qr-bg[data-design="formen"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 6px; }
+.qr-bg[data-design="magazin"] .modal.qr-win { border: 4px solid var(--over); border-radius: 0; background: #fff; box-shadow: 10px 10px 0 var(--tk), 0 16px 34px rgb(20 32 50 / .35); } .qr-bg[data-design="magazin"] .qr { border-radius: 0; } .qr-bg[data-design="magazin"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 2px; box-shadow: 5px 5px 0 var(--over); } .qr-bg[data-design="magazin"] .qr-plate b { font-family: var(--mg-display); font-stretch: 75%; font-weight: 700; }
+.qr-bg[data-design="klar"] .modal.qr-win { border: 3px solid var(--tk); border-radius: 30px; background: #fff; } .qr-bg[data-design="klar"] .qr-win :is(.qr-plate, .btn.qr-close) { background: var(--falte); }
+.qr-bg[data-design="campus"] .modal.qr-win { border: 7px solid transparent; border-radius: 16px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, var(--tk) 22%, var(--t2)) border-box; } .qr-bg[data-design="campus"] .qr-win :is(.qr-plate, .btn.qr-close) { border-radius: 10px; background: var(--falte); }
+/* Handy quer: QR-Code links, Schild und Knopf daneben */
+@media (max-height: 480px) and (orientation: landscape) { .qr-bg .modal.qr-win { grid-template-columns: auto auto; align-items: center; column-gap: 20px; } .qr-win .qr { --q: min(72dvh, 48vw); grid-row: 1 / 3; } .qr-win .qr-plate { min-width: 0; align-self: end; } .qr-bg .qr-win .btn.qr-close { align-self: start; margin-top: 8px; } }

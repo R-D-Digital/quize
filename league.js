@@ -9,8 +9,8 @@
  *   Sitzungsliste, und die Updates gehen an das Tabellen-Spiel (s.host).
  * - Punkte = richtige Antworten (Quizfrage richtig, Schätzung höchstens 5 % daneben), z. B. 30/41.
  *   Quizze lassen sich beliebig oft spielen; je Quiz und Stufe zählt nur das beste Ergebnis.
- * - Wer ein Ergebnis abgibt, steht in der Tabelle dieser Stufe. Ein Ergebnis in einer höheren Stufe hebt die Person
- *   dorthin. Man steht also immer nur in einer Tabelle – der höchsten gespielten Stufe.
+ * - Wer ein Quiz startet, steht in der Tabelle dieser Stufe, auch ohne Ergebnis. Der erste Start in einer höheren Stufe
+ *   hebt die Person sofort dorthin (enter). Man steht also immer nur in einer Tabelle – der höchsten gestarteten Stufe.
  * - Leichtere Stufen bleiben spielbar und zählen mit, je Stufe Abstand zur eigenen Tabelle nur halb so viel
  *   (weight: 50 %, 25 %, 12,5 %). Bei einem Aufstieg gehen Punkte also nicht verloren, sie zählen nur weniger.
  * - Live ist nur die Host-Ansicht; Handys bekommen ihren Stand, wenn sie etwas tun (und bei Platzänderungen).
@@ -50,6 +50,13 @@ module.exports = function league(app) {
     return t;
   }
   const trackOf = (L, P) => (P.cur ? L.tracks.get(tkey(P.cur.sid, P.cur.lv)) || null : null);
+  /** Wie weit im laufenden Quiz: k von n Schritten erledigt (Folien zählen mit) */
+  function progress(L, P) {
+    const t = trackOf(L, P), tp = t && t.participants.get(P.id);
+    if (!tp) return { k: 0, n: 0 };
+    const steps = app.selfSteps(t), pos = app.selfPos(t, tp), q = t.survey.questions[pos];
+    return { k: q ? Math.max(0, steps.indexOf(pos)) + (t.answers.get(q.id)?.has(P.id) ? 1 : 0) : steps.length, n: steps.length };
+  }
   /** Antworten der Person aus dem Durchlauf entfernen (Neustart bzw. nach der Abgabe) */
   function clearRun(t, pid) {
     for (const ans of t.answers.values()) ans.delete(pid);
@@ -100,7 +107,7 @@ module.exports = function league(app) {
       if (tb) tb.rows.push({ id: P.id, ...standing(L, P), joinedAt: P.joinedAt });
     }
     for (const tb of out) {
-      tb.rows.sort((a, b) => b.score - a.score || a.at - b.at || a.joinedAt - b.joinedAt);
+      tb.rows.sort((a, b) => b.score - a.score || (a.at || Infinity) - (b.at || Infinity) || a.joinedAt - b.joinedAt);
       let rank = 0;
       tb.rows.forEach((r, i) => { if (!i || r.score !== tb.rows[i - 1].score) rank = i + 1; r.rank = rank; delete r.joinedAt; });
     }
@@ -124,7 +131,7 @@ module.exports = function league(app) {
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => [lv, { max: x.max, q: x.q }])) })),
       players: [...L.players.values()].map((P) => ({
         id: P.id, name: P.name, avatar: P.avatar || null, joinedAt: P.joinedAt, tier: P.tier, best: P.best,
-        online: (L.studentClients.get(P.id) || new Set()).size > 0, cur: P.cur ? { sid: P.cur.sid, lv: P.cur.lv } : null,
+        online: (L.studentClients.get(P.id) || new Set()).size > 0, cur: P.cur ? { sid: P.cur.sid, lv: P.cur.lv, ...progress(L, P) } : null,
       })),
       tables: tabs,
       feed: L.feed,
@@ -220,6 +227,20 @@ module.exports = function league(app) {
     }, 400);
   }
 
+  // ------------------------------------------------------------ Einstieg und Aufstieg
+  function addEvent(L, ev) {
+    L.feed.push(ev);
+    if (L.feed.length > FEED) L.feed.splice(0, L.feed.length - FEED);
+  }
+  /** Start eines Quiz: in die Tabelle dieser Stufe einsteigen bzw. aufsteigen. Ergebnis: vorherige Stufe, 'new' oder null (bleibt) */
+  function enter(L, P, sid, lv) {
+    if (P.tier != null && lv <= P.tier) return null;
+    const from = P.tier == null ? 'new' : P.tier;
+    P.tier = lv;
+    addEvent(L, { id: ++L.evSeq, at: Date.now(), pid: P.id, name: P.name, avatar: P.avatar || null, sid, title: (L.surveys.find((x) => x.sid === sid) || {}).title || '', lv, from });
+    return from;
+  }
+
   // ------------------------------------------------------------ Abgabe eines Durchlaufs
   function finish(L, P, t) {
     const { sid, lv } = P.cur;
@@ -230,17 +251,15 @@ module.exports = function league(app) {
     const old = P.best[sid][lv];
     const improved = !old || pts > old.pts;
     P.best[sid][lv] = improved ? { pts, max, at: now, tries: (old ? old.tries : 0) + 1 } : { ...old, tries: old.tries + 1 };
-    let from = null; // Aufstieg: vorherige Stufe; 'new' = erstes Ergebnis überhaupt
-    if (P.tier == null) { P.tier = lv; from = 'new'; } else if (lv > P.tier) { from = P.tier; P.tier = lv; }
+    const from = enter(L, P, sid, lv) ?? P.cur.from ?? null; // mit diesem Durchlauf eingestiegen/aufgestiegen (enter hier nur für Durchläufe von vor der Regeländerung)
     P.cur = null;
     clearRun(t, P.id);
     const tb = tables(L).find((x) => x.lv === P.tier);
     const me = tb ? tb.rows.find((r) => r.id === P.id) : null;
-    const ev = { id: ++L.evSeq, at: now, pid: P.id, name: P.name, avatar: P.avatar || null, sid, title: v ? v.title : '', lv, pts, max, best: improved, prev: old ? old.pts : null, from };
-    L.feed.push(ev);
-    if (L.feed.length > FEED) L.feed.splice(0, L.feed.length - FEED);
     const gain = improved ? worth(pts, lv, P.tier) - (old ? worth(old.pts, lv, P.tier) : 0) : 0; // Zuwachs in der eigenen Tabelle
-    P.last = { ...ev, w: weight(lv, P.tier), gain, rank: me ? me.rank : 0, n: tb ? tb.rows.length : 0, tier: P.tier };
+    const ev = { id: ++L.evSeq, at: now, pid: P.id, name: P.name, avatar: P.avatar || null, sid, title: v ? v.title : '', lv, pts, max, best: improved, prev: old ? old.pts : null, from: null, gain };
+    addEvent(L, ev);
+    P.last = { ...ev, from, w: weight(lv, P.tier), rank: me ? me.rank : 0, n: tb ? tb.rows.length : 0, tier: P.tier };
     L.lastActivity = now;
     pushTeacher(L);
     pushMenus(L);
@@ -565,10 +584,11 @@ module.exports = function league(app) {
     const t = L.tracks.get(tkey(sid, lv)) || makeTrack(L, sid, lv);
     clearRun(t, P.id);
     t.participants.set(P.id, { id: P.id, name: P.name, score: 0, joinedAt: Date.now(), pos: null, seen: {} });
-    P.cur = { sid, lv, at: Date.now() };
+    P.cur = { sid, lv, at: Date.now(), from: enter(L, P, sid, lv) };
     P.last = null;
     L.lastActivity = Date.now();
     pushTeacher(L);
+    if (P.cur.from != null) pushMenus(L); // Plätze der anderen können sich ändern
     const st = studentState(L, P);
     for (const r of L.studentClients.get(P.id) || []) sseSend(r, st);
     send(res, 200, { ok: true, state: st });

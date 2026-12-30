@@ -1,4 +1,4 @@
-/* QuizE Demo, 2026-12-29 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2026-12-30 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 /* QuizE – Teilnehmer-App (Handy / Tablet) */
 'use strict';
 
