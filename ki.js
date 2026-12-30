@@ -238,9 +238,10 @@ const BEISPIEL = (kind) => ({
     { type: 'quiz', during: true, title: 'Wo drückst du, um mit wenig Kraft viel zu heben?', options: ['Nah am Drehpunkt', 'Genau auf dem Drehpunkt', 'Weit weg vom Drehpunkt'], correct: [2],
       aim: 'Prüft, ob die Wirkung des Kraftarms qualitativ verstanden ist.', insights: ['Wird der Abstand zum Drehpunkt beachtet?', 'Werden Kraftarm und Lastarm unterschieden?'],
       misconceptions: ['naehe', '', ''] },
-    { type: 'gap', title: 'Ergänze das Hebelgesetz.', text: 'Ein Hebel ist im [Gleichgewicht], wenn Kraft mal [Kraftarm] gleich Last mal [Lastarm] ist.', time: 45,
-      aim: 'Sichert das Hebelgesetz in Worten.', insights: ['Sitzen die Fachbegriffe?'], misconceptions: ['nurkraft'] },
-    { type: 'group', title: 'Einseitiger oder zweiseitiger Hebel?', groups: ['einseitig', 'zweiseitig'], options: ['Wippe', 'Schubkarre', 'Schere', 'Nussknacker'], correct: [1, 0, 1, 0] },
+    { type: 'gap', title: 'Ergänze den Merksatz zum Hebel.', text: 'Am langen Kraftarm brauchst du [wenig] Kraft, am kurzen Kraftarm [viel] Kraft.', time: 45,
+      aim: 'Sichert den Zusammenhang von Kraftarm und Kraft in Worten.', insights: ['Vertauschte Wörter zeigen, dass der Kraftarm falsch herum gedacht wird.'], misconceptions: ['naehe'], sign: '1 → viel' },
+    { type: 'group', title: 'Einseitiger oder zweiseitiger Hebel?', groups: ['einseitig', 'zweiseitig'], options: ['Wippe', 'Schubkarre', 'Schere', 'Nussknacker'], correct: [1, 0, 1, 0],
+      aim: 'Prüft, ob die Lage des Drehpunkts erkannt wird.', insights: ['Wird auf die Lage des Drehpunkts geachtet?'] },
     { type: 'content', layout: 'image', title: 'Archimedes', imageUrl: 'https://commons.wikimedia.org/wiki/File:<Dateiname aus der Recherche>', credit: 'Urheber · Lizenz · Wikimedia Commons' },
     { type: 'quiz', title: 'Eine Last von 600 N hängt 0,5 m vom Drehpunkt. Welche Kraft brauchst du 1,5 m vom Drehpunkt?', options: ['1800 N', '600 N', '200 N', '900 N'], correct: [2], time: 60, readTime: 7,
       aim: 'Prüft, ob das Hebelgesetz rechnerisch angewendet werden kann.', insights: ['Wird nach der gesuchten Kraft richtig umgestellt?'],
@@ -257,9 +258,11 @@ const BEISPIEL_VIDEO = {
     { type: 'quiz', at: '1:15', title: 'Woher nimmt die Pflanze die Energie?', options: ['Aus dem Boden', 'Aus dem Licht', 'Aus dem Wasser'], correct: [1], time: 20,
       aim: 'Prüft, ob Licht als Energiequelle erkannt wird.', insights: ['Werden Energie und Stoffe unterschieden?'], misconceptions: ['erde', '', ''] },
     { type: 'content', at: '2:40', layout: 'text', title: 'Merke', text: '**Chloroplasten** sind der Ort der Photosynthese.' },
-    { type: 'match', at: '2:40', title: 'Was gehört zusammen?', options: ['Spaltöffnung', 'Wurzel', 'Chlorophyll'], pairs: ['Kohlenstoffdioxid', 'Wasser', 'Licht'] },
+    { type: 'match', at: '2:40', title: 'Was gehört zusammen?', options: ['Spaltöffnung', 'Wurzel', 'Chlorophyll'], pairs: ['Kohlenstoffdioxid', 'Wasser', 'Licht'],
+      aim: 'Prüft, ob die Aufgaben der Pflanzenteile bekannt sind.', insights: ['Vertauschte Paare zeigen, welcher Teil noch unklar ist.'] },
     { type: 'choice', at: '3:35', title: 'Was passiert wohl im Dunkeln?', options: ['Es geht weiter', 'Es wird langsamer', 'Es hört auf'] },
-    { type: 'gap', title: 'Ergänze den Merksatz.', text: 'Bei der [Photosynthese] entstehen Traubenzucker und [Sauerstoff].', time: 45 },
+    { type: 'gap', title: 'Ergänze den Merksatz.', text: 'Bei der [Photosynthese] entstehen Traubenzucker und [Sauerstoff].', time: 45,
+      aim: 'Sichert die Produkte der Photosynthese.', insights: ['Werden Vorgang und Produkt unterschieden?'] },
   ],
 };
 
@@ -445,8 +448,9 @@ const levelNo = (q) => (Number.isInteger(q.lvl) ? q.lvl : Number.isInteger(q.lev
 
 /** Von der KI nur belegte Fehlvorstellungen annehmen: Alles ohne Quelle fällt aus Sammlung und Fragen. known: Texte, die schon in der Präsentation stehen
  *  (z. B. von der Lehrkraft). Gibt die entfernten Texte zurück. Ob eine Quelle stimmt, kann QuizE nicht prüfen, sie steht deshalb sichtbar dabei */
+const slipKey = (t) => String(t == null ? '' : t).trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '');
 function sourcedOnly(body, items, known = []) {
-  const key = (t) => String(t == null ? '' : t).trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '');
+  const key = slipKey;
   const real = (x) => { const s = String(x.source || '').trim(); return s.length >= 12 && /[a-zäöü]{3}/i.test(s) && !/[<>]|^(unbekannt|keine?|eigene|erfahrung|allgemein|ki\b)/i.test(s); };
   const ok = new Set(known.map(key)), gone = new Set();
   const list = Array.isArray(body.misconceptions) ? body.misconceptions : [];
@@ -462,7 +466,7 @@ function sourcedOnly(body, items, known = []) {
     if (q.fehlvorstellungen && !q.misconceptions) q.misconceptions = q.fehlvorstellungen;
     delete q.fehlvorstellungen;
     if (q.misconceptions == null) continue;
-    q.misconceptions = [].concat(q.misconceptions).map((t) => { if (typeof t !== 'string' || !t.trim() || ok.has(key(t))) return typeof t === 'string' ? t : ''; if (!dropped.has(key(t))) gone.add(t); return ''; });
+    q.misconceptions = [].concat(q.misconceptions).map((t) => (t && typeof t === 'object' ? t.id ?? t.text : t)).map((t) => { if (typeof t !== 'string' || !t.trim() || ok.has(key(t))) return typeof t === 'string' ? t : ''; if (!dropped.has(key(t))) gone.add(t); return ''; });
   }
   return [...gone];
 }
@@ -483,9 +487,13 @@ function qualityHints(items, normal = (q) => q, collection = null) {
   const bare = items.map((raw, i) => ({ i, raw, q: raw && typeof raw === 'object' && raw.type !== 'keep' ? normal(raw) : null }))
     .filter(({ q, raw }) => q && !q.mini && (['quiz', 'gap', 'match', 'group'].includes(q.type) || (q.type === 'estimate' && q.quiz !== false) || (q.type === 'ranking' && q.quiz === true)) && !(raw.aim || q.aim));
   if (bare.length) hints.push(`Didaktischer Zweck fehlt bei ${bare.length === 1 ? 'Element' : 'Elementen'} ${bare.slice(0, 12).map(({ i }) => i + 1).join(', ')}${bare.length > 12 ? ' …' : ''}: Bitte "aim" und "insights" ergänzen.`);
-  const said = items.flatMap((q) => (q && Array.isArray(q.misconceptions) ? q.misconceptions : [])).filter((x) => typeof x === 'string' && x.trim());
+  // Gezählt wird, was wirklich gespeichert wird: Einträge bei richtigen Antworten fallen weg
+  const slips = items.map((raw, i) => { const q = raw && typeof raw === 'object' && raw.type !== 'keep' ? raw : null, w = q && Array.isArray(q.misconceptions) ? q.misconceptions : []; return { i, w, q: w.some((x) => typeof x === 'string' && x.trim()) ? normal(q) : null }; }).filter(({ q }) => q);
+  const said = slips.flatMap(({ q }) => q.misconceptions || []).filter(Boolean), told = new Set(said.map(slipKey));
+  const shifted = slips.filter(({ q, w }) => q.type === 'quiz' && Array.isArray(q.options) && Array.isArray(q.correct) && !(q.tf && w.length === 1) && w.length !== q.options.length - q.correct.length && (w.length !== q.options.length || q.correct.some((c) => String(w[c] || '').trim())));
+  if (shifted.length) hints.push(`Bei ${shifted.length === 1 ? 'Element' : 'Elementen'} ${shifted.map(({ i }) => i + 1).join(', ')} passt "misconceptions" nicht zu den Antworten: Es braucht genau einen Eintrag je Option in derselben Reihenfolge, "" bei richtigen. Bitte Zuordnung prüfen und berichtigen.`);
   if (quiz.length >= 3 && !said.length) hints.push('Keine Aufgabe nennt eine Fehlvorstellung. Hast du bei der Recherche fachdidaktisch belegte gefunden, lege eine kleine Sammlung "misconceptions" mit "source" an und nenne sie bei den passenden falschen Antworten. Ohne Beleg weglassen, nichts ausdenken.');
-  const open = (Array.isArray(collection) ? collection : []).filter((x) => { const t = x && typeof x === 'object' ? x.text : x; return t && !said.includes(t) && !said.includes(x && x.id); }).map((x) => x.text || x);
+  const open = (Array.isArray(collection) ? collection : []).filter((x) => { const t = x && typeof x === 'object' ? x.text : x; return t && !told.has(slipKey(t)) && !(x.id != null && told.has(slipKey(x.id))); }).map((x) => x.text || x);
   if (open.length) hints.push(`Zu diesen Fehlvorstellungen gibt es noch keine falsche Antwort: ${open.slice(0, 6).map((t) => `„${t}“`).join(', ')}. Bitte eine passende Antwort suchen oder die Fehlvorstellung weglassen.`);
   const lost = items.map((raw, i) => ({ i, q: raw && typeof raw === 'object' && raw.misconceptions && raw.type !== 'keep' ? normal(raw) : null })).filter(({ q }) => q && Signs.TYPES.includes(q.type) && q.misconceptions && !Signs.read(q, q.sign));
   if (lost.length) hints.push(`Bei ${lost.length === 1 ? 'Element' : 'Elementen'} ${lost.map(({ i }) => i + 1).join(', ')} fehlt ein passendes Erkennungszeichen "sign" zur Fehlvorstellung (oder es beschreibt die richtige Lösung): Bitte berichtigen oder die Fehlvorstellung dort weglassen.`);

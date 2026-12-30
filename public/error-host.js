@@ -98,6 +98,14 @@ list.length ? errBook(list, { levels, fold: true, host: true, meta: (x) => (x.no
  * Fehlerheft mit Umschalter „Übersicht | Einzelansicht“. url: Abfrage für alle, mit ?pid= für eine Person. levels: Stufen anzeigen.
  * people(): Personen mit { id, name, avatar, open }; fehlt es, kommen sie mit der Abfrage. refresh() lädt neu und lässt Aufgeklapptes offen.
  */
+const errLast = new Map(); // Adresse → letzter Stand, wenn der Server danach nichts mehr hat (Organisation speichert keine Ergebnisse)
+function errKeep(url, all) {
+  if (!all) return;
+  errLast.set(url, all.all);
+  for (const [pid, r] of Object.entries(all.people)) errLast.set(`${url}?pid=${encodeURIComponent(pid)}`, r);
+  cleanup.push(() => { for (const k of [...errLast.keys()]) if (k.startsWith(url)) errLast.delete(k); });
+}
+const errGet = async (url) => errLast.get(url) || api(url);
 function errPanel(url, { levels = false, people = null, title = () => '' } = {}) {
   let view = 'all', data = null, q = '', turn = 0;
   const body = h('div.er-body', h('p.muted', 'Wird geladen …'));
@@ -119,7 +127,7 @@ function errPanel(url, { levels = false, people = null, title = () => '' } = {})
     hint.textContent = 'Hier stehen Namen. Zeige diese Ansicht besser nicht am Beamer.';
     body.replaceChildren(list.length ? h('div.er-people', list.map((p) => {
         const box = h('div.er-one'), d = h('details', { 'data-k': p.id }, h('summary', avatar(p.name, p.avatar), h('b', p.name), h('small', p.open ? `${p.open} offen` : 'nichts offen')), box);
-        const load = () => api(`${url}?pid=${encodeURIComponent(p.id)}`).then((r) => box.replaceChildren(errPerson(r, levels)), (e) => { box.textContent = e.message; });
+        const load = () => errGet(`${url}?pid=${encodeURIComponent(p.id)}`).then((r) => box.replaceChildren(errPerson(r, levels)), (e) => { box.textContent = e.message; });
         d.addEventListener('toggle', () => { if (d.open) load(); });
         if (open.has(p.id)) d.open = true;
         return d;
@@ -127,7 +135,7 @@ function errPanel(url, { levels = false, people = null, title = () => '' } = {})
   }
   async function refresh() {
     const mine = ++turn;
-    try { const r = await api(url); if (mine === turn) { data = r; draw(); } } catch (e) { if (mine === turn && !data) body.textContent = e.message; }
+    try { const r = await errGet(url); if (mine === turn) { data = r; draw(); } } catch (e) { if (mine === turn && !data) body.textContent = e.message; }
   }
   refresh();
   return { el, refresh, search: (t) => { q = t; if (view === 'one') draw(); } };
@@ -136,7 +144,7 @@ function errPanel(url, { levels = false, people = null, title = () => '' } = {})
 function errDialog(code, person = null, title = '') {
   const url = `/api/sessions/${code}/errors`;
   const body = person ? h('div.er-body', h('p.muted', 'Wird geladen …')) : errPanel(url, { title: () => title }).el;
-  if (person) api(`${url}?pid=${encodeURIComponent(person.id)}`).then((r) => body.replaceChildren(errPerson(r)), (e) => { body.textContent = e.message; });
+  if (person) errGet(`${url}?pid=${encodeURIComponent(person.id)}`).then((r) => body.replaceChildren(errPerson(r)), (e) => { body.textContent = e.message; });
   modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, person ? avatar(person.name, person.avatar) : icon('clipboard-list'), h('span', person ? person.name : 'Fehlerheft')), person ? h('p.muted', 'Fehlerheft') : null, body,
     h('div.er-foot', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))].filter(Boolean), { wide: true, x: true, tour: person ? null : 'errors' });
 }

@@ -25,7 +25,7 @@
 const path = require('path');
 
 const MAX_MIN = 30 * 24 * 60; // höchstens 30 Tage
-const KEEP_MS = 2 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende
+const KEEP_MS = 2 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende, wenn die Frist noch nicht am Spiel steht; sonst app.keepMs (je Organisation, orgs.js)
 const OLD_KEEP_MS = 14 * 24 * 3600e3; // so lange war es Spielen versprochen, die vor der Umstellung endeten
 const DETAIL_MS = 24 * 3600e3; // Verlauf der Durchläufe und fremde Zeilen auf den Handys nach dem Ende
 const MAX_PLAYERS = 500;
@@ -41,7 +41,7 @@ module.exports = function league(app) {
   const lvName = (lv) => (lv === NO_LEVEL ? 'Wertung' : LEVEL_NAMES[lv]);
   const tkey = (sid, lv) => sid + ':' + lv;
   const isOpen = (L) => L.phase !== 'ended';
-  const keepUntil = (L) => (isOpen(L) ? 0 : L.keep || L.endedAt + KEEP_MS);
+  const keepUntil = (L) => (isOpen(L) || L.gone ? 0 : L.keep || L.endedAt + KEEP_MS);
   const isLate = (L) => !isOpen(L) && Date.now() - L.endedAt > DETAIL_MS;
 
   // ------------------------------------------------------------ Durchläufe (je Quiz und Stufe eine Sitzung im eigenen Tempo)
@@ -212,6 +212,7 @@ module.exports = function league(app) {
       })),
       tables: tabs,
       errors: !!L.errors, ...(app.errorsOff(L.teacherId) ? { errorsOff: true } : {}),
+      keepDays: app.keepMs(L.teacherId) / 864e5,
       feed: L.feed,
     };
   }
@@ -229,7 +230,7 @@ module.exports = function league(app) {
     }
     return {
       ...(mapsOf(L) ? { maps: true } : {}),
-      title: L.title, endsAt: L.endsAt, ended: !isOpen(L), keepUntil: keepUntil(L), levels: L.tiers[0] !== NO_LEVEL,
+      title: L.title, endsAt: L.endsAt, ended: !isOpen(L), keepUntil: keepUntil(L), keepDays: app.keepMs(L.teacherId) / 864e5, levels: L.tiers[0] !== NO_LEVEL,
       tiers: L.tiers.map((lv) => ({ lv, name: lvName(lv), max: tierMax(L, lv), w: P.tier == null ? null : weight(lv, P.tier) })),
       tier: P.tier,
       surveys: L.surveys.map((v) => ({ sid: v.sid, title: v.title, lv: Object.fromEntries(Object.entries(v.versions).map(([lv, x]) => {
@@ -358,10 +359,28 @@ module.exports = function league(app) {
     L.tracks.clear();
     L.phase = 'ended';
     L.endedAt = at;
-    L.keep = at + KEEP_MS;
+    const ms = app.keepMs(L.teacherId);
+    L.keep = at + ms;
     L.rev = (L.rev || 0) + 1;
+    if (!ms) return letGo(L);
     pushTeacher(L);
     pushStudents(L);
+  }
+
+  /** Nichts speichern (Organisation): Die offenen Geräte bekommen ein letztes Mal alles, dann ist das Spiel aus Speicher und Datei weg */
+  let ready = false; // beim Wiederherstellen erst speichern, wenn alle Spiele gelesen sind
+  function letGo(L) {
+    L.gone = true;
+    clearTimeout(L._tT); clearTimeout(L._mT);
+    if (L.teacherClients.size) sseAll(L.teacherClients, { ...teacherState(L), gone: true, ...(L.errors ? { finalErrors: { all: hostErrors(L), people: Object.fromEntries([...L.players.values()].map((P) => [P.id, hostErrors(L, P)])) } } : {}) });
+    for (const r of L.teacherClients) r.end();
+    const tabs = tables(L);
+    for (const [pid, set] of L.studentClients) {
+      const P = L.players.get(pid);
+      for (const r of set) { if (P) sseSend(r, { ...studentState(L, P, tabs), ephemeral: true }); r.end(); }
+    }
+    leagues.delete(L.code);
+    if (ready) save();
   }
 
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
@@ -416,8 +435,10 @@ module.exports = function league(app) {
         if (old) L.dirty = true;
         leagues.set(L.code, L);
         if (isOpen(L) && Date.now() >= L.endsAt) endLeague(L, L.endsAt);
+        if (L.gone) expired = true;
       } catch (e) { console.error('Tabellen-Spiel nicht wiederhergestellt:', e.message); }
     }
+    ready = true;
     if (expired) save(); // Frist lief ab, während der Server aus war: gleich auch aus der Datei
     if (leagues.size) console.log(`${leagues.size} Tabellen-Spiel(e) wiederhergestellt.`);
   })();
@@ -428,7 +449,7 @@ module.exports = function league(app) {
     const now = Date.now();
     let changed = false;
     for (const [code, L] of leagues) {
-      if (isOpen(L) && now >= L.endsAt) { endLeague(L, L.endsAt); changed = true; }
+      if (isOpen(L) && now >= L.endsAt) { endLeague(L, L.endsAt); changed = true; if (L.gone) continue; }
       if (isLate(L) && (L.feed.length || [...L.players.values()].some((P) => P.last))) { L.feed = []; for (const P of L.players.values()) P.last = null; L.dirty = true; }
       if ((!isOpen(L) && now > keepUntil(L)) || app.hostGone(L.teacherId)) { drop(L); leagues.delete(code); changed = true; continue; }
       if (L.dirty) changed = true;
@@ -528,8 +549,9 @@ module.exports = function league(app) {
     const L = mine(teacher, params.code), pid = str(query.get('pid'), 40);
     if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
     const P = pid ? L.players.get(pid) : null;
-    send(res, 200, { ...(L.errors && !pid ? { all: activeIn(L) } : {}), list: !L.errors || (pid && !P) ? [] : P ? errsOf(L, P, { solved: true, host: true }) : errsAll(L), slips: !L.errors || (pid && !P) ? [] : slipsOf(L, P) });
+    send(res, 200, !L.errors || (pid && !P) ? { list: [], slips: [] } : hostErrors(L, P));
   }));
+  const hostErrors = (L, P = null) => ({ ...(P ? {} : { all: activeIn(L) }), list: P ? errsOf(L, P, { solved: true, host: true }) : errsAll(L), slips: slipsOf(L, P) });
   route('POST', '/api/leagues/:code/control', auth((req, res, { teacher, params, body }) => {
     const L = mine(teacher, params.code);
     if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
@@ -601,7 +623,7 @@ module.exports = function league(app) {
     const P = player(L, query.get('pid'), query.get('token'));
     if (!isOpen(L) && !P) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
     // ein beendetes Spiel bleibt für Mitspielende sichtbar (Endstand), ended nur für die anderen
-    send(res, 200, { front: app.playerInfo(true), title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
+    send(res, 200, { front: app.playerInfo(true), title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), keepDays: app.keepMs(L.teacherId) / 864e5, now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
   }
   function join(req, res, { params, body }) {
     const L = leagues.get(params.code);
@@ -731,6 +753,17 @@ module.exports = function league(app) {
       let n = 0;
       for (const L of leagues.values()) if (app.errorsOff(L.teacherId)) { if (L.errors) { setErrors(L, false); L.dirty = true; pushStudents(L); n++; } pushTeacher(L); }
       if (n) save(); // auch aus der Datei
+    },
+    /** Organisation hat die Speicherdauer verkürzt: gilt auch für beendete Spiele; laufende richten sich beim Ende danach */
+    trim() {
+      for (const L of [...leagues.values()]) {
+        const ms = app.keepMs(L.teacherId);
+        if (isOpen(L)) { pushTeacher(L); pushStudents(L); continue; }
+        if (!ms) { letGo(L); continue; }
+        L.keep = Math.min(keepUntil(L), L.endedAt + ms);
+        pushTeacher(L); pushStudents(L);
+      }
+      save();
     },
     hostOf: (code) => leagues.get(code)?.teacherId,
     langOf: (code) => leagues.get(code)?.lang,

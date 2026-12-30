@@ -460,7 +460,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   sonst erscheint die Liste, die Wahl bleibt gespeichert. Die Karte gibt es überall gleich: Editor, Testen (Host und Spieler), Presenter und Geräte, auch wenn dort sonst nur der Titel steht.
   Handys und Tablets hochkant zeigen die Schilder als Liste über der Landschaft (`.map-list`), damit sie groß genug sind. Nummern und Zusätze haben in jedem Design einen Kontrast von mindestens 4,5 (`--weg` in `style.css`).
   Prüfen: `node test/maps-browser.js` (Abläufe) und `node test/map-badges-browser.js` (Größe und Kontrast in allen Designs).
-- **Quellen:** Im Editor unter der Folienliste **Quellen verwalten** (Buch-Symbol). Bilder mit Bildnachweis stehen dort von
+- **Quellen:** Im Editor über der Folienliste **Quellen und Didaktik verwalten** (Buch-Symbol), Seite **Quellen**. Bilder mit Bildnachweis stehen dort von
   selbst, mit Titel, Urheber, Lizenz und Foliennummer; dazu kommen eigene Einträge als Text, Text mit Link oder nur Link.
   Beim Präsentieren öffnet **Quellen** in der unteren Leiste (Taste S) das Verzeichnis jederzeit; auf der Folie selbst stehen vorne keine
   Bildnachweise. Titel von Bildern in Quizfragen kommen erst nach der Auflösung dazu. **Quellenfolie einblenden** fügt zusätzlich eine Folie
@@ -604,13 +604,13 @@ Die Übersicht hat zwei Tabs in der Kopfzeile: **📂 Umfragen** und **📈 Sitz
 Im Tab Umfragen erscheinen laufende Sitzungen nur als schmale Leiste oben in der Mitte (eine: Name, Teilnehmende,
 **Fortsetzen**; mehrere: Anzahl und **Anzeigen**; auf dem Handy unten). ✕ blendet sie aus, bis eine weitere Sitzung
 startet. Ausführlich stehen sie im Tab **Sitzungen** unter **● Läuft gerade**, darunter unter **Beendet** die Ergebnisse
-der letzten 24 Stunden. Weil Sitzungen im eigenen Tempo (bis 2 Tage) und Tabellen-Spiele (bis zur Endzeit) über mehrere
+(standardmäßig 2 Tage, siehe Organisationen → Ergebnisse speichern). Weil Sitzungen im eigenen Tempo (bis 2 Tage) und Tabellen-Spiele (bis zur Endzeit) über mehrere
 Tage laufen können, steht der Start mit Tag („seit gestern 07:30 · 1 Tag“, „seit Fr., 4.12., 11:30 · 2 Tage“), bei
 eigenem Tempo zusätzlich „bis spätestens …“; beendete Sitzungen zeigen ihren Zeitraum (über mehrere Tage mit Dauer).
 Im eigenen Tempo kommen die Teilnehmenden zu unterschiedlichen Zeiten: Karte und Leiste zeigen deshalb „x teilgenommen“,
 dazu „y gerade aktiv“ und „z fertig“ (API: `online`, `done` bei `GET /api/sessions`); am Beamer steht unten rechts
 „N teilgenommen“.
-Die 24 Stunden für die Ergebnisse zählen erst ab dem Ende. Beendete Tabellen-Spiele bleiben 2 Tage und stehen dort für sich. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
+Die Frist für die Ergebnisse zählt erst ab dem Ende. Beendete Tabellen-Spiele bleiben ebenso lange und stehen dort für sich. Die Karten unter Läuft gerade zeigen alle laufenden Sitzungen und Tabellen-Spiele: Art
 (⚡ Live, 👣 Eigenes Tempo, 🏆 Tabellen-Spiel) und Status, groß der Name, darunter Umfrage/Stufen, dann Code,
 Teilnehmende, 3D/Teams/Zeit als Chips. **Fortsetzen/Öffnen** oder direkt **■ Beenden** (mit Rückfrage; die Ergebnisse
 landen unter „Sitzungen“); ein beendetes Tabellen-Spiel bietet Auswertung oder **🗑 Löschen**.
@@ -902,20 +902,20 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
 (`leagueplay` in `public/tutorials.js`). Es richtet sich an alle, die mitspielen, und passt zum Vorführen am Beamer.
 
 Nur der Beamer ist live verbunden; die Schülergeräte senden nur beim Abschicken. Läuft die Zeit ab, zählen fertige
-Versuche, angefangene nicht. Die Auswertung bleibt danach 2 Tage abrufbar, Host und Mitspielende sehen eine Warnung mit dem Löschzeitpunkt (**⋯ → Weiter trainieren** öffnet das Spiel
-wieder) und wird dann samt Namen gelöscht (`KEEP_MS` in `league.js`). Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
+Versuche, angefangene nicht. Die Auswertung bleibt danach standardmäßig 2 Tage abrufbar (je Organisation einstellbar), Host und Mitspielende sehen eine Warnung mit dem Löschzeitpunkt (**⋯ → Weiter trainieren** öffnet das Spiel
+wieder) und wird dann samt Namen gelöscht (`keep` am Spiel, `endLeague` in `league.js`). Grenzen: 5 laufende Tabellen-Spiele pro Lehrkraft, 500 Spieler,
 30 Quizze. Daten: `data/leagues.json`, beendete Spiele in
 `data/leagues-ended.json`.
 
 **Fehlerheft** (Schalter im Ablauf oder ⋯, Standard: aus; je Organisation abschaltbar unter Verwaltung → Organisationen → Datenschutz): Falsch, teilweise oder nicht rechtzeitig beantwortete Fragen stehen je Person als „offen“ im Heft, eine spätere richtige Antwort streicht sie. Punkte und Tabelle ändern sich nicht.
 Mitspielende sehen nur ihr eigenes Heft (Auswahl, Ergebnis, Reiter **Fehler** im Endstand; Lösungen erst nach dem Ende). Der Host schaltet in der Auswertung zwischen **Ergebnisse** und **Fehlerheft** um: **Übersicht** (Rangliste ohne Namen, häufigste mögliche Fehlvorstellungen) und **Einzelansicht** je Person. Ein Klick auf eine Person zeigt ihr Heft auch in den Tabellen, Lösungen zugeklappt. Excel enthält nur die Anzahl.
 Gespeichert wird je offener Frage bei Multiple Choice auch die zuletzt gewählte falsche Antwort, bis die Frage richtig ist.
-Gespeichert werden je Frage nur offen/verbessert und die Fehlversuche (`book` in `league.js`), nie die Antwort. Ausgeschaltet wird nichts erhoben, Ausschalten löscht sofort alles, sonst endet es mit dem Spiel (2 Tage). Text dazu in `public/datenschutz.html`.
+Gespeichert werden je Frage nur offen/verbessert und die Fehlversuche (`book` in `league.js`), nie die Antwort. Ausgeschaltet wird nichts erhoben, Ausschalten löscht sofort alles, sonst endet es mit dem Spiel. Text dazu in `public/datenschutz.html`.
 
 **Fehlerheft in Sitzungen** (live, eigenes Tempo, Teams; Schalter in den Startoptionen, Standard: aus): Am Ende sieht jede Person ihre falschen und nicht beantworteten Quizfragen mit Lösung und eigenen möglichen Fehlvorstellungen. Der Host sieht über **Fehlerheft** (⋯ oder nach dem Ende in der Leiste) die Übersicht und die Einzelansicht, in der Teilnehmendenliste das Heft einer Person. Live zählt eine Frage erst nach der Auflösung. Die Übersicht (`public/error-host.js`, auch im Tabellen-Spiel und bei gespeicherten Ergebnissen) beginnt mit **Noch behandeln**: häufigste Fehlvorstellung oder häufigster Fehler, Anteil, für wen es sich lohnt (ab 50 % mit allen, ab 20 % in einer Gruppe, sonst einzeln) und eine Frage zum Einstieg. Daneben stehen die Fehlvorstellungen als Balken, häufigste zuerst, in den Formen des Designs (`--v-…`, `--b-…` in `style.css`).
-Es wird nichts Zusätzliches gespeichert, die Auswertung nutzt die Antworten der laufenden Sitzung. Nach dem Ende bleibt 24 Stunden nur die Rangliste ohne Namen (Übersicht der Sitzungen, Excel-Blatt „Fehlerheft“). Auswertung: [`error-book.js`](error-book.js), Ansicht: [`public/error-host.js`](public/error-host.js).
+Es wird nichts Zusätzliches gespeichert, die Auswertung nutzt die Antworten der laufenden Sitzung. In den gespeicherten Ergebnissen bleibt nur die Rangliste ohne Namen (Übersicht der Sitzungen, Excel-Blatt „Fehlerheft“). Auswertung: [`error-book.js`](error-book.js), Ansicht: [`public/error-host.js`](public/error-host.js).
 
-**Didaktik je Frage** (Editor → Abschnitt **Didaktik**, nur für die Lehrkraft): Zweck, was die Antworten zeigen und mögliche Fehlvorstellungen, bei Multiple Choice und Wahr/Falsch höchstens eine je falscher Antwort (leer, wenn keine passt). Lückentext, Zuordnen, Gruppieren, Reihenfolge und Schätzen haben höchstens **eine** je Aufgabe mit einem Zeichen, an dem sie in der Antwort zu erkennen ist (`sign`, z. B. `1 → Mond`, `Wal → Fisch`, `10–20`; `public/slip-signs.js`). Alle anderen Fehler zählen dort nur als Fehler, ohne Vermutung. **Sammlung der Fehlvorstellungen** je Präsentation: jede ein Satz mit Quelle, Umbenennen gilt für alle Fragen, die sie nutzen. Die KI erstellt das zu jeder Aufgabe mit Punkten aus der fachdidaktischen Recherche (Felder `aim`, `insights`, `misconceptions`, siehe SCHEMA.md). Fehlvorstellungen der KI müssen fachdidaktisch belegt sein: Ohne `source` entfernt QuizE sie (`sourcedOnly` in `ki.js`, beim Einfügen `aiSourced`). Ob die Quelle stimmt, prüft die Lehrkraft. Zweck und Aspekte kommen nie auf die Geräte der Teilnehmenden, eigene mögliche Fehlvorstellungen nur mit Fehlerheft und erst am Ende.
+**Didaktik je Frage** (Editor → Abschnitt **Didaktik**, nur für die Lehrkraft): Zweck, was die Antworten zeigen und mögliche Fehlvorstellungen, bei Multiple Choice und Wahr/Falsch höchstens eine je falscher Antwort (leer, wenn keine passt). Lückentext, Zuordnen, Gruppieren, Reihenfolge und Schätzen haben höchstens **eine** je Aufgabe mit einem Zeichen, an dem sie in der Antwort zu erkennen ist (`sign`, z. B. `1 → Mond`, `Wal → Fisch`, `10–20`; `public/slip-signs.js`). Alle anderen Fehler zählen dort nur als Fehler, ohne Vermutung. **Sammlung der Fehlvorstellungen** je Präsentation (Buch-Symbol über der Folienliste, Seite **Didaktik & Fehlvorstellungen**, dort auch Zweck, Erkenntnisse und zugeordnete Fehlvorstellungen aller Fragen mit Punkten): jede ein Satz mit Quelle, Umbenennen gilt für alle Fragen, die sie nutzen. Zugeordnet wird mit einer Auswahlliste je falscher Antwort, in der Frage oder im Fenster; „Neue Fehlvorstellung …“ legt eine an. Die KI erstellt das zu jeder Aufgabe mit Punkten aus der fachdidaktischen Recherche (Felder `aim`, `insights`, `misconceptions`, siehe SCHEMA.md). Fehlvorstellungen der KI müssen fachdidaktisch belegt sein: Ohne `source` entfernt QuizE sie (`sourcedOnly` in `ki.js`, beim Einfügen `aiSourced`). Ob die Quelle stimmt, prüft die Lehrkraft. Zweck und Aspekte kommen nie auf die Geräte der Teilnehmenden, eigene mögliche Fehlvorstellungen nur mit Fehlerheft und erst am Ende.
 
 **Diagnose:** Das Fehlerheft zählt dieselbe Fehlvorstellung über alle Fragen zusammen. „Wahrscheinlich“ heißt: in mindestens 2 und mindestens der Hälfte der Fragen dazu gezeigt. Wahr/Falsch, zwei Gruppen, zwei Lücken und Reihenfolge trifft man oft zufällig: Kommen die Treffer nur daraus, braucht es 3. `test/diagnosis.js` prüft das mit simulierten Lerngruppen: Ein einzelner Treffer stimmt dort in 49 bis 71 % der Fälle, der wahrscheinliche Hinweis bei 2 bis 4 Fragen in 88 bis 96 %; gefunden werden mit 2 Fragen 63 %, mit 3 Fragen 86 %. Bei den anderen Aufgabentypen stimmt „wahrscheinlich“ in 86 bis 99 % der Fälle, gemischt mit Multiple Choice in 90 bis 98 %. Das sind Modellannahmen, keine Messung an echten Gruppen. Über **Neue Aufgaben mit KI** geht die Zusammenfassung ohne Namen in den KI-Auftrag.
 
@@ -1125,7 +1125,7 @@ Tastenkürzel: `Strg+Z`/`Strg+Y` Rückgängig/Wiederholen, `Strg+D` Duplizieren,
 `R` Referentenansicht, `A` Aufgabe stellen, `Esc` Aufgabe groß → zurück zur Folie, `M` Ton aus/an, `Leertaste`/`K` Video Pause. Nach dem Ende gibt es die Ergebnisse als **PDF** (alle Ergebnisfolien genau wie auf dem Beamer, mit
 Titelfolie samt Bild – falls die Präsentation damit beginnt –, Übersicht, Fragen aus der Klasse und Bestenliste) oder als **Excel-Datei** (.xlsx: Übersicht, alle Zahlen
 mit Anteilen, Freitext-Antworten, Fragen aus der Klasse, Bestenliste). Zusammengefasste Ergebnisse (ohne Namen)
-bleiben im Dashboard unter „Sitzungen“ – **nur 24 Stunden** nach dem Ende, danach löscht der Server sie
+bleiben im Dashboard unter „Sitzungen“ – **standardmäßig 2 Tage** nach dem Ende (je Organisation einstellbar), danach löscht der Server sie
 automatisch. PDF und Excel entstehen im Browser der Lehrkraft (`public/export.js`, ohne Bibliotheken); der
 PDF-Export braucht einen aktuellen Browser (Chrome, Edge, Firefox, Safari).
 
@@ -1586,10 +1586,17 @@ der Adresse (z. B. `#/admin/email`) und bleibt beim Neuladen erhalten:
     **Beitreten nur aus diesen Netzen** (strengste Stufe) gilt für Sitzungen, Tabellen-Spiele und das Einsammeln aller Mitglieder.
     Wer in mehreren Organisationen mit Grenze ist, darf aus jedem ihrer Netze. Admins sind bei der Anmeldung ausgenommen, und
     eine Leitung kann sich nicht selbst aussperren. Verbundene KIs (Connector) sind nicht betroffen, sie fragen von ihren eigenen Servern.
+  - **Ergebnisse speichern** (unter Datenschutz, Standard: 2 Tage; ändern nur Admins, die Leitung sieht den Stand): 24 Stunden
+    oder 2 Tage nach dem Ende, für Sitzungen und Tabellen-Spiele. Obergrenze und Standard ist die Einstellung des Servers: `"resultDays"` in
+    `config.json` (0 bis 30 Tage, ohne Eintrag 2, wirkt nach einem Neustart). Mit einem höheren Wert stehen auch 7, 14 oder 30 Tage zur Wahl, länger als der Server geht nie. Bei mehreren Organisationen gilt die kürzeste Dauer (`keepDays` in
+    `orgs.js`). Die Frist steht am Ergebnis bzw. Spiel (`keep`): Verkürzen gilt auch für schon Gespeichertes, Verlängern nur für Neues.
+    **Nicht speichern** (0): Beim Ende schickt der Server den offenen Geräten ein letztes Mal alles (Endstand, Export, Fehlerheft; `letGo` in
+    `server.js` und `league.js`) und löscht Sitzung oder Spiel sofort aus Speicher und Datei. Host und Teilnehmende sehen es, bis sie die Seite
+    verlassen. Während der Sitzung gibt es die Sicherungsdatei weiterhin. „Beenden“ in der Übersicht öffnet dann die Ansicht, damit der Host die Ergebnisse sieht.
   - **Fehlerheft erlauben** (unter Datenschutz, Standard: an; ändern nur Admins, die Leitung sieht den Stand): Abgeschaltet fehlt der
     Schalter beim Start, und der Server lehnt es auch von älteren Oberflächen ab (`noErrors` in `orgs.js`). In laufenden Sitzungen und
-    Tabellen-Spielen endet das Fehlerheft sofort, Gesammeltes wird gelöscht; Übersichten ohne Namen in beendeten Sitzungen bleiben höchstens
-    24 Stunden. Bei mehreren Organisationen genügt eine, die es abschaltet. Für Gast-Sitzungen zählt die Organisation des Schlüssels.
+    Tabellen-Spielen endet das Fehlerheft sofort, Gesammeltes wird gelöscht; Übersichten ohne Namen in beendeten Sitzungen bleiben so lange
+    wie deren Ergebnisse. Bei mehreren Organisationen genügt eine, die es abschaltet. Für Gast-Sitzungen zählt die Organisation des Schlüssels.
     Gesperrt ist nur das Erheben: Didaktik und Fehlvorstellungen in Fragen lassen sich weiter anlegen, im Editor und mit KI.
     Das Abschalten steht im Protokoll der Organisation.
   - **Logo** (Admins und Leitung, unter Aussehen): PNG, JPG, WebP oder SVG bis 1 MB, nur mit bestätigten Rechten am Bild
@@ -1811,7 +1818,7 @@ abgelehnt.
 
 - Schüler: kein Konto, nur ein frei gewählter Spitzname. Der freiwillige Schnellbeitritt speichert Name und Figur lokal für 90 Tage. Für Sperren und Umbenennungen hat jede Sitzung ihre eigene Zufallskennung. Antworten liegen während der Sitzung im RAM
   (plus Ausfall-Sicherungsdatei `data/sessions.json`). Nach Sitzungsende werden Namen und Einzelantworten
-  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele 2 Tage nach dem Ende, Einzelantworten sofort).
+  gelöscht (beendete Sitzungen nach 15 min, vergessene nach 6 h; Tabellen-Spiele standardmäßig 2 Tage nach dem Ende, Einzelantworten sofort). Speichert die Organisation nichts, ist alles sofort beim Ende weg.
 - Das Archiv enthält **zusammengefasste Ergebnisse ohne Namen**. Der direkte Export kann eine Bestenliste mit Spitznamen enthalten. Ausnahme: **eingesammelte Präsentationen**. Der eingetragene Name steht im
   Titel der Kopie, bis die Lehrkraft sie löscht oder umbenennt. Die Liste der Abgaben (`data/collects.json`) verschwindet mit dem Ende, spätestens nach 24 h.
 - **Teilen in der Sitzung (Link oder Datei):** Hochgeladene Dateien werden nur durchgereicht – sie liegen ausschließlich

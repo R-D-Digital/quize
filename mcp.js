@@ -959,7 +959,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         questions = [...old.questions.slice(0, at), ...items, ...old.questions.slice(at)];
       }
       // Quiz mit Stufen bleibt gestuft (Elemente ohne "level" landen in „mittel“)
-      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, misconceptions: [...(Array.isArray(a.misconceptions) ? a.misconceptions : []), ...(a.misconceptions === undefined || name === 'add_items' ? old.misconceptions || [] : [])], questions };
+      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, misconceptions: [...(Array.isArray(a.misconceptions) ? a.misconceptions : []), ...(old.misconceptions || []).filter((x) => a.misconceptions === undefined || name === 'add_items' || questions.some((q) => q && Array.isArray(q.misconceptions) && q.misconceptions.includes(x.text)))], questions }; // neue Sammlung: noch verwendete alte behalten ihre Quelle
       if (name === 'update_presentation') {
         if (a.design !== undefined) body.design = a.design;
         if (a.outline !== undefined) body.outline = a.outline;

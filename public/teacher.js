@@ -2277,7 +2277,7 @@ function createStageController(stageEl, { ctl, live, joinUrl, host, code, onVide
           const now = lastSt, index = afterVideoBlock(now.questions, now.index);
           if (index < now.questions.length) ctl('goto', { index });
           else if (now.local) ctl('end');
-          else confirmBox('Sitzung für alle beenden?', 'Beenden').then(ok => { if (ok) ctl('end'); });
+          else confirmBox(endAsk(), 'Beenden').then(ok => { if (ok) ctl('end'); });
         } });
       box = h('div.vid-box' + (resumed ? '.resume' : ''), player.el);
       inner.replaceChildren(...[plain(q.title).trim() ? rich('h1.p-title.vid-title', q.title) : null, box].filter(Boolean));
@@ -3041,6 +3041,17 @@ function slideIn(el, dx) {
   const end = () => { app.style.overflowX = ''; };
   el.animate([{ opacity: 0, translate: dx + 'px 0' }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' }).finished.then(end, end);
 }
+/** So viele Tage bleiben Ergebnisse nach dem Ende auf dem Server (je Organisation, 0 = gar nicht) */
+const keepDays = () => user?.keepDays ?? 2;
+const keepSpan = (d = keepDays()) => (d === 1 ? '24 Stunden' : `${d} Tage`);
+const endAsk = () => (keepDays() ? 'Sitzung für alle beenden?' : 'Sitzung für alle beenden? Die Ergebnisse werden nicht gespeichert. Du siehst sie, bis du diese Ansicht verlässt.');
+let endNext = ''; // Code, den die gleich geöffnete Ansicht sofort beenden soll: Ohne Speicherung gibt es die Ergebnisse nur dort
+/** Auf dem Server ist nichts mehr: vor dem Neuladen oder Schließen nachfragen */
+function holdPage() {
+  const ask = (e) => { e.preventDefault(); e.returnValue = ''; };
+  window.addEventListener('beforeunload', ask);
+  cleanup.push(() => window.removeEventListener('beforeunload', ask));
+}
 let dashNav = null; // laufende Übersicht: Ordner und Tab wechseln ohne Neuaufbau
 const dirHash = (d) => (d ? '#/d/' + d : '#/');
 /** Zuletzt offener Ordner oder Gruppenordner als Adresse – dorthin geht es nach einer Sitzung zurück (je Browser-Tab und Konto gemerkt, übersteht Neuladen) */
@@ -3770,9 +3781,9 @@ async function dashboard() {
     const kind = (text, on = true) => h('span.se-kind', on ? h('i', { 'aria-hidden': 'true' }) : null, text);
     const act = async (el, fn) => { el.classList.add('busy'); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { loadLive(); loadResults().catch(() => {}); } };
     const go1 = (ic, label, open) => h('button.btn.primary.small', { type: 'button', onclick: open }, icon(ic), h('span', label));
-    const end = (title, ask, run, { ic = 'stop', label = 'Beenden', opts } = {}) => h('button.btn.ghost.small.lc-end', { type: 'button', title, onclick: async (e) => {
+    const end = (title, ask, run, { ic = 'stop', label = 'Beenden', opts, direct = false } = {}) => h('button.btn.ghost.small.lc-end', { type: 'button', title, onclick: async (e) => {
       const el = e.currentTarget.closest('.se-row');
-      if (await confirmBox(ask, label, opts)) act(el, run);
+      if (await confirmBox(ask, label, opts)) { if (direct) run(); else act(el, run); }
     } }, icon(ic), h('span', label));
 
     const sessRowOf = (s) => {
@@ -3788,12 +3799,13 @@ async function dashboard() {
             : stat('people', 'people', s.participants, 'dabei'),
           since(s.createdAt),
           self ? meter('circle-check', `${s.done || 0} von ${s.participants} fertig`, window.LocalWork ? '' : left(limit), share(s.done || 0, s.participants),
-            window.LocalWork ? '' : 'Im eigenen Tempo läuft die Sitzung ohne dich weiter – höchstens 2 Tage (ohne Aktivität und ohne Verbindung endet sie nach 6 Stunden). Die Ergebnisse bleiben danach 24 Stunden.')
+            window.LocalWork ? '' : 'Im eigenen Tempo läuft die Sitzung ohne dich weiter – höchstens 2 Tage (ohne Aktivität und ohne Verbindung endet sie nach 6 Stunden).' + ' ' + (keepDays() ? `Die Ergebnisse bleiben danach ${keepSpan()}.` : 'Ergebnisse werden nicht gespeichert: Beende sie selbst, dann siehst du sie.'))
             : lobby || !s.of ? meter(lobby ? 'hourglass' : 'radio', lobby ? 'Warteraum' : 'läuft', '', 0, '', '.wait')
               : meter('slides', `Folie ${s.at} von ${s.of}`, '', share(s.at, s.of))],
-        acts: [go1('play', 'Fortsetzen', open), end(window.LocalWork ? 'Sitzung beenden und Serverdaten verwerfen' : 'Sitzung beenden – die Ergebnisse landen unter „Sitzungen“',
-          window.LocalWork ? `„${plain(s.name || s.title)}“ beenden? Der Server verwirft alle Sitzungsdaten.` : `„${plain(s.name || s.title)}“ beenden? Alle sehen den Endstand, die Ergebnisse findest du unter „Sitzungen“.`,
-          () => api(`/api/sessions/${s.code}/control`, { body: { action: 'end' } }).then(() => toast('Sitzung beendet', 'ok')))],
+        acts: [go1('play', 'Fortsetzen', open), end(window.LocalWork ? 'Sitzung beenden und Serverdaten verwerfen' : keepDays() ? 'Sitzung beenden – die Ergebnisse landen unter „Sitzungen“' : 'Sitzung beenden und Ergebnisse ansehen',
+          window.LocalWork ? `„${plain(s.name || s.title)}“ beenden? Der Server verwirft alle Sitzungsdaten.` : keepDays() ? `„${plain(s.name || s.title)}“ beenden? Alle sehen den Endstand, die Ergebnisse findest du unter „Sitzungen“.`
+            : `„${plain(s.name || s.title)}“ beenden? Die Ergebnisse werden nicht gespeichert. Sie öffnen sich gleich, und du siehst sie, bis du die Ansicht verlässt.`,
+          keepDays() || window.LocalWork || s.test ? () => api(`/api/sessions/${s.code}/control`, { body: { action: 'end' } }).then(() => toast('Sitzung beendet', 'ok')) : () => { endNext = s.code; open(); }, { direct: !(keepDays() || window.LocalWork || s.test) })],
       });
     };
     const tierTags = (l) => (l.levels === false ? [] : l.tiers || []).map((x) => tag('', x));
@@ -3802,8 +3814,10 @@ async function dashboard() {
       return sessRow({
         key: 'l:' + l.code, art: 'lg', tile: h('span.se-tile', { 'aria-hidden': 'true' }, icon('trophy')), name: plain(l.title), sub: [kind('Tabellen-Spiel'), tiers], open, openLabel: 'Öffnen',
         stats: [code(l.code), stat('people', 'people', l.players, 'dabei'), since(l.createdAt), until(l.createdAt, l.endsAt)],
-        acts: [go1('arrowRight', 'Öffnen', open), end('Tabellen-Spiel beenden – die Auswertung bleibt nur 2 Tage', `Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt nur 2 Tage.`,
-          () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')))],
+        acts: [go1('arrowRight', 'Öffnen', open), ...(keepDays() ? [end(`Tabellen-Spiel beenden – die Auswertung bleibt nur ${keepSpan()}`, `Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch, die Auswertung bleibt nur ${keepSpan()}.`,
+          () => api(`/api/leagues/${l.code}/control`, { body: { action: 'end' } }).then(() => toast('Tabellen-Spiel beendet', 'ok')))]
+          : [end('Tabellen-Spiel beenden und Auswertung ansehen', `Tabellen-Spiel „${plain(l.title)}“ jetzt beenden? Fertige Durchläufe zählen noch. Die Auswertung wird nicht gespeichert. Sie öffnet sich gleich, und du siehst sie, bis du die Ansicht verlässt.`,
+            () => { endNext = l.code; open(); }, { direct: true })])],
       });
     };
     const lgDoneRow = (l) => {
@@ -3825,14 +3839,15 @@ async function dashboard() {
           () => api(`/api/collects/${c.code}/end`, { method: 'POST' }).then(() => toast('Einsammeln beendet', 'ok')), { opts: { safe: true } })],
       });
     };
-    const lgOn = lgs.filter((l) => l.phase !== 'ended'), lgOver = lgs.filter((l) => l.phase === 'ended'); // beendete Tabellen-Spiele bleiben 2 Tage und stehen für sich
+    const lgOn = lgs.filter((l) => l.phase !== 'ended'), lgOver = lgs.filter((l) => l.phase === 'ended'); // beendete Tabellen-Spiele bleiben, solange es die Organisation festlegt, und stehen für sich
     const rows = [...sess.map(sessRowOf), ...lgOn.map(lgRow), ...cols.map(colRow)], over = lgOver.map(lgDoneRow);
     const long = !window.LocalWork && (sess.some((s) => s.mode === 'self') || lgOn.length);
     live.replaceChildren(...[
       ...(rows.length ? [...sessHead('live', 'Läuft gerade', rows.length, sum(sess, 'participants') + sum(lgOn, 'players'),
-        long ? 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage. Nach dem Ende bleiben Ergebnisse 24 Stunden, bei Tabellen-Spielen 2 Tage.' : '', 'Laufzeit'), h('div.live-grid', stagger(rows))] : []),
+        long ? 'Sitzungen im eigenen Tempo laufen ohne dich weiter (bis zu 2 Tage), Tabellen-Spiele bis zur eingestellten Endzeit – auch über mehrere Tage.' + ' '
+          + (keepDays() ? `Nach dem Ende bleiben Ergebnisse ${keepSpan()}.` : 'Nach dem Ende werden Ergebnisse nicht gespeichert. Du siehst sie nur in der Ansicht, die beim Ende offen ist.') : '', 'Laufzeit'), h('div.live-grid', stagger(rows))] : []),
       ...(over.length ? [...sessHead('over', 'Beendete Tabellen-Spiele', over.length, sum(lgOver, 'players')),
-        h('p.keep-warn', icon('warning'), h('span', 'Ergebnisse von Tabellen-Spielen werden 2 Tage nach dem Ende endgültig gelöscht. Sichere sie vorher in der Auswertung als Excel-Tabelle.')), h('div.live-grid', stagger(over))] : []),
+        h('p.keep-warn', icon('warning'), h('span', 'Ist die Zeit um, werden die Ergebnisse endgültig gelöscht. Sichere sie vorher in der Auswertung als Excel-Tabelle.')), h('div.live-grid', stagger(over))] : []),
     ].filter(Boolean));
     liveItems = [
       ...sess.map((s) => ({ id: 's:' + s.code, kind: s.mode === 'self' ? 'Eigenes Tempo' : 'Live', name: plain(s.name || s.survey || s.title),
@@ -3862,7 +3877,7 @@ async function dashboard() {
     const row = (r) => {
       const keep = r.expiresAt || (r.endedAt || r.createdAt) + 24 * 3600e3, cs = r.classScore;
       return sessRow({
-        key: 'r:' + r.id, art: 'done', cls: urgency(keep), tile: ringTile('chart-column', keep, 24 * 3600e3), name: plain(r.name || r.title), tour: 'sess.export',
+        key: 'r:' + r.id, art: 'done', cls: urgency(keep), tile: ringTile('chart-column', keep, keep - (r.endedAt || r.createdAt)), name: plain(r.name || r.title), tour: 'sess.export',
         sub: [h('span.se-left', { title: 'Wird dann automatisch gelöscht' }, icon('hourglass'), left(keep)), r.name ? h('span', plain(r.title.slice(r.name.length + 3))) : null],
         stats: [span(r.createdAt, r.endedAt), stat('people', 'people', r.participants, 'Teilnehmende'), stat('num', 'slides', r.count, r.count === 1 ? 'Folie' : 'Folien'),
           !scored ? null : cs ? meter('trophy', '‹Kurs›', `${classPoints(cs.score)} / ${classPoints(cs.max)}`, share(cs.score, cs.max)) : h('span.se-meter.none')],
@@ -3881,10 +3896,11 @@ async function dashboard() {
       });
     };
     histBody.replaceChildren(...[
-      ...sessHead('done', 'Beendet', results.length, sum(results, 'participants'), 'Ergebnisse bleiben 24 Stunden nach dem Ende gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.', '24 Std. gespeichert'),
+      ...sessHead('done', 'Beendet', results.length, sum(results, 'participants'), ...(keepDays() ? [`Ergebnisse bleiben nach dem Ende ${keepSpan()} gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.`, `${keepSpan()} gespeichert`]
+        : ['Deine Organisation speichert keine Ergebnisse. Du siehst sie direkt nach dem Ende einer Sitzung und kannst sie dort als PDF oder Excel herunterladen. Verlässt du die Ansicht, sind sie weg.', 'Nicht gespeichert'])),
       results.length
         ? h('div.hist-list', stagger(shown.map(row)))
-        : h('div.card.empty', h('div.big-emoji', icon('chart-no-axes-combined')), h('h3', 'Noch keine beendeten Sitzungen'), h('p.muted', 'Nach dem Beenden einer Sitzung stehen die Ergebnisse hier.')),
+        : h('div.card.empty', h('div.big-emoji', icon('chart-no-axes-combined')), h('h3', 'Noch keine beendeten Sitzungen'), h('p.muted', keepDays() ? 'Nach dem Beenden einer Sitzung stehen die Ergebnisse hier.' : 'Ergebnisse werden nicht gespeichert. Du siehst sie direkt nach dem Ende einer Sitzung.')),
     ].filter(Boolean));
   }
   const alive = () => filesPane.isConnected;
@@ -6346,7 +6362,7 @@ async function editor(id) {
   }
   // ---- Quellen: Bildnachweise der Folien (automatisch) und eigene Einträge; gezeigt nur auf der Quellenfolie
   const MAX_SOURCES = 60;
-  function sourcesDialog() {
+  function sourcesPane() {
     const L = Q(), images = imageSources(L).map((x, i) => ({ n: i + 1, ...x }));
     const rows = (survey.sources || []).map((s) => ({ ...s }));
     const slides = L.filter((q) => isSources(q) && !q.srcPart); // Folgefolien verwaltet pageSources
@@ -6373,9 +6389,10 @@ async function editor(id) {
       if (focus) { const t = box.querySelectorAll('.src-row'); t[t.length - 1].querySelector('input').focus(); }
     };
     draw();
-    const apply = (close) => {
-      const bad = rows.find(problem);
-      if (bad) { bad.err.textContent = problem(bad); bad.err.scrollIntoView({ block: 'nearest' }); return; }
+    const state = () => JSON.stringify([rows.map((r) => [r.text || '', r.url || '']), on, headIn.value]), before = state();
+    const check = () => { const bad = rows.find(problem); if (bad) { bad.err.textContent = problem(bad); bad.err.scrollIntoView({ block: 'nearest' }); } return !bad; };
+    const apply = () => {
+      if (state() === before) return;
       survey.sources = rows.map((r) => ({ text: (r.text || '').trim(), url: link(r) })).filter((r) => r.text || r.url)
         .map((r) => ({ ...(r.text ? { text: r.text } : {}), ...(r.url ? { url: r.url } : {}) }));
       const cur = L[sel], title = headIn.value.trim() || 'Quellen';
@@ -6386,17 +6403,29 @@ async function editor(id) {
       if (!L.length) L.push(blankQuestion('content', { layout: 'title' }));
       fixDuring();
       sel = L.includes(cur) ? L.indexOf(cur) : Math.min(sel, L.length - 1);
-      close(); changed(); drawAll();
     };
-    modal((close) => [
-      h('h2', icon('book'), ' Quellen'),
-      h('p.muted', { style: { margin: '-4px 0 14px' } }, 'Bilder mit Bildnachweis stehen automatisch in der Liste. Ergänze Bücher, Artikel oder Webseiten.' + (pools ? ` Die Folien beziehen sich auf die Stufe ${lvName(lv)}.` : '')),
+    return { check, apply, kids: [
+      h('p.muted.deck-hint', 'Bilder mit Bildnachweis stehen automatisch in der Liste. Ergänze Bücher, Artikel oder Webseiten.' + (pools ? ` Die Folien beziehen sich auf die Stufe ${lvName(lv)}.` : '')),
       h('div.src-imgs', { 'data-tour': 'sources.images' }, h('b', 'Bilder'),
         images.length ? sourcesList(images) : h('p.muted', 'Noch keine Bilder mit Bildnachweis. Den Nachweis trägst du direkt beim Bild ein.'),
         bare.length ? h('p.muted', `Ohne Bildnachweis: Folie ${bare.join(', ')}. Bei eigenen Bildern ist das in Ordnung.`) : null),
       h('b', 'Weitere Quellen'), box,
       h('label.toggle-row', { 'data-tour': 'sources.slide' }, h('span', 'Quellenfolie einblenden'), switchEl(on, (v) => { on = v; headRow.hidden = !v; })),
-      headRow,
+      headRow] };
+  }
+  /** Quellen, Didaktik und Fehlvorstellungen der ganzen Präsentation in einem Fenster, oben umschaltbar. „Übernehmen“ gilt für beide Seiten */
+  function sourcesDialog(side = 'sources') {
+    const pages = [['sources', 'Quellen', sourcesPane(), 'sources.tab-sources'], ['didactic', 'Didaktik & Fehlvorstellungen', didacticPane(), 'sources.tab-didactic']];
+    const tabs = pages.map(([k, label, , mark]) => h('button', { type: 'button', role: 'tab', 'data-tour': mark, onclick: () => show(k) }, label));
+    const panes = pages.map(([, label, p]) => h('div.deck-pane', { role: 'tabpanel', 'aria-label': label }, p.kids));
+    const show = (k) => pages.forEach(([x], i) => { const on = x === k; panes[i].hidden = !on; tabs[i].classList.toggle('on', on); tabs[i].setAttribute('aria-selected', String(on)); });
+    show(side);
+    const apply = (close) => {
+      for (const [k, , p] of pages) { if (p.check()) continue; show(k); p.check(); return; } // Fehler auf der anderen Seite: dorthin wechseln
+      for (const [, , p] of pages) p.apply();
+      close(); changed(); drawAll();
+    };
+    modal((close) => [h('h2', icon('book'), ' Quellen und Didaktik'), h('div.seg.deck-tabs', { role: 'tablist' }, tabs), ...panes,
       h('div.insp-actions', h('button.btn', { type: 'button', onclick: close }, 'Abbrechen'), h('button.btn.primary', { 'data-tour': 'sources.apply', type: 'button', onclick: () => apply(close) }, 'Übernehmen')),
     ], { wide: true, tour: noTour ? null : 'sources' });
   }
@@ -6601,7 +6630,7 @@ async function editor(id) {
     const tools = () => [
       tool('ed.pdf', 'file', 'Folien aus PDF oder Bildern übernehmen', importSlidesDialog),
       tool('ed.outline', 'outline', 'Gliederung bearbeiten', outlineDialog, secs.length),
-      tool('ed.sources', 'book', 'Quellen verwalten', sourcesDialog, imageSources(Q()).length + (survey.sources || []).length),
+      tool('ed.sources', 'book', 'Quellen und Didaktik verwalten', () => sourcesDialog(), imageSources(Q()).length + (survey.sources || []).length + slipList().length),
       tool('ed.material', 'paperclip', 'Material zur Präsentation verwalten', materialDialog, (survey.materials || []).length)
     ];
     // „+“ steht auch oben: In langen Listen muss niemand bis zum Ende scrollen
@@ -6883,40 +6912,130 @@ async function editor(id) {
 
   /** Fehlvorstellungen der Präsentation: Sammlung und alle aus den Fragen, je mit der Zahl der Fragen dazu */
   const SLIP_MAX = 160;
-  const slipQs = () => fullQ().filter((x) => x.misconceptions);
+  const allQ = () => (pools ? pools.flat() : survey.questions); // wie fullQ, ändert aber nichts (läuft auch beim Zeichnen der Liste)
+  const slipQs = () => allQ().filter((x) => x.misconceptions);
   const slipList = () => [...new Set([...(survey.misconceptions || []).map((x) => x.text), ...slipQs().flatMap((x) => x.misconceptions)])].filter(Boolean)
     .map((text) => ({ text, source: (survey.misconceptions || []).find((x) => x.text === text)?.source || '', n: slipQs().filter((x) => isScored(x) && x.misconceptions.includes(text)).length }));
-  /** Eingabe in einer Frage abgeschlossen: Ein geänderter Text ersetzt den alten in der Sammlung, wenn ihn keine andere Frage nutzt */
-  function keepSlip(was, now) {
-    const all = survey.misconceptions || (survey.misconceptions = []), at = all.findIndex((x) => x.text === was);
-    if (now === was || !now || all.some((x) => x.text === now)) return;
-    if (at >= 0 && !slipQs().some((x) => x.misconceptions.includes(was))) all[at] = { ...all[at], text: now }; else all.push({ text: now });
+  /** Neue Fehlvorstellung aus einer Frage in die Sammlung; steht sie dort schon (ohne Groß/Klein und Punkt), gilt die vorhandene */
+  const slipKey = (v) => v.toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '');
+  function addSlip(text) {
+    const old = slipList().find((m) => slipKey(m.text) === slipKey(text));
+    if (!old) (survey.misconceptions || (survey.misconceptions = [])).push({ text });
+    return old ? old.text : text;
   }
-  /** Sammlung bearbeiten: Umbenennen und Löschen gilt für alle Fragen */
-  function slipsDialog() {
-    const rows = slipList().map((m) => ({ ...m, was: m.text })), box = h('div.did-list', { 'data-tour': 'slips.list' });
+  /** Auswahlliste aus der Sammlung: items() → [Schlüssel, Text], value() = gewählter Schlüssel, set(Schlüssel oder null), add(Text) → Schlüssel.
+   *  Der letzte Eintrag öffnet ein Feld für eine neue Fehlvorstellung. el.redraw() übernimmt Änderungen der Sammlung */
+  function slipPick({ label, items, value, set, add }) {
+    const box = h('div.did-pick');
+    const draw = (focus) => {
+      const cur = value() ?? '', el = h('select.input', { 'aria-label': label }, [['', 'Keine Fehlvorstellung'], ...items(), ['+', 'Neue Fehlvorstellung …']].map(([k, v]) => h('option', { value: String(k), selected: String(k) === String(cur) }, v)));
+      const tip = () => { el.title = el.value ? el.selectedOptions[0].text : ''; }; // im schmalen Bereich ist der Satz abgeschnitten
+      el.addEventListener('change', () => { if (el.value === '+') write(); else { set(el.value || null); tip(); } });
+      tip();
+      box.replaceChildren(el);
+      if (focus) el.focus();
+    };
+    const write = () => {
+      const el = h('input.input', { maxlength: SLIP_MAX, autocomplete: 'off', placeholder: 'z. B. Der größere Nenner ist der größere Bruch', 'aria-label': 'Neue Fehlvorstellung' });
+      let done = false;
+      const end = (focus) => { if (done) return; done = true; const v = el.value.trim(); if (v) set(add(v)); draw(focus); };
+      el.addEventListener('blur', () => end());
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } });
+      box.replaceChildren(el);
+      el.focus();
+    };
+    draw();
+    box.redraw = () => { if (box.querySelector('select')) draw(); };
+    return box;
+  }
+  /** Zeichen, an dem man die eine Fehlvorstellung erkennt (slip-signs.js): Eingabe mit Vorschlägen und Hinweis, wenn es fehlt oder nicht passt */
+  function signField(q, { id, value, has, set }) {
+    const note = h('small.did-sign-no', { role: 'status' }), signs = h('datalist', { id }), sg = h('input.input', { list: id, maxlength: 160, autocomplete: 'off', placeholder: SIGN_HINT[q.type] });
+    sg.value = value;
+    const check = () => { const v = sg.value.trim(), bad = has() && !SlipSigns.read(q, v); sg.toggleAttribute('aria-invalid', bad && !!v); note.textContent = !bad ? '' : v ? 'Passt nicht zur Aufgabe oder ist die richtige Lösung.' : 'Ohne Zeichen erkennt das Fehlerheft sie nicht.'; };
+    sg.addEventListener('focus', () => signs.replaceChildren(...signChoices(q).map((v) => h('option', { value: v }))));
+    sg.addEventListener('input', () => { set(sg.value.trim()); check(); });
+    check();
+    return { el: h('label.field', h('span', 'Daran erkennt man sie'), sg, note, signs), check };
+  }
+  /** Falsche Antworten einer Quizfrage und ihre Beschriftung */
+  const wrongOf = (q) => q.options.map((o, i) => i).filter((i) => !(q.correct || []).includes(i));
+  const answerLabel = (q, i) => h('span', `${LETTERS[i]}: `, plain(q.options[i]) ? rich('span', q.options[i]) : q.optionImages?.[i] ? 'Bild' : '(noch leer)');
+  /** Sammlung bearbeiten (Umbenennen und Löschen gilt für alle Fragen), dazu Zweck und Erkenntnisse aller Fragen mit Punkten */
+  function didacticPane() {
+    const known = slipList().map((m) => m.text), rows = slipList().map((m, i) => ({ ...m, was: m.text, key: i + 1 })), box = h('div.did-list', { 'data-tour': 'slips.list' });
     const draw = (focus) => {
       box.replaceChildren(...rows.map((r, i) => {
         const el = h('input.input', { value: r.text, maxlength: SLIP_MAX, placeholder: 'z. B. Der größere Nenner ist der größere Bruch', 'aria-label': `Fehlvorstellung ${i + 1}` });
         el.addEventListener('input', () => { r.text = el.value; });
+        el.addEventListener('change', refresh);
         const src = h('input.input', { value: r.source, maxlength: 400, placeholder: 'Fachdidaktische Quelle, am besten mit Link', 'aria-label': `Quelle zu Fehlvorstellung ${i + 1}` }), url = (r.source.match(/https?:\/\/[^\s<>"]+/) || [])[0];
         src.addEventListener('input', () => { r.source = src.value; });
-        return h('div.did-row', el, h('div.did-src', src, url ? h('a.btn.icon.ghost', { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Quelle öffnen', 'aria-label': `Quelle ${i + 1} öffnen` }, icon('arrow-up-right')) : null), h('small.muted', !r.n ? 'noch keine Frage' : r.n === 1 ? 'in 1 Frage' : `in ${r.n} Fragen`),
-          h('button.btn.icon.ghost', { type: 'button', title: 'Fehlvorstellung löschen', 'aria-label': `Fehlvorstellung ${i + 1} löschen`, onclick: () => { rows.splice(i, 1); draw(); } }, icon('trash')));
-      }), h('button.btn', { type: 'button', disabled: rows.length >= 40, onclick: () => { rows.push({ text: '', source: '', n: 0 }); draw(true); } }, icon('plus'), ' Fehlvorstellung'));
-      if (focus) [...box.querySelectorAll('.input')].pop().focus();
+        return h('div.did-row', el, h('div.did-src', src, url ? h('a.btn.icon.ghost', { href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Quelle öffnen', 'aria-label': `Quelle ${i + 1} öffnen` }, icon('arrow-up-right')) : null), r.count = h('small.muted'),
+          h('button.btn.icon.ghost', { type: 'button', title: 'Fehlvorstellung löschen', 'aria-label': `Fehlvorstellung ${i + 1} löschen`, onclick: () => { rows.splice(i, 1); draw(); refresh(); } }, icon('trash')));
+      }), h('button.btn', { type: 'button', disabled: rows.length >= 40, onclick: () => { addRow(''); draw(true); } }, icon('plus'), ' Fehlvorstellung'));
+      if (focus) box.querySelector('.did-row:last-of-type .input').focus();
+      counts();
+    };
+    const addRow = (text) => { const r = { text, source: '', count: h('small.muted'), key: rows.reduce((m, x) => Math.max(m, x.key), known.length) + 1 }; rows.push(r); return r; };
+    // Fragen mit Punkten, zugeklappt mit ihrem Zweck; geändert wird erst mit „Übernehmen“
+    const lines = (v) => v.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    const asks = (pools || [Q()]).flatMap((p, l) => p.map((q, i) => ({ q, no: slideNo(p, i), l }))).filter(({ q }) => isScored(q) && !q.mini)
+      .map((x) => ({ ...x, id: x.q.id, aim: x.q.aim || '', ins: (x.q.insights || []).join('\n'), was: [x.q.aim || '', (x.q.insights || []).join('\n')], sign: x.q.sign || '',
+        picks: (x.q.type === 'quiz' ? x.q.options.map((_, i) => x.q.misconceptions?.[i]) : [x.q.misconceptions?.[0]]).map((v) => rows.find((r) => r.text === v) || null) }));
+    const live = (r) => (r && rows.includes(r) && r.text.trim() ? r : null), chosen = (x) => x.picks.filter(live).length;
+    const picked = (x) => JSON.stringify([x.picks.map((r) => (r && rows.includes(r) ? r.key : 0)), x.sign]);
+    for (const x of asks) x.before = picked(x);
+    /** In wie vielen Fragen steht jede Fehlvorstellung gerade? */
+    function counts() { for (const r of rows) { const n = asks.filter((x) => x.picks.includes(r)).length; r.count.textContent = !n ? 'noch keine Frage' : n === 1 ? 'in 1 Frage' : `in ${n} Fragen`; } }
+    /** Sammlung geändert: Auswahllisten aller Fragen nachziehen */
+    function refresh() { for (const x of asks) x.redraw?.(); counts(); }
+    const ask = (x) => {
+      const small = h('small.muted'), sum = () => { const n = chosen(x); small.textContent = (n ? (n === 1 ? '1 Fehlvorstellung' : `${n} Fehlvorstellungen`) + ' · ' : '') + (x.aim.trim() || 'Noch kein Zweck'); };
+      const area = (key, label, attrs) => { const el = h('textarea.input', { rows: 2, 'aria-label': label, ...attrs }); el.value = x[key]; el.addEventListener('input', () => { x[key] = el.value; sum(); }); return h('label.field', h('span', label), el); };
+      const quiz = x.q.type === 'quiz';
+      const pick = (i, label) => slipPick({ label, items: () => rows.filter(live).map((r) => [r.key, r.text.trim()]), value: () => live(x.picks[i])?.key,
+        set: (k) => { x.picks[i] = rows.find((r) => String(r.key) === String(k)) || null; sum(); counts(); sign?.check(); },
+        add: (v) => { const r = rows.find((y) => slipKey(y.text) === slipKey(v)) || addRow(v); setTimeout(() => { const m = box.closest('.modal'), was = box.offsetHeight; draw(); refresh(); if (m) m.scrollTop += box.offsetHeight - was; }, 300); return r.key; } }); // später: sonst rutscht der Knopf unter dem laufenden Klick weg
+      const sign = quiz ? null : signField(x.q, { id: 'did-signs-' + x.id, value: x.sign, has: () => !!live(x.picks[0]), set: (v) => { x.sign = v; } });
+      const lists = quiz ? wrongOf(x.q).map((i) => [answerLabel(x.q, i), pick(i, `Fehlvorstellung zu Antwort ${LETTERS[i]}`)]) : [[h('span', 'Mögliche Fehlvorstellung'), pick(0, 'Mögliche Fehlvorstellung')]];
+      x.redraw = () => { for (const [, p] of lists) p.redraw(); sum(); sign?.check(); };
+      sum();
+      return h('details.did-q', h('summary', h('span.did-no', String(x.no)), h('span.did-t', h('b', pools ? `${LEVEL_LABELS[x.l]}: ` : '', plain(x.q.title) || '(noch leer)'), small)),
+        area('aim', 'Zweck der Frage', { maxlength: 300, placeholder: 'z. B. Prüft, ob der Unterschied verstanden ist' }),
+        area('ins', 'Was die Antworten zeigen', { maxlength: 660, placeholder: 'Ein Aspekt je Zeile, höchstens 4' }),
+        h('div.did-wrong', quiz ? h('b', 'Mögliche Fehlvorstellungen') : null, lists.map(([name, p]) => h('div.field', name, p)), sign?.el));
     };
     draw();
-    const apply = (close) => {
-      const now = new Map(rows.filter((r) => r.was).map((r) => [r.was, r.text.trim()]));
-      for (const x of slipQs()) { const m = x.misconceptions.map((t) => now.get(t) || ''); if (!m.some(Boolean)) { delete x.misconceptions; delete x.sign; } else x.misconceptions = x.type === 'quiz' || x.type === 'choice' ? m : m.filter(Boolean); }
+    const slips = () => JSON.stringify(rows.map((r) => [r.was || '', r.text.trim(), r.source.trim()])), before = slips();
+    const apply = () => {
+      for (const x of asks) {
+        const q = allQ().find((y) => y.id === x.id); // kann inzwischen ersetzt oder gelöscht sein
+        if (!q) continue;
+        if (x.aim !== x.was[0]) { if (x.aim.trim()) q.aim = x.aim.trim(); else delete q.aim; }
+        if (x.ins !== x.was[1]) { const v = lines(x.ins); if (v.length) q.insights = v; else delete q.insights; }
+      }
+      if (slips() !== before) applySlips();
+      for (const x of asks) {
+        const q = allQ().find((y) => y.id === x.id), quiz = x.q.type === 'quiz';
+        if (!q || picked(x) === x.before || q.type !== x.q.type || (quiz && q.options.length !== x.picks.length)) continue;
+        const m = x.picks.map((r, i) => (quiz && (q.correct || []).includes(i) ? '' : live(r)?.text.trim() || ''));
+        if (m.some(Boolean)) q.misconceptions = m; else delete q.misconceptions;
+        if (!quiz) { if (x.sign && m[0]) q.sign = x.sign; else delete q.sign; }
+      }
+    };
+    const applySlips = () => {
+      const now = new Map(known.map((k) => [k, '']));
+      for (const r of rows) if (r.was) now.set(r.was, r.text.trim());
+      for (const x of slipQs()) { const m = x.misconceptions.map((v) => (now.has(v) ? now.get(v) : v)); if (!m.some(Boolean)) { delete x.misconceptions; delete x.sign; } else x.misconceptions = x.type === 'quiz' || x.type === 'choice' ? m : m.filter(Boolean); }
       const seen = new Map();
       for (const r of rows) { const text = r.text.trim(), source = r.source.trim(); if (text && !seen.has(text)) seen.set(text, { text, ...(source ? { source } : {}) }); }
+      for (const m of survey.misconceptions || []) if (!now.has(m.text) && !seen.has(m.text)) seen.set(m.text, m); // von Mitarbeitenden inzwischen ergänzt
       survey.misconceptions = [...seen.values()];
-      close(); changed({ list: false }); drawInspector();
     };
-    modal((close) => [h('h2', 'Fehlvorstellungen'), h('p.muted', 'Je ein kompakter Satz. Trage sie in den Fragen bei den passenden falschen Antworten ein, wichtige am besten in 2 bis 3 Fragen. Quellen der KI bitte prüfen.'), box,
-      h('div.insp-actions', h('button.btn', { type: 'button', onclick: close }, 'Abbrechen'), h('button.btn.primary', { type: 'button', 'data-tour': 'slips.apply', onclick: () => apply(close) }, 'Übernehmen'))], { wide: true, tour: 'slips' });
+    return { check: () => true, apply, kids: [h('b', 'Fehlvorstellungen'), h('p.muted', 'Je ein kompakter Satz. Ordne sie unten in den Fragen den passenden falschen Antworten zu, wichtige am besten in 2 bis 3 Fragen. Quellen der KI bitte prüfen.'), box,
+      h('b', 'Didaktik der Fragen'), h('p.muted', 'Klappe eine Frage auf: Hier stehen Zweck, Erkenntnisse und die Fehlvorstellungen zu den falschen Antworten.'),
+      h('div.did-asks', { 'data-tour': 'sources.didactic' }, asks.length ? asks.map(ask) : h('p.muted', 'Noch keine Frage mit Punkten.'))] };
   }
   /** Beispiele für das Zeichen und alle falschen Teilantworten zum Auswählen */
   const SIGN_HINT = { gap: '1 → falsches Wort', match: 'Eintrag → falscher Partner', group: 'Karte → falsche Gruppe', ranking: 'zuerst → danach (verdreht)', estimate: 'z. B. 10–20' };
@@ -6934,21 +7053,17 @@ async function editor(id) {
     const kids = [
       area('Zweck der Frage', q.aim || '', { rows: 2, maxlength: 300, placeholder: 'z. B. Prüft, ob der Unterschied verstanden ist' }, (v) => put('aim', v.trim())),
       area('Was die Antworten zeigen', (q.insights || []).join('\n'), { rows: 2, maxlength: 660, placeholder: 'Ein Aspekt je Zeile, höchstens 4' }, (v) => put('insights', lines(v, 4)))];
-    const known = h('datalist', { id: 'did-known' }, slipList().map((m) => h('option', { value: m.text })));
+    const items = () => slipList().map((m) => [m.text, m.text]);
     if (q.type === 'quiz') {
       const box = h('div.did-wrong');
       const rows = () => { // die Antworten können sich inzwischen geändert haben
-        const wrong = q.options.map((o, i) => i).filter((i) => !(q.correct || []).includes(i));
         const sig = JSON.stringify([q.options, q.correct]);
         if (box.dataset.sig === sig) return;
         box.dataset.sig = sig;
-        box.replaceChildren(h('b', 'Mögliche Fehlvorstellungen'), ...wrong.map((i) => {
-          const el = h('input.input', { list: 'did-known', maxlength: SLIP_MAX, autocomplete: 'off', placeholder: 'Leer lassen, wenn keine dahintersteckt', 'aria-label': `Fehlvorstellung zu Antwort ${LETTERS[i]}` });
-          el.value = q.misconceptions?.[i] || '';
-          el.addEventListener('input', () => { const m = q.options.map((_, j) => q.misconceptions?.[j] || ''); m[i] = el.value.trim(); put('misconceptions', m.some(Boolean) ? m : null); save(); });
-          let was = el.value;
-          el.addEventListener('change', () => { keepSlip(was, el.value.trim()); was = el.value.trim(); known.replaceChildren(...slipList().map((m) => h('option', { value: m.text }))); save(); });
-          return h('label.field', h('span', `${LETTERS[i]}: `, plain(q.options[i]) ? rich('span', q.options[i]) : q.optionImages?.[i] ? 'Bild' : '(noch leer)'), el);
+        box.replaceChildren(h('b', 'Mögliche Fehlvorstellungen'), ...wrongOf(q).map((i) => {
+          const el = slipPick({ label: `Fehlvorstellung zu Antwort ${LETTERS[i]}`, items, value: () => q.misconceptions?.[i], add: addSlip,
+            set: (v) => { const m = q.options.map((_, j) => q.misconceptions?.[j] || ''); m[i] = v || ''; put('misconceptions', m.some(Boolean) ? m : null); save(); for (const p of box.querySelectorAll('.did-pick')) if (p !== el) p.redraw(); } });
+          return h('div.field', answerLabel(q, i), el);
         }));
       };
       rows();
@@ -6956,19 +7071,11 @@ async function editor(id) {
       kids.push(box);
     } else {
       // höchstens eine Fehlvorstellung mit einem Zeichen; alle anderen Fehler bleiben ohne Vermutung (slip-signs.js)
-      const note = h('small.did-sign-no', { role: 'status' }), signs = h('datalist', { id: 'did-signs' });
-      const m = h('input.input', { list: 'did-known', maxlength: SLIP_MAX, autocomplete: 'off', placeholder: 'Leer lassen, wenn keine dahintersteckt' }), sg = h('input.input', { list: 'did-signs', maxlength: 160, autocomplete: 'off', placeholder: SIGN_HINT[q.type] });
-      m.value = q.misconceptions?.[0] || ''; sg.value = q.sign || '';
-      const check = () => { const bad = !!q.misconceptions && !SlipSigns.read(q, q.sign); sg.toggleAttribute('aria-invalid', bad && !!q.sign); note.textContent = !bad ? '' : q.sign ? 'Passt nicht zur Aufgabe oder ist die richtige Lösung.' : 'Ohne Zeichen erkennt das Fehlerheft sie nicht.'; };
-      let was = m.value;
-      m.addEventListener('input', () => { put('misconceptions', m.value.trim() ? [m.value.trim()] : null); check(); save(); });
-      m.addEventListener('change', () => { keepSlip(was, m.value.trim()); was = m.value.trim(); known.replaceChildren(...slipList().map((x) => h('option', { value: x.text }))); save(); });
-      sg.addEventListener('focus', () => signs.replaceChildren(...signChoices(q).map((value) => h('option', { value }))));
-      sg.addEventListener('input', () => { put('sign', sg.value.trim()); check(); save(); });
-      check();
-      kids.push(h('div.did-wrong', h('label.field', h('span', 'Mögliche Fehlvorstellung'), m), h('label.field', h('span', 'Daran erkennt man sie'), sg, note), signs));
+      const sign = signField(q, { id: 'did-signs', value: q.sign || '', has: () => !!q.misconceptions, set: (v) => { put('sign', v); save(); } });
+      const m = slipPick({ label: 'Mögliche Fehlvorstellung', items, value: () => q.misconceptions?.[0], add: addSlip, set: (v) => { put('misconceptions', v ? [v] : null); sign.check(); save(); } });
+      kids.push(h('div.did-wrong', h('div.field', h('span', 'Mögliche Fehlvorstellung'), m), sign.el));
     }
-    kids.push(known, h('button.btn.did-all', { type: 'button', onclick: slipsDialog }, icon('list'), ' Sammlung der Fehlvorstellungen'),
+    kids.push(h('button.btn.did-all', { type: 'button', onclick: () => sourcesDialog('didactic') }, icon('list'), ' Sammlung der Fehlvorstellungen'),
       h('p.muted.ed-note', 'Steht dieselbe Fehlvorstellung in 2 bis 3 Fragen, erkennt das Fehlerheft sie zuverlässiger. Ist es eingeschaltet, sehen die Teilnehmenden am Ende ihre eigenen, sonst siehst nur du sie.'));
     const n = (q.misconceptions || []).filter(Boolean).length, el = sec('didactic', [icon('target'), ' Didaktik'], q.aim ? plain(q.aim).slice(0, 40) + (q.aim.length > 40 ? ' …' : '') : n ? (n === 1 ? '1 Fehlvorstellung' : `${n} Fehlvorstellungen`) : 'Zweck und Fehlvorstellungen', kids);
     return el;
@@ -7643,7 +7750,7 @@ async function editor(id) {
         headIn.addEventListener('change', () => { if (!q.title) { q.title = headIn.value = 'Quellen'; changed({ list: false }); } });
         parts.push(q.srcPart ? null : h('label.field', h('span', 'Überschrift der Quellenfolie'), headIn),
           h('div.field', h('p.muted', { style: { margin: 0 } }, q.srcPart ? 'Diese Folie entsteht von selbst, weil die Quellenliste lang ist. Überschrift und Aussehen folgen der ersten Quellenfolie.' : 'Zeigt alle Bilder mit Bildnachweis und deine weiteren Quellen.'),
-            h('button.btn', { type: 'button', onclick: sourcesDialog }, icon('book'), ' Quellen bearbeiten')));
+            h('button.btn', { type: 'button', onclick: () => sourcesDialog() }, icon('book'), ' Quellen bearbeiten')));
       } else if (q.layout === 'quote') parts.push(textArea());
       else {
         // Text als Fließtext (ein Feld) oder als Liste (ein Feld je Punkt); Liste ist vorgewählt, wenn der Text nur aus einer Liste besteht
@@ -8471,10 +8578,13 @@ function arrangeQuizOptions(items) {
 /** Fehlvorstellungen einer KI-Antwort nur mit Quelle übernehmen (wie ki.sourcedOnly), in den Fragen steht danach der Text. Gibt die Zahl der entfernten zurück */
 function aiSourced({ data, items }) {
   const all = Array.isArray(data.misconceptions) ? data.misconceptions : [], by = new Map(), gone = new Set();
-  const good = all.filter((x) => x && typeof x.text === 'string' && x.text.trim() && String(x.source || '').trim().length >= 12 && !/[<>]/.test(x.source));
-  for (const x of good) { by.set(x.text.trim(), x.text.trim()); if (x.id != null) by.set(String(x.id).trim(), x.text.trim()); }
-  for (const x of all) if (!good.includes(x)) gone.add(String(x?.id ?? x?.text ?? x));
-  for (const q of items) if (q && q.misconceptions != null) q.misconceptions = [].concat(q.misconceptions).map((t) => { const k = String(t || '').trim(); if (k && !by.has(k)) gone.add(k); return by.get(k) || ''; });
+  const key = (t) => String(t ?? '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '');
+  const real = (v) => { const s = String(v || '').trim(); return s.length >= 12 && /[a-zäöü]{3}/i.test(s) && !/[<>]|^(unbekannt|keine?|eigene|erfahrung|allgemein|ki\b)/i.test(s); };
+  const good = all.filter((x) => x && typeof x.text === 'string' && x.text.trim() && real(x.source));
+  for (const x of good) { by.set(key(x.text), x.text.trim()); if (x.id != null) by.set(key(x.id), x.text.trim()); }
+  for (const x of all) if (!good.includes(x)) gone.add(key(x?.id ?? x?.text ?? x));
+  for (const q of items) if (q && q.fehlvorstellungen) { q.misconceptions ??= q.fehlvorstellungen; delete q.fehlvorstellungen; }
+  for (const q of items) if (q && q.misconceptions != null) q.misconceptions = [].concat(q.misconceptions).map((t) => { const k = key(t && typeof t === 'object' ? t.id ?? t.text : t); if (k && !by.has(k)) gone.add(k); return by.get(k) || ''; });
   data.misconceptions = good.map(({ text, source }) => ({ text, source }));
   return gone.size;
 }
@@ -8499,6 +8609,8 @@ function aiQualityHints(items) {
     return !!q.pairs && Math.max(size(q.pairs), size(q.options)) > 6;
   }).length;
   if (over) hints.push(`Zu viele Karten in ${over} Aufgaben: Zuordnen hat höchstens 6 Paare, Gruppieren 4 Gruppen und 8 Karten. Der Rest fällt weg.`);
+  const unsigned = items.filter((q) => q && SlipSigns.TYPES.includes(q.type) && [].concat(q.misconceptions || []).some(Boolean) && !SlipSigns.read(q, q.sign)).length;
+  if (unsigned) hints.push(unsigned === 1 ? 'Bei 1 Aufgabe fehlt das Zeichen, an dem man die Fehlvorstellung erkennt. Du kannst es im Editor unter „Didaktik“ ergänzen.' : `Bei ${unsigned} Aufgaben fehlt das Zeichen, an dem man die Fehlvorstellung erkennt. Du kannst es im Editor unter „Didaktik“ ergänzen.`);
   if (bare) hints.push(`Bei ${bare} von ${quiz.length} Quizfragen fehlt der didaktische Zweck.`);
   return hints;
 }
@@ -9355,7 +9467,7 @@ function renderPace(st, root, ctl, code, bigQr, sourcesBtn) {
     h('footer', h('button.btn', { onclick: () => go('#/') }, 'Zur Übersicht'), sourcesBtn?.(st) || null,
       lobby ? h('button.btn.primary.big', { disabled: !online, onclick: () => ctl('teamStart') }, 'Teams starten') : null,
       !lobby && !ended && st.world && !st.paceAvg ? h('button.btn',{onclick:()=>ctl('event',{kind:'secondChance',cancel:!!st.chancePending})},st.chancePending?[icon('reset'), ' Vorgemerkt', icon('close')]:[icon('reset'), ' Zweite Chance']) : null,
-      st.test ? testEnd(st, ctl) : ended ? null : h('button.btn', { onclick: async () => { if (await confirmBox('Sitzung für alle beenden?', 'Beenden')) ctl('end'); } }, 'Beenden'))));
+      st.test ? testEnd(st, ctl) : ended ? null : h('button.btn', { onclick: async () => { if (await confirmBox(endAsk(), 'Beenden')) ctl('end'); } }, 'Beenden'))));
   root.replaceChildren(board);
 }
 
@@ -9453,7 +9565,7 @@ async function present(code, deck = null) {
     if (thanks) {
       if (!thanks.contains(finalPdf)) {
         thanks.append(finalPdf);
-        if (window.LocalWork) thanks.append(h('p.final-note', 'Nur bis zum Verlassen dieser Ansicht verfügbar.'));
+        if (window.LocalWork || st.gone) thanks.append(h('p.final-note', 'Nur bis zum Verlassen dieser Ansicht verfügbar.'));
       }
     } else actions.append(finalPdf);
     if (!window.LocalWork) actions.append(exportButtons(report)[1]);
@@ -10441,7 +10553,7 @@ async function present(code, deck = null) {
       [icon(audio.muted ? 'mute' : 'volume'), 'Musik & Töne (M = stumm)', () => audioPanel(more)],
       [icon('fullscreen'), 'Vollbild (F)', toggleFs],
       ...(isQ && q.type !== 'content' && q.type !== 'video' ? [null, [icon('reset'), 'Antworten zurücksetzen', async () => { if (await confirmBox('Antworten dieser Frage löschen?', 'Zurücksetzen')) ctl('reset'); }]] : []),
-      ...(ended ? [] : [null, [icon('stop'), 'Sitzung beenden', async () => { if (await confirmBox('Sitzung für alle beenden?', 'Beenden')) ctl('end'); }, true]]),
+      ...(ended ? [] : [null, [icon('stop'), 'Sitzung beenden', async () => { if (await confirmBox(endAsk(), 'Beenden')) ctl('end'); }, true]]),
     ]);
     return more;
   }
@@ -10757,6 +10869,11 @@ async function present(code, deck = null) {
     P.prev = P.st;
     P.st = st;
     if (window.LocalWork && st.phase === 'ended') { LocalWork.ended(code); stream.close(); }
+    if (st.gone) { // Organisation ohne Speicherung: Dieser Stand ist der letzte
+      stream.close(); holdPage();
+      errKeep(`/api/sessions/${code}/errors`, st.finalErrors);
+      if (!st.game) toast('Auf dem Server ist nichts mehr gespeichert. Lade die Ergebnisse herunter, bevor du diese Ansicht verlässt.', 'ok');
+    } else if (endNext === code) { endNext = ''; ctl('end'); }
     if (navMoved(P.prev, st)) P.pend = 0; // Antwort des Servers auf Vor/Zurück ist da
     if (P.nav === st.index) P.nav = null;
     render();
@@ -10852,10 +10969,11 @@ async function remote(code, key) {
       canToggle && st.mode !== 'self' ? h('button.btn', { onclick: () => ctl(st.phase === 'open' ? 'close' : 'open') }, ...(st.phase === 'open' ? [icon('lock'), ' Schließen'] : [icon('unlock'), ' Öffnen'])) : null,
       q && q.type !== 'content' && st.phase !== 'ended' ? h('button.btn', { onclick: () => ctl('results') }, ...(st.showResults ? [icon('eyeOff'), ' Verbergen'] : [icon('eye'), ' Zeigen'])) : null,
       st.hasQuiz && st.phase !== 'ended' ? h('button.btn' + (st.leaderboard ? '.primary' : ''), { onclick: () => ctl('leaderboard') }, icon('trophy')) : null,
-      st.phase !== 'ended' ? h('button.btn.danger', { onclick: async () => { if (await confirmBox('Sitzung für alle beenden?', 'Beenden')) ctl('end'); } }, 'Beenden') : key ? null : h('button.btn', { onclick: () => go(homeHash()) }, 'Zur Übersicht'));
+      st.phase !== 'ended' ? h('button.btn.danger', { onclick: async () => { if (await confirmBox(endAsk(), 'Beenden')) ctl('end'); } }, 'Beenden') : key ? null : h('button.btn', { onclick: () => go(homeHash()) }, 'Zur Übersicht'));
   }
   const stream = liveStream(`/api/sessions/${code}/stream${key ? '?key=' + encodeURIComponent(key) : ''}`, (st) => {
     if (st.react || st.w || st.w2 || st.arcadeFrame) return;
+    if (st.gone) stream.close();
     syncClock(st.now);
     P.prev = P.st;
     P.st = st;
@@ -12237,20 +12355,37 @@ async function orgPanel(box, oid, opts = {}) {
       toggle('join', 'Beitreten nur aus diesen Netzen', 'Strengste Stufe: ‹Schülerinnen und Schüler› treten Sitzungen dieser Organisation nur dort bei. Übungen im eigenen Tempo gehen dann zu Hause nicht.', 'org.netjoin', 'Beitreten geht jetzt nur noch aus diesen Netzen.', 'Beitreten geht wieder von überall.'),
       err);
   }
-  /** Datenschutz: Fehlerheft erlauben (ändern nur Admins, die Leitung sieht den Stand) */
+  /** Datenschutz: Speicherdauer und Fehlerheft (ändern nur Admins, die Leitung sieht den Stand) */
   function dataBox() {
     const err = h('div.error-msg', { role: 'alert' });
     const set = async (e) => {
       const el = e.target, on = el.checked;
       err.textContent = '';
-      if (!on && !await confirmBox(`Fehlerheft für „${o.name}“ abschalten? In laufenden Sitzungen und Tabellen-Spielen der Mitglieder endet es sofort, gesammelte Fehler werden gelöscht. Übersichten ohne Namen in beendeten Sitzungen verschwinden spätestens nach 24 Stunden.`, 'Abschalten')) { el.checked = true; return; }
+      if (!on && !await confirmBox(`Fehlerheft für „${o.name}“ abschalten? In laufenden Sitzungen und Tabellen-Spielen der Mitglieder endet es sofort, gesammelte Fehler werden gelöscht. Übersichten ohne Namen in beendeten Sitzungen verschwinden mit deren Ergebnissen.`, 'Abschalten')) { el.checked = true; return; }
       try {
         changed(await api('/api/orgs/' + o.id, { method: 'PUT', body: { errors: on } }));
         toast(on ? 'Fehlerheft ist wieder erlaubt.' : 'Fehlerheft ist abgeschaltet.', 'ok');
         try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
       } catch (x) { el.checked = !on; err.textContent = x.message; }
     };
+    const setKeep = async (e) => {
+      const el = e.target, d = Number(el.value);
+      err.textContent = '';
+      if (d < o.keep && !await confirmBox(d ? `Ergebnisse für „${o.name}“ nur noch ${keepSpan(d)} speichern? Was älter ist, wird sofort endgültig gelöscht.`
+        : `Ergebnisse für „${o.name}“ nicht mehr speichern? Alle gespeicherten Ergebnisse und beendeten Tabellen-Spiele der Mitglieder werden sofort endgültig gelöscht.`, d ? 'Verkürzen' : 'Nicht speichern')) { el.value = String(o.keep); return; }
+      try {
+        changed(await api('/api/orgs/' + o.id, { method: 'PUT', body: { keep: d } }));
+        toast(d ? `Ergebnisse bleiben jetzt ${keepSpan(d)}.` : 'Ergebnisse werden nicht mehr gespeichert.', 'ok');
+        try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
+      } catch (x) { el.value = String(o.keep); err.textContent = x.message; }
+    };
     return h('div.org-net',
+      h('div.org-keep',
+        h('label', { 'data-tour': 'org.keep' }, h('b', 'Ergebnisse speichern'), h('select.input', { name: 'orgKeep', disabled: !admin, onchange: setKeep },
+          o.keepChoices.map((v, i, all) => h('option', { value: String(v), selected: v === o.keep }, (v ? keepSpan(v) : 'Nicht speichern') + (i === all.length - 1 ? ' (Standard)' : ''))))),
+        h('small', 'So lange bleiben Ergebnisse von Sitzungen und Tabellen-Spielen nach dem Ende auf dem Server. Danach werden sie automatisch gelöscht. Länger als der Standard geht nicht, den legt der Server fest.'),
+        h('small', 'Bei „Nicht speichern“ löscht der Server alles sofort beim Ende. Nur wer die Sitzung oder das Tabellen-Spiel dann offen hat, sieht die Ergebnisse noch, bis die Seite geschlossen wird. Während der Sitzung liegen die Antworten weiterhin auf dem Server.'),
+        admin ? null : h('small', 'Ändern können das nur Admins.')),
       h('label.org-switch', { 'data-tour': 'org.errors' },
         h('input', { type: 'checkbox', name: 'orgErrors', checked: o.errors, disabled: !admin, onchange: set }),
         h('span', h('b', 'Fehlerheft erlauben'), h('small', 'Mitglieder können es beim Start einer Sitzung oder eines Tabellen-Spiels einschalten. Abgeschaltet fehlt der Schalter, und niemand sammelt Fehler einzelner Personen. Das gilt auch für Gast-Sitzungen dieser Organisation. Fehlvorstellungen in Fragen lassen sich weiterhin anlegen, von Hand oder mit KI.'),

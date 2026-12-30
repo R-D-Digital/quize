@@ -30,6 +30,7 @@
  *   logo?: { file: Bild in data/media, at, by: wer die Rechte am Bild bestätigt hat } (steht beim Laden neben dem QuizE-Logo),
  *   net?: { ips: ['192.0.2.0/24', …], login: Anmelden nur von dort, join: Beitreten zu Sitzungen nur von dort, at, by },
  *   noErrors?: true (Fehlerheft abgeschaltet: Mitglieder und Gäste können es nicht einschalten; nur Admins ändern das; fehlt = erlaubt),
+ *   keep?: 0 | 1 | 7 | … (Tage, die Ergebnisse nach dem Ende bleiben, siehe KEEP_DAYS; 0 = nichts speichern; nur Admins ändern es; fehlt = serverDays, länger geht nie),
  *   guest?: { h: Hash des Schlüssels, hint?: 'ab***yz', v: Stand, at }, guestIps?: ['192.0.2.1', '2001:db8::/64'],
  *   guestCap?: Obergrenze (nur Admins; fehlt = GUEST_CAP), guestMax?: eigene Grenze (fehlt = Obergrenze) } }
  */
@@ -37,6 +38,9 @@ const crypto = require('crypto');
 const Langs = require('./lang');
 
 const MAX_ORGS = 200;
+const KEEP_DAYS = [0, 1, 2, 7, 14, 30]; // Auswahl für die Speicherdauer der Ergebnisse
+/** Speicherdauer des Servers in Tagen (config.resultDays, sonst 2): zugleich Standard und Obergrenze für alle Organisationen */
+const serverDays = (config) => (Number.isInteger(config.resultDays) && config.resultDays >= 0 && config.resultDays <= 30 ? config.resultDays : 2);
 const MAX_LOGO = 1024 * 1024;
 const GUEST_CAP = 5, GUEST_TOP = 50; // gleichzeitige Gast-Sitzungen je Organisation: ohne Angabe, höchstens einstellbar
 /** Vorgabefarben neuer Organisationen, reihum; Admins können jede andere wählen */
@@ -98,6 +102,10 @@ module.exports = function orgs(app) {
   const langFor = (tid) => only(Object.values(db).filter((o) => o.members[tid])) || platformLang();
   /** Fehlerheft abgeschaltet? Es genügt eine Organisation des Kontos; bei Gast-Sitzungen (oid) zählt nur deren Organisation */
   const errorsOff = (tid, oid = null) => (oid ? !!get(oid)?.noErrors : Object.values(db).some((o) => o.noErrors && o.members[tid]));
+  const keepMax = () => serverDays(config), keepChoices = () => [...KEEP_DAYS.filter((d) => d < keepMax()), keepMax()];
+  const keepOf = (o) => (KEEP_DAYS.includes(o.keep) ? Math.min(o.keep, keepMax()) : keepMax());
+  /** So viele Tage bleiben Ergebnisse eines Kontos nach dem Ende (0 = nicht speichern). Bei mehreren Organisationen gilt die kürzeste Dauer */
+  const keepDays = (tid) => { const l = Object.values(db).filter((o) => o.members[tid]).map(keepOf); return l.length ? Math.min(...l) : keepMax(); };
   /** Haben a und b eine Organisation gemeinsam? */
   const share = (a, b) => Object.values(db).some((o) => o.members[a] && o.members[b]);
   const byCode = (code) => { const c = String(code || '').toUpperCase(); return c ? Object.values(db).find((o) => o.code && safeEqual(o.code, c)) || null : null; };
@@ -223,7 +231,7 @@ module.exports = function orgs(app) {
   /** Kurzfassung; Einladungs-Code und -Link nur für Admins und Leitungen dieser Organisation */
   const summary = (o, me, req) => {
     const ids = Object.keys(o.members).filter((tid) => teachers()[tid]);
-    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), errors: !o.noErrors, count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
+    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), errors: !o.noErrors, keep: keepOf(o), keepChoices: keepChoices(), count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
       ...(o.logo ? { logo: o.logo.file } : {}), ...(me.admin ? { color: o.color } : {}),
       lead: o.members[me.id] === 'lead', member: !!o.members[me.id], isDefault: config.defaultOrg === o.id,
       ...(req && canManage(me, o) ? { code: o.code, inviteUrl: inviteUrl(req, o), guestKey: !!o.guest, guestLimit: guestLimit(o.id), guestUrl: o.guest ? app.guestUrl(req, guestQr(o)) : null } : {}) };
@@ -292,11 +300,12 @@ module.exports = function orgs(app) {
   route('PUT', '/api/orgs/:id', auth((req, res, { teacher, params, body }) => {
     const o = managed(res, teacher, params.id);
     if (!o) return;
-    if ((body.isDefault != null || body.color != null || body.type != null || body.lang != null || body.errors != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
+    if ((body.isDefault != null || body.color != null || body.type != null || body.lang != null || body.errors != null || body.keep != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
     if (body.color != null && !/^#[0-9a-f]{6}$/i.test(body.color)) return send(res, 400, { error: 'Ungültige Farbe.' });
     if (body.type != null && !Object.hasOwn(KINDS, body.type)) return send(res, 400, { error: 'Unbekannte Art der Organisation.' });
     if (body.lang != null && !Langs.known(body.lang)) return send(res, 400, { error: 'Diese Sprache gibt es nicht.' });
     if (body.errors != null && typeof body.errors !== 'boolean') return send(res, 400, { error: 'Ungültige Angabe.' });
+    if (body.keep != null && !keepChoices().includes(body.keep)) return send(res, 400, { error: body.keep > keepMax() ? 'So lange speichert dieser Server keine Ergebnisse.' : 'Ungültige Angabe.' });
     if (body.name != null) {
       const name = cleanName(body.name);
       if (!name) return send(res, 400, { error: 'Bitte einen Namen angeben.' });
@@ -310,9 +319,15 @@ module.exports = function orgs(app) {
       if (body.errors) delete o.noErrors; else o.noErrors = true;
       konten.note(teacher.name, `Fehlerheft ${body.errors ? 'erlaubt' : 'abgeschaltet'}`, { oid: o.id });
     }
+    const shorter = body.keep != null && body.keep < keepOf(o);
+    if (body.keep != null && body.keep !== keepOf(o)) {
+      if (body.keep === keepMax()) delete o.keep; else o.keep = body.keep;
+      konten.note(teacher.name, body.keep ? `Speicherdauer der Ergebnisse: ${body.keep} ${body.keep === 1 ? 'Tag' : 'Tage'}` : 'Ergebnisse werden nicht mehr gespeichert', { oid: o.id });
+    }
     if (body.isDefault != null) { config.defaultOrg = body.isDefault ? o.id : config.defaultOrg === o.id ? null : config.defaultOrg; app.saveConfig(); }
     save();
     if (body.errors === false) app.dropErrors();
+    if (shorter) app.trimResults(); // gilt auch für schon Gespeichertes; länger gilt nur für Neues
     send(res, 200, detail(req, o, teacher));
   }), { limit: 4096 });
   route('DELETE', '/api/orgs/:id', adminOnly((req, res, { teacher, params }) => {
@@ -468,5 +483,5 @@ module.exports = function orgs(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { errorsOff, typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
+  return { errorsOff, keepDays, typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
 };

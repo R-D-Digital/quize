@@ -164,7 +164,7 @@ function lgHome() {
       h('h2.lg-h', lg.levels ? 'Stufen' : 'Quizze'),
       lg.levels ? h('div.lg-lvs', tiles) : h('div.lg-qs', lgSurveyRows(lg.tiers[0].lv)),
       lg.levels ? h('p.lg-note', '⬆ Startest du ein Quiz in einer höheren Stufe, kommst du sofort in deren Tabelle. Leichtere Stufen zählen dort weiter mit, je Stufe Abstand halb so viel: 50 %, 25 %, 12,5 %.') : null,
-      h('p.keep-warn', icon('warning'), h('span', 'Nach dem Ende bleibt dein Ergebnis nur 2 Tage gespeichert, dann wird es gelöscht.'))));
+      h('p.keep-warn', icon('warning'), h('span', lgDays(lg) ? `Nach dem Ende bleibt dein Ergebnis nur ${lgDays(lg) === 1 ? '24 Stunden' : `${lgDays(lg)} Tage`} gespeichert, dann wird es gelöscht.` : 'Dein Ergebnis wird nicht gespeichert. Du siehst es nur, wenn du das Spiel am Ende offen hast.'))));
   });
 }
 
@@ -257,6 +257,8 @@ function lgSwipe(pages) {
   view.addEventListener('scroll', () => { clearTimeout(end); end = setTimeout(() => mark(Math.round(view.scrollLeft / (view.clientWidth || 1))), 90); }, { passive: true });
   return [bar, view];
 }
+/** So viele Tage bleibt das Ergebnis nach dem Ende (ältere Server schicken nichts: 2) */
+const lgDays = (x) => x?.keepDays ?? 2;
 /** Frist und „Vom Gerät entfernen“ stehen auf Knopfdruck in einem Blatt */
 function lgKeepSheet() {
   const bg = h('div.sheet-bg'), close = () => bg.remove(), g = me;
@@ -291,7 +293,7 @@ function lgEnded() {
         h('div.lg-fin-t', rich('small', lg.title), h('h2', won ? 'Gewonnen!' : tb ? `${lgN(tb.score)} Punkte` : 'Das Tabellen-Spiel ist vorbei'),
           won || !tb ? h('p', tb ? `${lgN(tb.score)} Punkte` : 'Du hast kein Ergebnis abgegeben.') : null),
         h('div.lg-fin-b', h('button.btn.primary', { type: 'button', onclick: () => leave('') }, 'Neuer Code'),
-          lg.keepUntil && !EMBED ? h('button.lg-keep', { type: 'button', onclick: lgKeepSheet }, icon('hourglass'), h('span', `Wird am ${lgWhenGone(lg.keepUntil)} gelöscht`), icon('next')) : null)),
+          lg.keepUntil && !EMBED ? h('button.lg-keep', { type: 'button', onclick: lgKeepSheet }, icon('hourglass'), h('span', `Wird am ${lgWhenGone(lg.keepUntil)} gelöscht`), icon('next')) : goneNote())),
       pages.length ? h('section.lg-board.lg-fin-l', { style: vars }, lgSwipe(pages)) : null));
   })) {
     if (medal) { confetti({ count: tb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
@@ -305,8 +307,8 @@ function lgEnded() {
  * Teilnahme für sich (Code, Titel, zufällige Zugangsdaten, kein Name), auch wenn es zwischendurch in einer anderen Sitzung war.
  * Dasselbe gilt für laufende Sitzungen (live: true), aber nur bis zu deren Ende und höchstens 2 Tage nach dem Beitritt.
  * Gelöscht wird ein Eintrag, sobald der Server ihn nicht mehr kennt, ein Tabellen-Spiel sonst spätestens LG_STORE nach dem letzten Kontakt
- * (längste Spielzeit + Aufbewahrung, siehe MAX_MIN und KEEP_MS in league.js auf dem Server). */
-const LG_GAMES = 'ms:games', LG_KEEP = 2 * 864e5, LG_STORE = 32 * 864e5, LG_LIVE = 2 * 864e5;
+ * (längste Spielzeit + längste Aufbewahrung, siehe MAX_MIN in league.js und KEEP_DAYS in orgs.js auf dem Server). */
+const LG_GAMES = 'ms:games', LG_STORE = 62 * 864e5, LG_LIVE = 2 * 864e5;
 /** In der App sieht jedes Profil nur seine Einträge, ein Gast nur die seit seiner Auswahl */
 const lgWho = () => (appPlayer ? appPlayer.id || 'gast:' + (appPlayer.since || 0) : '');
 const lgStored = () => { const l = store.get(LG_GAMES, []); return Array.isArray(l) ? l.filter((g) => g && g.pid && g.until > Date.now()) : []; };
@@ -318,7 +320,7 @@ const lgForget = (g) => { if (g && lgStored().some((x) => lgSame(x, g))) lgWrite
 function lgKeep(g, info) {
   const all = lgStored(), old = all.find((x) => lgSame(x, g)), live = !info.league, now = Date.now();
   const over = !!info.over, ends = live ? 0 : info.endsAt || old?.endsAt || now, until = live ? old?.until || now + LG_LIVE : now + LG_STORE;
-  const next = { code: g.code, pid: g.pid, token: g.token, origin: g.origin, who: lgWho(), title: info.title || old?.title || '', over, endsAt: ends, keep: live ? until : info.keepUntil || ends + LG_KEEP, until, ...(live ? { live, key: g.key } : {}) };
+  const next = { code: g.code, pid: g.pid, token: g.token, origin: g.origin, who: lgWho(), title: info.title || old?.title || '', over, endsAt: ends, keep: live ? until : info.keepUntil || ends + lgDays(info) * 864e5, until, ...(live ? { live, key: g.key } : {}) };
   const same = old && ['title', 'over', 'endsAt', 'keep'].every((k) => old[k] === next[k]) && next.until - old.until < 36e5;
   if (!same) lgWrite(old ? all.map((x) => (x === old ? next : x)) : [...all, next]);
   return next;
@@ -328,7 +330,8 @@ function lgKeep(g, info) {
 function lgSync(st) {
   if (EMBED || PREVIEW || !me?.token || !me.origin) return;
   if (!st.lg) { if (st.phase === 'ended') lgForget(me); return; }
-  const g = lgKeep(me, { league: true, title: st.lg.title, endsAt: st.lg.endsAt, over: st.lg.ended, keepUntil: st.lg.keepUntil });
+  if (st.ephemeral) return lgForget(me); // beendet und nirgends gespeichert
+  const g = lgKeep(me, { league: true, title: st.lg.title, endsAt: st.lg.endsAt, over: st.lg.ended, keepUntil: st.lg.keepUntil, keepDays: st.lg.keepDays });
   if (g.over) return;
   const cur = store.get(SKEY);
   if (!cur || (lgSame(cur, g) && g.until - cur.until > 36e5)) store.set(SKEY, lgResume(g));

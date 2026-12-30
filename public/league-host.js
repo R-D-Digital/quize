@@ -239,7 +239,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
         h('p.muted.lg-hint.lg-hint-top', 'Gilt für die Tabellen am Beamer, die Stufenwahl auf den Handys und alle Quizze dieses Spiels.'),
         mapsRow(maps, (v) => { maps = v; }),
         tourMark('lg.style', lgStylePicker({ theme: style.theme || 'violett', design: style.design }, (c) => { styleTouched = true; Object.assign(style, c); })),
-        h('p.keep-warn', icon('warning'), h('span', 'Nach dem Ende bleiben die Ergebnisse nur 2 Tage gespeichert, dann werden sie endgültig gelöscht.')));
+        h('p.keep-warn', icon('warning'), h('span', keepDays() ? `Nach dem Ende bleiben die Ergebnisse nur ${keepSpan()} gespeichert, dann werden sie endgültig gelöscht.` : 'Die Ergebnisse werden nicht gespeichert. Nach dem Ende sieht sie nur, wer das Spiel dann offen hat.')));
       drawHead(); drawFoot();
     }
     body.classList.remove('sd-in'); void body.offsetWidth; body.classList.add('sd-in');
@@ -302,18 +302,17 @@ async function leagueHost(code) {
   }
   const ctl = (action, extra = {}) => api(`/api/leagues/${code}/control`, { body: { action, ...extra } }).catch((e) => { toast(e.message, 'error'); throw e; });
   function menu() {
-    const ended = st && st.phase === 'ended';
+    const ended = st && st.phase === 'ended', gone = !!st?.gone; // gone: Der Server hat das Spiel nicht mehr
     return [
-      [icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog],
-      [icon('palette'), 'Design ändern …', styleDialog],
-      ...(st && st.errors ? [[icon('clipboard-list'), 'Fehlerheft ansehen', () => { rView = 'errors'; setMode('report'); }], [icon('close'), 'Fehlerheft ausschalten …', async () => { if (await confirmBox('Fehlerheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Fehlerheft ausgeschaltet und gelöscht', 'ok'); } }]]
+      ...(gone ? [] : [[icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog], [icon('palette'), 'Design ändern …', styleDialog]]),
+      ...(st && st.errors ? [[icon('clipboard-list'), 'Fehlerheft ansehen', () => { rView = 'errors'; setMode('report'); }], ...(gone ? [] : [[icon('close'), 'Fehlerheft ausschalten …', async () => { if (await confirmBox('Fehlerheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Fehlerheft ausgeschaltet und gelöscht', 'ok'); } }]])]
         : st && !ended && !st.errorsOff ? [[icon('clipboard-list'), 'Fehlerheft einschalten', async () => { await ctl('errors', { on: true }); toast('Fehlerheft ist an. Es zählt, was ab jetzt beantwortet wird.', 'ok'); }]] : []),
-      [icon('qr'), 'QR-Code groß', bigQr],
+      ...(gone ? [] : [[icon('qr'), 'QR-Code groß', bigQr]]),
       [icon('fullscreen'), 'Vollbild', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }],
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
-      null,
+      ...(gone ? [] : [null,
       ended ? [icon('trash'), 'Auswertung jetzt löschen', async () => { if (await confirmBox('Tabellen und Auswertung jetzt endgültig löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.')) { await ctl('delete'); go(homeHash()); } }, true]
-        : ['■', 'Beenden', async () => { if (await confirmBox('Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung bleibt nur 2 Tage.', 'Beenden')) ctl('end'); }, true],
+        : ['■', 'Beenden', async () => { if (await confirmBox((st?.keepDays ?? 2) ? `Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung bleibt nur ${keepSpan(st?.keepDays ?? 2)}.` : 'Tabellen-Spiel jetzt beenden? Angefangene Quizze zählen dann nicht mehr. Die Auswertung wird nicht gespeichert. Du siehst sie, bis du diese Ansicht verlässt.', 'Beenden')) ctl('end'); }, true]]),
     ];
   }
   function timeDialog() {
@@ -352,7 +351,7 @@ async function leagueHost(code) {
   // ---- Uhr
   function tickClock() {
     if (!st) return;
-    if (st.phase === 'ended') { clock.replaceChildren(icon('flag'), ' Beendet'); clock.title = `Auswertung bis ${lgWhen(st.keepUntil)}`; clock.classList.remove('low'); return; }
+    if (st.phase === 'ended') { clock.replaceChildren(icon('flag'), ' Beendet'); clock.title = st.gone ? '' : `Auswertung bis ${lgWhen(st.keepUntil)}`; clock.classList.remove('low'); return; }
     const left = st.endsAt - serverTime();
     clock.replaceChildren(icon('hourglass'), h('b', lgLeft(left)));
     clock.title = `Endet ${lgWhen(st.endsAt)}`;
@@ -843,7 +842,7 @@ async function leagueHost(code) {
   function personErrors(pid) {
     if (!st.errors) return null;
     const box = h('section.lg-pd-err', h('h3', 'Fehlerheft'), h('p.muted', 'Wird geladen …'));
-    api(`/api/leagues/${code}/errors?pid=${encodeURIComponent(pid)}`).then((r) => box.lastChild.replaceWith(errPerson(r, st.levels)), (e) => { box.lastChild.textContent = e.message; });
+    errGet(`/api/leagues/${code}/errors?pid=${encodeURIComponent(pid)}`).then((r) => box.lastChild.replaceWith(errPerson(r, st.levels)), (e) => { box.lastChild.textContent = e.message; });
     return box;
   }
   function playerDialog(pid) {
@@ -892,13 +891,15 @@ async function leagueHost(code) {
     const first = !st;
     const prevPhase = st && st.phase;
     st = s;
+    if (s.gone) { stream.close(); holdPage(); errKeep(`/api/leagues/${code}/errors`, s.finalErrors); } // Dieser Stand ist der letzte
+    else if (endNext === code) { endNext = ''; ctl('end').catch(() => {}); }
     applyAccent(root, s.theme, s.design || null);
     titleEl.replaceChildren(h('b', plain(s.title)));
     const on = s.players.filter((p) => p.online).length;
     people.replaceChildren(icon('people'), h('b', String(s.players.length)), on ? h('small', ` · ${on} online`) : null);
     root.classList.toggle('ended', s.phase === 'ended');
     keepBar.hidden = s.phase !== 'ended';
-    if (!keepBar.hidden) keepText.textContent = `Alle Ergebnisse werden am ${lgWhen(s.keepUntil)} endgültig gelöscht. Sichere sie vorher als Excel-Tabelle.`;
+    if (!keepBar.hidden) keepText.textContent = s.gone ? 'Auf dem Server ist nichts mehr gespeichert. Sichere die Ergebnisse als Excel-Tabelle, bevor du diese Ansicht verlässt.' : `Alle Ergebnisse werden am ${lgWhen(s.keepUntil)} endgültig gelöscht. Sichere sie vorher als Excel-Tabelle.`;
     tickClock();
     if (side) drawSide();
     if (standBox && !standBox.draw()) standBox.close();

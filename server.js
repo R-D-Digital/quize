@@ -728,54 +728,58 @@ function endLiveSession(s) {
   delete s.banned; delete s.fixedNames; if (s.qaMuted) s.qaMuted = s.qaMuted.map(({ key, ...m }) => m);
   for (const p of s.participants.values()) delete p.dev;
   s.leaderboard=hasQuiz(s);
+  if(!s.ephemeral && !s.test && !keepMs(s.teacherId)) s.noKeep=true;
   if(!s.game && !s.ephemeral) archiveResults(s); // reines Minispiel: keine Fragen, also nichts auszuwerten
   if(s.handouts?.length) s.handouts=[];
   s.method=null;
   pushAll(s);
-  if (s.ephemeral) {
-    sessions.delete(s.code);
-    clearTimeout(s._tTimer);
-    clearTimeout(s._sTimer);
-    clearTimeout(s._rTimer);
-    clearTimeout(s._wTimer);
-    clearTimeout(s._cpTimer);
-    clearTimeout(s._fTimer);
-    clearTimeout(chanceTimers.get(s));
-    for (const p of s.participants.values()) clearTimeout(chanceTimers.get(p));
-    closeArcade(s);
-    if (s.teacherClients.size) {
-      // Nur die steuernde Präsentationsansicht erhält den Export vor dem Aufräumen.
-      const state = teacherState(s);
-      const clients = [...s.teacherClients];
-      const exporting = clients.filter(r => r.finalResults && !s.game);
-      sseAll(clients.filter(r => !r.finalResults || s.game), state);
-      if (exporting.length) {
-        try {
-          const report = sessionReport(s);
-          report.images = {};
-          // Reine Inhaltsfolien gehören nicht zum Ergebnis-PDF, nur die Titelfolie am Anfang (wie titleSlide in public/export.js).
-          const isTitle = (q, i) => !i && q.type === 'content' && !q.mini && (['title', 'titelbild'].includes(q.layout) || (q.layout === 'auto' && !q.image));
-          const images = new Set();
-          for (const [i, q] of report.questions.entries()) {
-            if ((q.type === 'content' || q.type === 'video') && !isTitle(q, i)) continue;
-            for (const name of [q.image, q.image2, q.bg, ...(q.optionImages || [])]) if (s.images?.has(name)) images.add(name);
-          }
-          for (const name of images) {
-            const buf = s.images.get(name);
-            report.images[name] = 'data:' + MEDIA_MIME[name.split('.')[1]] + ';base64,' + buf.toString('base64');
-          }
-          sseAll(exporting, { ...state, finalResults: report });
-        } catch (e) {
-          console.error('Ergebnisexport fehlgeschlagen:', e.message);
-          sseAll(exporting, state);
+  if (s.ephemeral || s.noKeep) letGo(s);
+}
+/** Nichts bleibt auf dem Server (Gast-Sitzung oder Organisation ohne Speicherung): Die offenen Geräte bekommen den Endstand, dann ist die Sitzung weg */
+function letGo(s) {
+  sessions.delete(s.code);
+  clearTimeout(s._tTimer);
+  clearTimeout(s._sTimer);
+  clearTimeout(s._rTimer);
+  clearTimeout(s._wTimer);
+  clearTimeout(s._cpTimer);
+  clearTimeout(s._fTimer);
+  clearTimeout(chanceTimers.get(s));
+  for (const p of s.participants.values()) clearTimeout(chanceTimers.get(p));
+  closeArcade(s);
+  if (s.teacherClients.size) {
+    // Nur die steuernde Präsentationsansicht erhält den Export vor dem Aufräumen.
+    const state = { ...teacherState(s), ...(s.noKeep ? { gone: true, ...(s.errors ? { finalErrors: allErrors(s) } : {}) } : {}) };
+    const clients = [...s.teacherClients];
+    const exporting = clients.filter(r => (r.finalResults || s.noKeep) && !s.game);
+    sseAll(clients.filter(r => !exporting.includes(r)), state);
+    if (exporting.length) {
+      try {
+        const report = sessionReport(s);
+        if (s.ephemeral) report.images = {}; // sonst liegen die Bilder weiter in data/media
+        // Reine Inhaltsfolien gehören nicht zum Ergebnis-PDF, nur die Titelfolie am Anfang (wie titleSlide in public/export.js).
+        const isTitle = (q, i) => !i && q.type === 'content' && !q.mini && (['title', 'titelbild'].includes(q.layout) || (q.layout === 'auto' && !q.image));
+        const images = new Set();
+        if (s.ephemeral) for (const [i, q] of report.questions.entries()) {
+          if ((q.type === 'content' || q.type === 'video') && !isTitle(q, i)) continue;
+          for (const name of [q.image, q.image2, q.bg, ...(q.optionImages || [])]) if (s.images?.has(name)) images.add(name);
         }
+        for (const name of images) {
+          const buf = s.images.get(name);
+          report.images[name] = 'data:' + MEDIA_MIME[name.split('.')[1]] + ';base64,' + buf.toString('base64');
+        }
+        sseAll(exporting, { ...state, finalResults: report });
+      } catch (e) {
+        console.error('Ergebnisexport fehlgeschlagen:', e.message);
+        sseAll(exporting, state);
       }
     }
-    clearSelfTimers(s);
-    s.images?.clear();
-    for (const r of s.teacherClients) r.end();
-    for (const set of s.studentClients.values()) for (const r of set) r.end();
   }
+  clearSelfTimers(s);
+  s.images?.clear();
+  for (const r of s.teacherClients) r.end();
+  for (const set of s.studentClients.values()) for (const r of set) r.end();
+  if (s.noKeep) snapshotSessions(); // auch aus der Sicherungsdatei
 }
 /**
  * Zufällige Minispiele einrichten. pick = wer das Spiel auswählt, wenn eines kommt: random | host | vote.
@@ -1925,8 +1929,8 @@ function collectMisconceptions(raw, questions) {
     if (src && !e.source) e.source = src;
     return e.text;
   };
-  for (const x of (Array.isArray(raw) ? raw : []).slice(0, 80)) { const o = x && typeof x === 'object' ? x : { text: x }, t = add(o.text, o.source); if (t && o.id != null) ids.set(String(o.id), t); }
-  for (const q of questions) if (q.misconceptions) q.misconceptions = q.misconceptions.map((t) => ids.get(t) || add(t));
+  for (const x of (Array.isArray(raw) ? raw : []).slice(0, 80)) { const o = x && typeof x === 'object' ? x : { text: x }, t = add(o.text, o.source); if (t && o.id != null) ids.set(key(String(o.id)), t); }
+  for (const q of questions) if (q.misconceptions) q.misconceptions = q.misconceptions.map((t) => ids.get(key(t)) || add(t));
   return [...all.values()].slice(0, 80);
 }
 function cleanSurvey(body, sessionCopy = false, liveImages) {
@@ -3340,7 +3344,7 @@ function pushStudent(s, pid, batch) {
   if (!set || !set.size) return;
   timed(s.code, () => {
     const state = studentState(s, pid, batch);
-    if (s.ephemeral && s.phase === 'ended') state.ephemeral = true;
+    if ((s.ephemeral || s.noKeep) && s.phase === 'ended') state.ephemeral = true;
     const pack = sessionPacks.get(s);
     const entry = pack?.entries.get(state.question?.id);
     // Bei spontanen Änderungen, gemischten Optionen oder alten Apps den vollen Stand senden.
@@ -3791,7 +3795,7 @@ function pushStudentsSoon(s) {
 const SESS_FILE = path.join(DATA, 'sessions.json');
 function snapshotSessions() {
   if (SESSION_ONLY) return;
-  const list = [...sessions.values()].filter(s => !s.ephemeral).map((s) => ({
+  const list = [...sessions.values()].filter(s => !s.ephemeral && !s.noKeep).map((s) => ({
     code: s.code, teacherId: s.teacherId, words: s.words, ...(s.lang ? { lang: s.lang } : {}), survey: s.survey, index: s.index, phase: s.phase,
     showResults: s.showResults, leaderboard: s.leaderboard, deadline: s.deadline, qStart: s.qStart,
     lastActivity: s.lastActivity, createdAt: s.createdAt, startedAt: s.startedAt, videoPos: s.videoPos, videoAfter: s.videoAfter, step: s.step || 0, startsAt: s.startsAt, launchAt: s.launchAt || 0, deadlineTotal: s.deadlineTotal, remoteKey: s.remoteKey, mode: s.mode, world: !!s.world, secret: !!s.secret, autoEvents: s.autoEvents !== false, ...(s.shuffle === false ? { shuffle: false } : {}), ...(s.name ? { name: s.name } : {}), ...(s.test ? { test: true } : {}),
@@ -3862,15 +3866,19 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ---------------------------------------------------------------- Ergebnis-Archiv
 // Beim Beenden werden die Ergebnisse (ohne Namen der Schüler) beim Lehrer gespeichert –
-// nur 24 Stunden lang zum Herunterladen (PDF/Excel), danach werden sie automatisch gelöscht.
-const RESULT_TTL = 24 * 3600e3;
+// zum Herunterladen (PDF/Excel), danach werden sie automatisch gelöscht. Wie lange, legt die Organisation fest, höchstens config.resultDays (orgs.js, keepDays).
+// Die Frist steht am Ergebnis (keep): Wird die Dauer später verlängert, bleibt es beim angekündigten Termin.
+const DAY_MS = 24 * 3600e3;
+/** So lange bleiben Ergebnisse dieses Kontos nach dem Ende (0 = nichts speichern) */
+const keepMs = (tid) => (orgs ? orgs.keepDays(tid) : 2) * DAY_MS;
+const resultUntil = (r) => r.keep ?? (r.endedAt || r.createdAt || 0) + DAY_MS; // ohne keep: gespeichert, als noch 24 Stunden galten
 const resultsFile = (tid) => path.join(DATA, 'results', tid.replace(/[^a-z0-9]/gi, '') + '.json');
 if (!SESSION_ONLY) fs.mkdirSync(path.join(DATA, 'results'), { recursive: true });
-const fresh = (r, now = Date.now()) => (r.endedAt || r.createdAt || 0) > now - RESULT_TTL;
+const fresh = (r, now = Date.now()) => resultUntil(r) > now;
 /** Ergebnisse einer Lehrkraft – abgelaufene werden dabei gleich gelöscht */
 function teacherResults(tid) {
   const f = resultsFile(tid);
-  const all = readJson(f, [], { lenient: true }); // höchstens 24 Stunden alt
+  const all = readJson(f, [], { lenient: true });
   const keep = all.filter((r) => fresh(r));
   if (keep.length !== all.length) {
     if (keep.length) writeJson(f, keep); else { try { fs.unlinkSync(f); } catch { /* weg */ } }
@@ -3882,7 +3890,18 @@ function purgeResults() {
   try { files = fs.readdirSync(path.join(DATA, 'results')).filter((f) => f.endsWith('.json')); } catch { /* leer */ }
   for (const f of files) { try { teacherResults(f.slice(0, -5)); } catch { /* gerade nicht lesbar: beim nächsten Mal */ } }
 }
-if (!SESSION_ONLY) setTimeout(purgeResults, 5e3).unref();
+/** Die Organisation hat die Speicherdauer verkürzt: Das gilt auch für schon Gespeichertes */
+function trimResults() {
+  for (const tid of Object.keys(teachers)) {
+    const f = resultsFile(tid);
+    if (!fs.existsSync(f)) continue;
+    const all = teacherResults(tid), ms = keepMs(tid), late = (r) => (r.endedAt || r.createdAt) + ms;
+    if (all.some((r) => resultUntil(r) > late(r))) { writeJson(f, all.map((r) => ({ ...r, keep: Math.min(resultUntil(r), late(r)) }))); teacherResults(tid); }
+  }
+  for (const s of [...sessions.values()]) if (s.phase === 'ended' && !s.ephemeral && !s.test && !keepMs(s.teacherId)) { s.noKeep = true; pushAll(s); letGo(s); }
+  league.trim();
+}
+if (!SESSION_ONLY) setTimeout(() => { if (config.resultDays != null) trimResults(); purgeResults(); }, 5e3).unref(); // die Einstellung des Servers kann kürzer geworden sein
 if (!SESSION_ONLY) setInterval(purgeResults, 10 * 60e3).unref();
 // ---- Speicher je Lehrkraft: Bilder und Material ihrer Präsentationen und Favoriten (jede Datei einmal gezählt)
 // Schnell auch bei vielen Konten: Ergebnis je Konto gemerkt, neu gezählt nur, wenn sich dessen Dateien geändert haben;
@@ -3997,14 +4016,14 @@ const METHODS = ['einzel', 'partner', 'gruppe', 'plenum', 'kreis', 'vortrag', 's
 /** Bezeichnung einer Sitzung für Archiv und Export: Name (z. B. „Klasse 5e“) · Präsentation · Stufe · Gruppe */
 const sessLabel = (s) => [s.name, s.survey.title, s.level != null ? LEVEL_NAMES[s.level] : '', s.group].filter(Boolean).join(' · ');
 function archiveResults(s) {
-  if (s.ephemeral || s.test || SESSION_ONLY) return; // test: Testsitzung aus dem Startdialog
+  if (s.ephemeral || s.test || SESSION_ONLY || !keepMs(s.teacherId)) return; // test: Testsitzung aus dem Startdialog
   try { addResults(s); } catch (e) { console.error('Ergebnisse nicht gespeichert:', e.message); } // läuft auch über Timer: darf den Server nicht beenden
 }
 function addResults(s) {
   const all = teacherResults(s.teacherId);
   if (all.some((r) => r.code === s.code && r.createdAt === s.createdAt)) return;
   all.unshift({
-    id: id(6), code: s.code, createdAt: s.createdAt, endedAt: Date.now(), title: sessLabel(s), ...(s.name ? { name: s.name, survey: s.survey.title } : {}), theme: s.survey.theme, design: s.survey.design || null,
+    id: id(6), code: s.code, createdAt: s.createdAt, endedAt: Date.now(), keep: Date.now() + keepMs(s.teacherId), title: sessLabel(s), ...(s.name ? { name: s.name, survey: s.survey.title } : {}), theme: s.survey.theme, design: s.survey.design || null,
     participants: s.participants.size,
     ...(s.survey.outline ? { outline: s.survey.outline } : {}),
     ...(s.classScoring ? { classScore: classStats(s, true, true) } : {}),
@@ -4345,7 +4364,7 @@ route('GET', '/api/me', (req, res, { teacher, pupil }) => {
     recoveryEmail: teacher.recoveryEmail || null, recoveryOk: !!teacher.recoveryOk,
     ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.play ? { play: teacher.play } : {}),
     imageRights: !blocks.rightsMissing(teacher), termsMissing: legal.termsMissing(teacher),
-    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), ...(isIsolated(teacher) ? { isolated: true } : {}),
+    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), keepDays: orgs.keepDays(teacher.id), ...(isIsolated(teacher) ? { isolated: true } : {}),
     ...(teacher.admin ? { reportMissing: legal.reportMissing(), admins: Object.values(teachers).filter((t) => t.admin).length, minAdmins: acct.MIN_ADMINS, teacherCount: Object.keys(teachers).length } : {}) });
 });
 
@@ -4433,7 +4452,7 @@ const passkeys = SESSION_ONLY ? null : require('./passkeys')({
 // ---- Organisationen: Zusammenarbeit nur innerhalb, Leitungen verwalten sie, siehe orgs.js
 const orgs = SESSION_ONLY ? null : require('./orgs')({
   konten, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
-  teachers: () => teachers, ipMatcher, dropErrors: () => dropErrors(), endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
+  teachers: () => teachers, ipMatcher, dropErrors: () => dropErrors(), trimResults: () => trimResults(), endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
   /** Gast-Sitzungen einer Organisation gerade jetzt: Sitzungen, Geräte, die präsentieren, und verbundene Teilnehmende */
   guestsNow(oid) {
     const live = [...sessions.values()].filter((s) => s.guestOrg === oid && s.phase !== 'ended');
@@ -4520,7 +4539,7 @@ const errorBook = require('./error-book')({ scored, askText, solveText, matchOrd
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
   playerInfo, DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
-  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, errorsOff: (tid) => orgs.errorsOff(tid), codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, errorBook, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
+  deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, errorsOff: (tid) => orgs.errorsOff(tid), keepMs, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, errorBook, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
   hostGone: (tid) => !konten.locked.size && !teachers[tid], // Konto gelöscht (auch über admin.js): Spiele samt Ergebnissen weg
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
@@ -5617,9 +5636,15 @@ route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, 
   const s = controlledSession(teacher, params.code, req.headers['x-remote-key'], pupil);
   if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
   if (!s.errors) return send(res, 200, { list: [], people: [] });
-  const pid = query.get('pid'), p = pid && s.participants.get(pid);
-  send(res, 200, pid ? { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [] } : errorBook.session(s, errDone(s)));
+  const pid = query.get('pid');
+  send(res, 200, pid ? personErrors(s, s.participants.get(pid)) : errorBook.session(s, errDone(s)));
 });
+/** Fehlerheft einer Person für den Host */
+function personErrors(s, p) {
+  return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [] };
+}
+/** Das ganze Fehlerheft auf einmal, wenn danach nichts mehr auf dem Server bleibt */
+const allErrors = (s) => ({ all: errorBook.session(s, errDone(s)), people: Object.fromEntries([...s.participants.values()].map((p) => [p.id, personErrors(s, p)])) });
 route('GET', '/api/sessions/:code/export', (req, res, { teacher, pupil, params }) => {
   const s = ownSession(teacher, params.code, pupil);
   if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
@@ -5642,11 +5667,11 @@ function sessionReport(s) {
 
 // ---- Ergebnis-Archiv (Lehrer)
 route('GET', '/api/results', auth((req, res, { teacher }) => {
-  send(res, 200, teacherResults(teacher.id).map((r) => ({ id: r.id, title: r.title, name: r.name || null, survey: r.survey || null, createdAt: r.createdAt, endedAt: r.endedAt, expiresAt: (r.endedAt || r.createdAt) + RESULT_TTL, participants: r.participants, ...(r.errors ? { errors: r.errors.length } : {}), ...(r.classScore ? { classScore: { score: r.classScore.score, max: r.classScore.max } } : {}), count: r.questions.length })));
+  send(res, 200, teacherResults(teacher.id).map((r) => ({ id: r.id, title: r.title, name: r.name || null, survey: r.survey || null, createdAt: r.createdAt, endedAt: r.endedAt, expiresAt: resultUntil(r), participants: r.participants, ...(r.errors ? { errors: r.errors.length } : {}), ...(r.classScore ? { classScore: { score: r.classScore.score, max: r.classScore.max } } : {}), count: r.questions.length })));
 }));
 route('GET', '/api/results/:id', auth((req, res, { teacher, params }) => {
   const r = teacherResults(teacher.id).find((x) => x.id === params.id);
-  r ? send(res, 200, { ...r, expiresAt: (r.endedAt || r.createdAt) + RESULT_TTL }) : send(res, 404, { error: 'Nicht mehr vorhanden – Ergebnisse werden nach 24 Stunden gelöscht.' });
+  r ? send(res, 200, { ...r, expiresAt: resultUntil(r) }) : send(res, 404, { error: 'Nicht mehr vorhanden. Die Ergebnisse wurden gelöscht.' });
 }));
 route('DELETE', '/api/results/:id', auth((req, res, { teacher, params }) => {
   const keep = teacherResults(teacher.id).filter((x) => x.id !== params.id);

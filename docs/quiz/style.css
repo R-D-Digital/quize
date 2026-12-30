@@ -6328,6 +6328,11 @@ a.mat-main:hover b { color: var(--brand-ink, var(--brand)); }
 .org-switch input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
 .org-switch:has(input:disabled) { opacity: .55; cursor: default; }
 .org-switch span { display: grid; gap: 2px; }
+.org-keep { display: grid; gap: 8px; }
+.org-keep label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.org-keep .input { width: auto; }
+.org-keep small { color: var(--muted); max-width: 72ch; }
+.gone-note { margin: 0; max-width: 34ch; justify-self: center; font-size: .85rem; line-height: 1.35; text-align: center; text-wrap: balance; }
 .ip-form { display: grid; gap: 16px; }
 .ip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 34vh; overflow: auto; }
 .ip-list li { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: 14px; }
@@ -15216,11 +15221,16 @@ body.lg-skin[data-design="papier"] .lg-res .lg-res-up { border-radius: 12px 15px
 .lg-rep-err { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow); } .lg-rep-err[hidden], .lg-rep-wrap[hidden], .lg-rep-sort[hidden], .lg-rep-switch[hidden] { display: none; } .lg-rep-err > .er-panel { max-width: 1000px; margin: 0 auto; }
 .lg-pw > .lg-ps-scroll { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; } .lg-ps-scroll > .lg-ps { display: flex; flex-direction: column; gap: 12px; }
 .err-own { max-width: 100%; }
-.did-wrong { display: grid; gap: 10px; }
+.did-wrong { display: grid; gap: 10px; min-width: 0; } .did-wrong > .field { min-width: 0; } .did-pick, .did-pick > .input { width: 100%; min-width: 0; } .did-pick > select { text-overflow: ellipsis; } .did-q > .did-wrong { margin: 4px 12px 14px; }
 .lg-ps-scroll .lg-ps-list { flex: none; overflow: visible; }
 .er-slips li.multi { padding-left: 9px; border-left: 4px solid var(--brand); } .er-slips li.multi span { font-weight: 750; }
 .did-list { display: grid; gap: 12px; margin: 12px 0; } .did-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, transparent); } .did-row > small { grid-column: 1 / -1; order: 2; margin: 0 4px; } .did-row > .btn { order: 0; }
 .did-all { max-width: 100%; min-width: 0; white-space: normal; }
+/* Quellen und Didaktik der Präsentation: Umschalter oben, darunter eine von zwei Seiten */
+.seg.deck-tabs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); margin: 0 0 16px; } .deck-tabs button { min-width: 0; padding-inline: 10px; line-height: 1.2; } .deck-pane[hidden] { display: none; } .deck-hint { margin: 0 0 14px; } .deck-pane > b + p { margin: 4px 0 8px; }
+.did-asks { display: grid; gap: 8px; margin: 8px 0 14px; } .did-q { border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, transparent); } .did-q > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: inherit; cursor: pointer; list-style: none; } .did-q > summary::-webkit-details-marker { display: none; }
+.did-q > summary::after { content: "▾"; flex: none; transition: transform .2s; } .did-q[open] > summary::after { transform: rotate(180deg); } .did-q > .field { margin: 4px 12px 12px; }
+.did-no { flex: none; min-width: 26px; font-weight: 800; text-align: center; } .did-t { flex: 1; display: grid; min-width: 0; } .did-t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .er-own { flex: 0 1 auto; display: grid; align-content: start; gap: 12px; min-height: 0; margin-bottom: 14px; overflow: hidden auto; overscroll-behavior: contain; text-align: left; } .er-top > b { display: block; font-size: 1rem; } .er-top > small { display: block; margin: 2px 0 8px; } .er-top .er-slips { margin: 6px 0 0; padding: 0; list-style: none; gap: 10px; }
 .er-src { overflow-wrap: anywhere; } .er-src a { color: inherit; } .er-ai { justify-self: start; }
 .did-src { display: flex; gap: 6px; grid-column: 1 / -1; order: 1; } .did-src .input { flex: 1; font-size: .92rem; }

@@ -2743,6 +2743,8 @@ function renderTeamBoard(t, final) {
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code') : null)));
 }
 
+/** Nichts bleibt auf dem Server: Das Ergebnis steht nur noch auf diesem Bildschirm */
+const goneNote = () => (state.ephemeral && !EMBED && !PREVIEW ? h('p.muted.gone-note', 'Auf dem Server ist nichts mehr gespeichert. Du siehst dein Ergebnis, solange diese Seite offen ist.') : null);
 function renderEnded() {
   if (state.sprintFinal) {
     renderSprintFinal();
@@ -2769,7 +2771,7 @@ function renderEnded() {
   }
   // Eigenes Tempo: wie auf „Geschafft!“ nur die eigene Punktzahl
   if (lb && state.selfPace) {
-    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Geschafft!'), finScore(state.score)], null, errOwn(),
+    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Geschafft!'), finScore(state.score)], null, errOwn(), goneNote(),
       h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'))))) {
       store.del(SKEY);
       if (wakeLock) wakeLock.release().catch(() => {});
@@ -2782,7 +2784,7 @@ function renderEnded() {
     emblemEl('.big-emoji' + (winner ? '.medal' : ''), winner ? medalIcon(lb.rank) : icon('sparkle')),
     h('h2', winner ? (lb.rank === 1 ? 'Gewonnen!' : `Platz ${lb.rank}!`) : 'Danke fürs Mitmachen!'),
     lb ? [h('div.sc-me', avatar(me.name, state.avatar), h('b', me.name)), h('p', ...(winner ? [icon('star'), ` ${state.score} Punkte · ${lb.players} Teilnehmende`] : [`Platz ${lb.rank} von ${lb.players} · `, icon('star'), ` ${state.score}`]))] : null,
-    errOwn(),
+    errOwn(), goneNote(),
     h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'),
   )))) {
     if (winner) { confetti({ count: lb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
