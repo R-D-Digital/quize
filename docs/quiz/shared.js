@@ -46,6 +46,7 @@ const ICONS = {
   image: [['R', '3 4.5 18 15 2.2'], ['c', '8.5 9.5 1.7'], ['p', 'M21 15.5l-5-5L7.25 19.25']],
   pace: [['p', 'M3.75 17a8.25 8.25 0 1 1 16.5 0'], ['p', 'M12 17l4.25-5'], ['f', '12 17 1.6'], ['p', 'M6.2 11.2l1.1.8'], ['p', 'M12 8.75v1.3']],
   home: [['p', 'M3.25 11.25 12 4l8.75 7.25'], ['P', 'M5.75 9.5V20h12.5V9.5L12 4.5Z'], ['p', 'M10 20v-5h4v5']],
+  'fullscreen-exit': [['p', 'M9 4v5H4'], ['p', 'M20 9h-5V4'], ['p', 'M15 20v-5h5'], ['p', 'M4 15h5v5']],
   fullscreen: [['p', 'M4 9V4h5'], ['p', 'M15 4h5v5'], ['p', 'M20 15v5h-5'], ['p', 'M9 20H4v-5']],
   reset: [['p', 'M4.75 12a7.25 7.25 0 1 0 2.1-5.1'], ['p', 'M4.5 3.75v4.5H9']],
   warning: [['P', 'M10.3 4.1a2 2 0 0 1 3.4 0l7.6 13.2a2 2 0 0 1-1.7 3H4.4a2 2 0 0 1-1.7-3Z'], ['p', 'M12 9.5v4.5'], ['f', '12 17.1 1.2']],
@@ -520,6 +521,8 @@ function entrySwitch(active, onSelect) {
 }
 
 /** QR-Code als SVG-Element (nutzt vendor/qrcode.js) */
+/** Beitrittslink für den QR-Code; key (vom Server) hält das Scannen auch dann frei, wenn aus demselben Netz jemand Codes durchprobiert */
+const joinLink = (code, key) => QZ.link('/' + code + (key ? '?k=' + key : ''));
 function qrSvg(text, { ecc = 'M', dark = '#111', light = '#fff', margin = 2 } = {}) {
   const qr = qrcode(0, ecc);
   qr.addData(text, 'Byte');
@@ -2925,3 +2928,29 @@ const ArcadeFx = (() => {
   }
   return { icons, sign, reveal, leave, digit, countdown, intro, burst };
 })();
+
+/** Vollbild der ganzen Seite, beim Host und bei den Teilnehmenden. Browser erlauben den Start nur direkt nach einem Tipp oder
+ *  Klick; wo es nicht geht (z. B. iPhone, eingebettet ohne Erlaubnis), ist can() falsch und die Knöpfe entfallen. */
+const Full = {
+  can: () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
+  on: () => (document.fullscreenElement || document.webkitFullscreenElement) === document.documentElement,
+  set(want) {
+    if (!Full.can() || want === Full.on()) return;
+    const d = document, el = d.documentElement;
+    try { Promise.resolve(want ? (el.requestFullscreen || el.webkitRequestFullscreen).call(el) : (d.exitFullscreen || d.webkitExitFullscreen).call(d)).catch(() => {}); } catch { /* bleibt, wie es ist */ }
+  },
+  toggle: () => Full.set(!Full.on()),
+  /** Knopf nur mit Symbol; zeigt immer, was der nächste Klick tut */
+  btn(cls = '.btn.icon', key = '') {
+    if (!Full.can()) return null;
+    const b = h('button' + cls + '.fs-btn', { type: 'button', onclick: () => Full.toggle() });
+    b.draw = () => {
+      b.title = (Full.on() ? 'Vollbild verlassen' : 'Vollbild starten') + key;
+      b.setAttribute('aria-label', b.title);
+      b.replaceChildren(icon(Full.on() ? 'fullscreen-exit' : 'fullscreen'));
+    };
+    b.draw();
+    return b;
+  },
+};
+for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => document.querySelectorAll('.fs-btn').forEach((b) => b.draw?.()));

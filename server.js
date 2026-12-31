@@ -17,6 +17,7 @@ const net = require('net');
 const { pipeline } = require('stream');
 const ki = require('./ki');
 const Words = require('./public/words');
+const Curriculum = require('./public/curriculum');
 const EstRange = require('./public/est-range');
 const Langs = require('./lang');
 const store = require('./store');
@@ -57,7 +58,8 @@ const HO_TYPES = {
   odt: ['application/vnd.oasis.opendocument.text', false], ods: ['application/vnd.oasis.opendocument.spreadsheet', false], odp: ['application/vnd.oasis.opendocument.presentation', false],
 };
 const MAT_RE = /^[a-f0-9]{24}\.([a-z0-9]{1,5})$/;
-const matFileOk = (f) => !SESSION_ONLY && typeof f === 'string' && MAT_RE.test(f) && !!HO_TYPES[f.split('.')[1]] && fs.existsSync(path.join(MATERIAL, f));
+const matNameOk = (f) => !SESSION_ONLY && typeof f === 'string' && MAT_RE.test(f) && !!HO_TYPES[f.split('.')[1]];
+const matFileOk = (f) => matNameOk(f) && fs.existsSync(path.join(MATERIAL, f));
 /** Material-Liste einer Präsentation bereinigen: Links (http/https) und vorhandene Dateien, höchstens 30 */
 /**
  * Gliederung einer Präsentation: Abschnitte mit Titel, Farbe und optionalem Kurztext. Folien verweisen per `sec` darauf,
@@ -186,7 +188,8 @@ function pageSources(qs, own) {
   }
   fillSources(qs, own);
 }
-function cleanMaterials(list) {
+/** onDevice: lokale Organisation – die Dateien liegen auf dem Gerät, nicht hier */
+function cleanMaterials(list, onDevice) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
@@ -200,10 +203,10 @@ function cleanMaterials(list) {
       let u; try { u = new URL(String(m.url || '').trim()); } catch { continue; }
       if (!/^https?:$/.test(u.protocol) || u.href.length > 2000) continue;
       out.push({ id: mid, kind: 'link', title: title || u.hostname.replace(/^www\./, ''), url: u.href });
-    } else if (m.kind === 'file' && matFileOk(m.file)) {
+    } else if (m.kind === 'file' && (onDevice ? matNameOk : matFileOk)(m.file)) {
       const ext = m.file.split('.')[1];
       const name = path.basename(str(m.name, 120).trim()).replace(/[\u0000-\u001f"\\/]/g, '') || 'Datei.' + ext;
-      let size = 0; try { size = fs.statSync(path.join(MATERIAL, m.file)).size; } catch { /* egal */ }
+      let size = int(m.size, 0, 15 * 1024 * 1024, 0); try { size = fs.statSync(path.join(MATERIAL, m.file)).size; } catch { /* liegt nur auf dem Gerät */ }
       out.push({ id: mid, kind: 'file', title: title || name.replace(/\.[^.]+$/, ''), file: m.file, name, ext, size });
     }
   }
@@ -260,6 +263,7 @@ function needAllOrgs() {
 function syncTeachers() {
   if (konten && konten.sync() && acct) acct.ensureAdmin();
 }
+let localOrgs = null; // Lokale Organisationen (localorgs.js), wird weiter unten eingerichtet
 let acct = null; // Konten & Verwaltung (accounts.js), wird weiter unten eingerichtet
 /** Vor- und Nachname einer Lehrkraft (ältere Konten haben nur "name": erstes Wort = Vorname) */
 function nameParts(t) {
@@ -268,12 +272,13 @@ function nameParts(t) {
   return { firstName: first || '', lastName: rest.join(' ') };
 }
 const surveyFile = (tid) => path.join(DATA, 'surveys', tid.replace(/[^a-z0-9]/gi, '') + '.json');
-const loadSurveys = (tid) => readJson(surveyFile(tid), {});
-const saveSurveys = (tid, s) => writeJson(surveyFile(tid), s);
+// Konten lokaler Organisationen: nie auf die Platte, nur im Arbeitsspeicher (localorgs.js)
+const loadSurveys = (tid) => (localOrgs?.on(tid) ? localOrgs.loadDecks(tid) : readJson(surveyFile(tid), {}));
+const saveSurveys = (tid, s) => (localOrgs?.on(tid) ? localOrgs.saveDecks(tid, s) : writeJson(surveyFile(tid), s));
 /** Favoriten: eigene Standardfolien (z. B. „Ablauf“) einer Lehrkraft, mit Namen, in jede Präsentation einfügbar */
 const favFile = (tid) => path.join(DATA, 'favorites', tid.replace(/[^a-z0-9]/gi, '') + '.json');
 const loadFavs = (tid) => { const l = readJson(favFile(tid), []); return Array.isArray(l) ? l : []; };
-const saveFavs = (tid, l) => writeJson(favFile(tid), l);
+const saveFavs = (tid, l) => { if (localOrgs?.on(tid)) throw httpError(403, localOrgs.BLOCKED); writeJson(favFile(tid), l); };
 
 // ---------------------------------------------------------------- Hilfsfunktionen
 const id = (n = 8) => crypto.randomBytes(n).toString('hex');
@@ -407,6 +412,27 @@ function limited(key, max, windowMs) {
   h.n++;
   hits.set(key, h);
   return h.n > max;
+}
+/** Wie limited(), aber ohne zu zählen: Kontingent verbraucht? */
+function reached(key, max, windowMs) {
+  const h = hits.get(key);
+  return !!h && Date.now() - h.t <= windowMs && h.n >= max;
+}
+// ---- Beitritt: Bremse gegen Durchprobieren von Codes und Warteraum bei auffällig vielen Beitritten, siehe joinguard.js
+const { codeGuard, joinGate } = require('./joinguard');
+const codes = codeGuard({ secret: SESSION_ONLY ? hostKey : config.secret });
+/** Startzeit zu einem Code (Sitzung, Tabellen-Spiel oder Sammlung), null = gibt es nicht */
+const codeStart = (code) => sessions.get(code)?.createdAt ?? league.startOf?.(code) ?? collect.startOf?.(code) ?? null;
+/** Schlüssel für den QR-Code des Hosts */
+const joinKey = (code) => { const at = codeStart(code); return at == null ? '' : codes.keyOf(code, at); };
+/** Darf diese Anfrage etwas über den Code erfahren? Prüft Schlüssel (?k=) und Teilnahme (?pid=&token=) */
+const codeAllowed = (req, code, query) => codes.allow(clientIp(req), code, { createdAt: codeStart(code), key: query.get('k'),
+  member: () => !!(sessions.has(code) ? studentAuth(sessions.get(code), query.get('pid'), query.get('token')) || waiterAuth(sessions.get(code), query.get('pid'), query.get('token')) : league.isMember?.(code, query.get('pid'), query.get('token'))) });
+/** Höchstens so viele offene Verbindungen je Person; die älteste geht (meist längst abgerissen, etwa nach einem WLAN-Wechsel) */
+const MAX_STREAMS = 8;
+function addStream(set, res) {
+  set.add(res);
+  while (set.size > MAX_STREAMS) { const old = set.values().next().value; set.delete(old); old.end(); }
 }
 // Optionale IP-Grenze vor allen Routen. IPv4 und IPv6 getrennt halten
 // (ein IPv6-Präfix wie ::/0 soll keine IPv4-Clients einschließen).
@@ -719,6 +745,7 @@ function nextLiveIndex(s) {
   return s.index+1+(currentQ(s)?.type==='content'?duringOf(s,s.index).length:0);
 }
 function endLiveSession(s) {
+  gate.close(s); // wer noch wartet, sieht „Diese Sitzung ist beendet.“
   stopLaunch(s); stopTaskTimers(s); stopNext(s);
   clearTimeout(s.timer); clearTimeout(s._evT); clearTimeout(s._rndT);
   s.wEvent=null;
@@ -728,8 +755,8 @@ function endLiveSession(s) {
   delete s.banned; delete s.fixedNames; if (s.qaMuted) s.qaMuted = s.qaMuted.map(({ key, ...m }) => m);
   for (const p of s.participants.values()) delete p.dev;
   s.leaderboard=hasQuiz(s);
-  if(!s.ephemeral && !s.test && !keepMs(s.teacherId)) s.noKeep=true;
-  if(!s.game && !s.ephemeral) archiveResults(s); // reines Minispiel: keine Fragen, also nichts auszuwerten
+  if(s.local || (!s.ephemeral && !s.test && !keepMs(s.teacherId))) s.noKeep=true;
+  if(!s.game && (!s.ephemeral || s.local)) archiveResults(s); // reines Minispiel: keine Fragen, also nichts auszuwerten
   if(s.handouts?.length) s.handouts=[];
   s.method=null;
   pushAll(s);
@@ -1085,6 +1112,8 @@ function didactics(q, out) {
   const aim = str(pick(q.aim, q.purpose, q.zweck), 300), insights = list(pick(q.insights, q.erkenntnisse), 4, 160).filter(Boolean);
   if (aim) out.aim = aim;
   if (insights.length) out.insights = insights;
+  const goal = str(pick(q.goal, q.kompetenz), Curriculum.GOAL); // Kompetenz: Kennung oder Text, cleanSurvey prüft sie
+  if (goal) out.goal = goal;
   let wrong = pick(q.misconceptions, q.fehlvorstellungen);
   if (wrong == null) return;
   if (out.type === 'quiz' || out.type === 'choice') {
@@ -1370,7 +1399,7 @@ function cleanQuestion(raw, liveImages) {
   // vorbereiteter Timer beim Präsentieren (nur Host, oben rechts, startet von Hand): 5 s bis 99:59
   const ht = int(q.hostTimer, 0, 5999, 0);
   if (ht >= 5) out.hostTimer = ht;
-  const media = (x) => (typeof x === 'string' && MEDIA_RE.test(x) && (liveImages instanceof Map ? liveImages.has(x) : fs.existsSync(path.join(MEDIA, x))) ? x : '');
+  const media = (x) => (typeof x === 'string' && MEDIA_RE.test(x) && (liveImages instanceof Map ? liveImages.has(x) : mediaHas(x)) ? x : '');
   if (media(q.image)) {
     out.image = q.image;
   }
@@ -1446,15 +1475,28 @@ function sniffImage(buf) {
 }
 const SVG_START = /^﻿?\s*(<\?xml[^>]*>\s*)?(<!--(?:(?!-->)[\s\S])*-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i;
 const IMAGE_BLOCKED = 'Dieses Bild ist gesperrt und lässt sich nicht verwenden.';
+/** Bild lesen: aus dem Arbeitsspeicher (lokale Organisationen) oder von der Platte */
+const mediaBuf = (name) => localOrgs?.image(name) || fs.readFileSync(path.join(MEDIA, name));
+const mediaHas = (name) => !!localOrgs?.image(name) || fs.existsSync(path.join(MEDIA, name));
+function putMedia(name, buf) {
+  if (localOrgs?.putImage(name, buf)) return;
+  const file = path.join(MEDIA, name);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+}
+/** Von cropMedia erzeugte Datei: nur ein Rasterbild mit Ausschnitt und Drehung. Sie bleibt beim erneuten Hochladen unverändert, sanitizeSvg würde das Bild entfernen */
+const CROPPED = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" xmlns:xlink="http:\/\/www\.w3\.org\/1999\/xlink" viewBox="0 0 [\d.]+ [\d.]+" width="[\d.]+" height="[\d.]+"><g(?: transform="(?:translate\([\d. ]+\) )?rotate\(\d+\)")?><image x="-?[\d.]+" y="-?[\d.]+" width="\d+" height="\d+" preserveAspectRatio="none" href="(data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+)" xlink:href="([^"]+)"\/><\/g><\/svg>$/;
+function cleanSvg(buf) {
+  const src = buf.toString('utf8'), m = buf.length <= MAX_IMG * 1.4 && CROPPED.exec(src);
+  return m && m[1] === m[2] && sniffImage(Buffer.from(m[1].slice(m[1].indexOf(',') + 1), 'base64')) ? buf : Buffer.from(sanitizeSvg(src), 'utf8');
+}
 function storeImage(buf) {
   if (buf.length > MAX_IMG) throw httpError(413, 'Das Bild ist zu groß (max. 8 MB).');
   let ext = sniffImage(buf);
-  if (!ext && SVG_START.test(buf.toString('utf8', 0, 2000))) { buf = Buffer.from(sanitizeSvg(buf.toString('utf8')), 'utf8'); ext = 'svg'; }
+  if (!ext && SVG_START.test(buf.toString('utf8', 0, 2000))) { buf = cleanSvg(buf); ext = 'svg'; }
   if (!ext) throw httpError(415, 'Bitte ein Bild im Format JPG, PNG, WebP, GIF oder SVG verwenden.');
   const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24) + '.' + ext;
   if (blocks.imageBlocked(name)) throw httpError(403, IMAGE_BLOCKED);
-  const file = path.join(MEDIA, name);
-  if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+  putMedia(name, buf);
   return name;
 }
 function storeDataUrl(d) {
@@ -1586,7 +1628,7 @@ function imageSize(buf) {
 function cropMedia(name, crop, rotate) {
   if (!MEDIA_RE.test(name)) throw httpError(400, 'Unbekanntes Bild.');
   if (blocks.imageBlocked(name)) throw httpError(403, IMAGE_BLOCKED);
-  const buf = fs.readFileSync(path.join(MEDIA, name));
+  const buf = mediaBuf(name);
   const ext = sniffImage(buf);
   if (!ext) throw httpError(400, 'Zuschneiden und Drehen geht nur bei Fotos (JPG, PNG, WebP, GIF), nicht bei Grafiken.');
   const dim = imageSize(buf);
@@ -1610,8 +1652,7 @@ function cropMedia(name, crop, rotate) {
   if (out.length > MAX_IMG * 1.4) throw httpError(413, 'Das Bild ist zu groß zum Zuschneiden.');
   // selbst erzeugt (nur das eingebettete Rasterbild) → direkt speichern, nicht durch sanitizeSvg (das <image> entfernen würde)
   const out_name = crypto.createHash('sha256').update(out).digest('hex').slice(0, 24) + '.svg';
-  const file = path.join(MEDIA, out_name);
-  if (!fs.existsSync(file)) fs.writeFileSync(file, out);
+  putMedia(out_name, out);
   return out_name;
 }
 
@@ -1621,17 +1662,18 @@ if (!SESSION_ONLY) fs.mkdirSync(KIIMG, { recursive: true });
 const KIIMG_TTL = 14 * 864e5, KIIMG_MAX = 60;
 const kiImgFile = (tid) => path.join(KIIMG, String(tid).replace(/[^\w-]/g, '') + '.json');
 function kiImages(tid) {
+  if (localOrgs?.on(tid)) return localOrgs.loadKi(tid);
   const list = readJson(kiImgFile(tid), []);
   return (Array.isArray(list) ? list : []).filter((x) => x && MEDIA_RE.test(x.media) && Date.now() - x.at < KIIMG_TTL && fs.existsSync(path.join(MEDIA, x.media)));
 }
-function saveKiImages(tid, list) { writeJson(kiImgFile(tid), list.slice(-KIIMG_MAX)); }
+function saveKiImages(tid, list) { if (localOrgs?.on(tid)) localOrgs.saveKi(tid, list.slice(-KIIMG_MAX)); else writeJson(kiImgFile(tid), list.slice(-KIIMG_MAX)); }
 /** Von einer Bild-KI? Übliche Dateinamen oder die Herkunftsangabe (C2PA/IPTC) in der Datei */
 const aiMade = (fileName, buf) => /^(ChatGPT[ _]Image|DALL.?E|Gemini_Generated_Image)/i.test(String(fileName || '')) || !!buf && buf.includes('trainedAlgorithmicMedia');
 /** Bild (schon in data/media) in die Ablage legen; gleiches Bild nur einmal. ai: von der KI erzeugt (wird am Bild gekennzeichnet) */
 function addKiImage(tid, media, fileName, source, ai) {
   const list = kiImages(tid);
   let dim = null, buf = null;
-  try { buf = fs.readFileSync(path.join(MEDIA, media)); dim = imageSize(buf); } catch { /* egal */ }
+  try { buf = mediaBuf(media); dim = imageSize(buf); } catch { /* egal */ }
   ai = ai === true || aiMade(fileName, buf);
   const had = list.find((x) => x.media === media);
   if (had) {
@@ -1964,7 +2006,7 @@ function cleanSurvey(body, sessionCopy = false, liveImages) {
     }
   }
   // Material der Präsentation; Folien verweisen per ID darauf (Teilen-Symbol beim Präsentieren)
-  const mats = cleanMaterials(s.materials);
+  const mats = cleanMaterials(s.materials, liveImages?.onDevice || localOrgs?.scopedNow());
   const mids = new Set(mats.map((m) => m.id));
   for (const q of questions) {
     if (!q.material) continue;
@@ -1983,6 +2025,9 @@ function cleanSurvey(body, sessionCopy = false, liveImages) {
     if (q.type === 'content' && q.layout === 'agenda') q.agenda = agendaItems(outline, levels ? questions.filter((x) => x.lvl === q.lvl) : questions, levels);
   }
   const misconceptions = collectMisconceptions(s.misconceptions, questions);
+  // Fach, Oberthema, Klasse, Kompetenzen; Fragen verweisen in goal auf eine davon
+  const curriculum = Curriculum.clean(s.curriculum);
+  Curriculum.link(curriculum, questions, s.curriculum);
   const sources = cleanSources(s.sources);
   // Laufende Sitzungen behalten ihre Folien, sonst kommen bei langen Listen Folgefolien dazu
   const place = sessionCopy === true ? fillSources : pageSources;
@@ -2001,6 +2046,7 @@ function cleanSurvey(body, sessionCopy = false, liveImages) {
     ...(outline.length ? { outline } : {}),
     ...(sources.length ? { sources } : {}),
     ...(misconceptions.length ? { misconceptions } : {}),
+    ...(curriculum ? { curriculum } : {}),
     questions,
   };
 }
@@ -2282,27 +2328,57 @@ function kickPupil(s, pid, ban = false) {
   if (s.paces && p) updatePace(s, p.team);
   autoClose(s);
 }
-/** Warteraum: unpassenden Namen durch einen neutralen ersetzen – gilt auch beim erneuten Beitreten (Gerät bzw. Teilnahme) */
+/** Neutrale Anzeigenamen für die laufende Sitzung */
 const NEUTRAL_NAMES = ['Komet', 'Kiesel', 'Ahorn', 'Pixel', 'Welle', 'Funke', 'Meteor', 'Atlas', 'Orbit', 'Quarz', 'Echo', 'Nova', 'Birke', 'Fjord',
-  'Krater', 'Magnet', 'Opal', 'Prisma', 'Radar', 'Saturn', 'Tundra', 'Lotse', 'Polar', 'Delta', 'Bambus', 'Zirkon', 'Nebel', 'Kompass', 'Anker', 'Lava'];
+  'Krater', 'Magnet', 'Opal', 'Prisma', 'Radar', 'Saturn', 'Tundra', 'Lotse', 'Polar', 'Delta', 'Bambus', 'Zirkon', 'Nebel', 'Kompass', 'Anker', 'Lava',
+  'Aurora', 'Kosmos', 'Venus', 'Jupiter', 'Neptun', 'Pluto', 'Merkur', 'Mars', 'Mond', 'Galaxie',
+  'Sternbild', 'Sternschnuppe', 'Milchstraße', 'Sonnenwind', 'Polarlicht', 'Nordstern', 'Orion', 'Sirius', 'Vega', 'Andromeda',
+  'Rubin', 'Saphir', 'Smaragd', 'Topas', 'Jade', 'Bernstein', 'Amethyst', 'Türkis', 'Achat', 'Onyx',
+  'Granit', 'Marmor', 'Basalt', 'Gold', 'Silber', 'Kupfer', 'Kristall', 'Diamant', 'Perle', 'Koralle',
+  'Düne', 'Oase', 'Atoll', 'Lagune', 'Insel', 'Küste', 'Riff', 'Muschel', 'Seestern', 'Strand',
+  'Brise', 'Passat', 'Nordwind', 'Südwind', 'Regenbogen', 'Wolke', 'Blitz', 'Schneeflocke', 'Sonnenschein', 'Morgentau',
+  'Gipfel', 'Alm', 'Tal', 'Hügel', 'Vulkan', 'Gletscher', 'Schlucht', 'Wasserfall', 'Quelle', 'Bach',
+  'Fluss', 'See', 'Teich', 'Wiese', 'Wald', 'Lichtung', 'Moos', 'Farn', 'Schilf', 'Klee',
+  'Eiche', 'Buche', 'Esche', 'Tanne', 'Fichte', 'Zeder', 'Pappel', 'Lärche', 'Weide', 'Kastanie',
+  'Lavendel', 'Jasmin', 'Krokus', 'Tulpe', 'Lotus', 'Orchidee', 'Mohn', 'Hibiskus', 'Sonnenblume', 'Magnolie',
+  'Segel', 'Kajak', 'Kanu', 'Katamaran', 'Horizont', 'Leuchtturm', 'Hafen', 'Fernglas', 'Teleskop', 'Sonnenuhr',
+  'Melodie', 'Rhythmus', 'Piano', 'Harfe', 'Cello', 'Gitarre', 'Ukulele', 'Marimba', 'Klang', 'Akkord',
+  'Mosaik', 'Pastell', 'Aquarell', 'Origami', 'Indigo', 'Azur', 'Kobalt', 'Spirale', 'Symmetrie', 'Panorama'];
 const pupilKey = (p) => p.dev || 'pid:' + p.id;
-function freeName(s, base, self) {
-  const taken = new Set([...s.participants.values()].filter((p) => p !== self).map((p) => p.name.toLowerCase()));
+/** Freier Name in der Sitzung; waiting: auch Namen im Warteraum gelten als vergeben */
+function freeName(s, base, waiting = true) {
+  const taken = new Set([...[...s.participants.values()].map((p) => p.name), ...(waiting ? gate.names(s) : [])].map((n) => n.toLowerCase()));
   let name = base, n = 2;
   while (taken.has(name.toLowerCase())) name = `${base.slice(0, 17)} ${n++}`;
   return name;
 }
-function neutralName(s, p) {
-  const taken = new Set([...s.participants.values()].map((x) => x.name.toLowerCase()));
+function neutralName(names) {
+  const taken = new Set(names.map((name) => name.toLowerCase()));
   const free = NEUTRAL_NAMES.filter((n) => !taken.has(n.toLowerCase()));
-  const pick = (free.length ? free : NEUTRAL_NAMES)[Math.floor(Math.random() * (free.length || NEUTRAL_NAMES.length))];
-  const name = freeName(s, pick, p);
+  if (free.length) return free[Math.floor(Math.random() * free.length)];
+  const pick = NEUTRAL_NAMES[Math.floor(Math.random() * NEUTRAL_NAMES.length)];
+  let n = 2;
+  while (taken.has(pick.toLowerCase() + ' ' + n)) n++;
+  return pick + ' ' + n;
+}
+function playerName(players, p, body) {
+  const list = [...players.values()];
+  if (body.action === 'neutralName') return { name: neutralName(list.map((x) => x.name)) };
+  const name = typeof body.name === 'string' && str(body.name, 21);
+  if (!name || name.length > 20) return { status: 400, error: 'Bitte einen Namen mit 1 bis 20 Zeichen eingeben.' };
+  if (list.some((x) => x !== p && x.name.toLowerCase() === name.toLowerCase())) return { status: 409, error: 'Dieser Name ist schon vergeben.' };
+  return { name };
+}
+function setParticipantName(s, p, name) {
   p.name = name;
+  for (const q of s.qa) if (q.pid === p.id && Object.hasOwn(q, 'name')) q.name = name;
+  for (const m of s.qaMuted || []) if (m.pid === p.id) m.name = name;
   if (!s.fixedNames) s.fixedNames = {};
   s.fixedNames[pupilKey(p)] = name;
   const keys = Object.keys(s.fixedNames);
   if (keys.length > 500) delete s.fixedNames[keys[0]];
-  return name;
+  pushAll(s);
+  if (s.world) pushWorld(s);
 }
 /** Werkzeuge ▸ Abfrage hinzufügen: diese Arten lassen sich spontan zur aktuellen Folie stellen */
 const ADD_TASK_TYPES = ['wordcloud', 'choice', 'open', 'scale'];
@@ -2562,7 +2638,12 @@ function boardSources(s) {
     : { ...q, creditTitle: '', ...(q.optionCredits ? { optionCredits: q.optionCredits.map((x) => (x ? { credit: x.credit } : null)) } : {}) }));
   return [...imageSources(qs), ...(s.survey.sources || [])];
 }
+/** Stand für den Host, dazu Schlüssel für den QR-Code und wer auf Einlass wartet */
 function teacherState(s) {
+  const waitRoom = gate.room(s);
+  return { ...hostState(s), ...(sessions.has(s.code) ? { joinKey: joinKey(s.code) } : {}), ...(waitRoom ? { waitRoom } : {}) };
+}
+function hostState(s) {
   // 2D-Team-Pace: normale Beamer-Ansicht (Design, Leiste, Warteraum) – vorne steht statt Folien der Teamstand
   if (s.paces && !s.world) return {
     ...liveTeacherState(s, null, null),
@@ -2663,7 +2744,7 @@ function liveTeacherState(s, q, qaShown) {
     handouts: publicHandouts(s),
     method: s.method || null,
     materials: (s.survey.materials || []).map((m) => (m.kind === 'file' ? { ...m, url: '/api/material/' + m.file } : m)),
-    files: (!s.ephemeral && filesAllowed(teachers[s.teacherId])),
+    files: filesFor(s),
     qaShown: qaShown || null,
     top: hasQuiz(s) && !s.classScoring ? boardTop(s) : [],
     boardEach: !!s.boardEach,
@@ -2712,7 +2793,7 @@ function publicQuestion(q, noImg = false) {
   if (!q) return null;
   // richtige Antwort und Notizen nie an Schüler; die Quelle des Videos nur im eigenen Tempo (selfVideo), live läuft es vorne
   // (Titel der Bilder nur bei Folien: Bei Fragen könnten sie die Lösung verraten)
-  const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, aim, insights, misconceptions, sign, ...rest } = q;
+  const { correct, keptCorrect, notes, video, start, end, hostTimer, material, creditTitle, credit2Title, bgCreditTitle, optionCredits, aim, insights, misconceptions, sign, goal, ...rest } = q;
   if (q.type === 'content') for (const k of ['creditTitle', 'credit2Title', 'bgCreditTitle']) if (q[k]) rest[k] = q[k];
   // „Bilder nur beim Host“: Bilder, Hintergründe und Antwortbilder bleiben auf dem Beamer
   if (noImg && (rest.image || rest.image2 || rest.bg || rest.optionImages)) {
@@ -2983,7 +3064,7 @@ const errDone = (s) => (q, p) => {
   return s.revealed.has(q.id) && !!got && [...got.values()].some((a) => a.at >= p.joinedAt); // wer später kam, hat nichts versäumt
 };
 /** für gespeicherte Ergebnisse und Excel: Fehler und mögliche Fehlvorstellungen ohne Namen */
-const errsKept = (s) => { if (!s.errors) return {}; const { list, slips } = errorBook.session(s, errDone(s)); return { errors: list, errorSlips: slips }; };
+const errsKept = (s) => { if (!s.errors) return {}; const { list, slips, goals } = errorBook.session(s, errDone(s)); return { errors: list, errorSlips: slips, ...(goals.length ? { errorGoals: goals } : {}), ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}) }; };
 const errsOf = (s, p) => ({ list: errorBook.person(s, p, errDone(s), { own: true }), slips: errorBook.personSlips(s, p, errDone(s)) });
 function studentState(s, pid, batch = {}) {
   const p = s.participants.get(pid);
@@ -3800,7 +3881,7 @@ function snapshotSessions() {
     showResults: s.showResults, leaderboard: s.leaderboard, deadline: s.deadline, qStart: s.qStart,
     lastActivity: s.lastActivity, createdAt: s.createdAt, startedAt: s.startedAt, videoPos: s.videoPos, videoAfter: s.videoAfter, step: s.step || 0, startsAt: s.startsAt, launchAt: s.launchAt || 0, deadlineTotal: s.deadlineTotal, remoteKey: s.remoteKey, mode: s.mode, world: !!s.world, secret: !!s.secret, autoEvents: s.autoEvents !== false, ...(s.shuffle === false ? { shuffle: false } : {}), ...(s.name ? { name: s.name } : {}), ...(s.test ? { test: true } : {}),
     classScoring: s.classScoring, coop: !!s.coop, coopQs: [...s.coopQs], coopRes: s.coopRes, teams: s.teams || 0,
-    ...(s.deckId ? { deckId: s.deckId } : {}), layout: s.layout, ...(s.control ? { control: s.control } : {}), route:s.route, paces: s.paces, ...(s.paceAvg ? { paceAvg: true } : {}), lockAnswers: !!s.lockAnswers, ...(s.errors ? { errors: true } : {}),
+    ...(s.deckId ? { deckId: s.deckId } : {}), layout: s.layout, ...(s.control ? { control: s.control } : {}), route:s.route, paces: s.paces, ...(s.paceAvg ? { paceAvg: true } : {}), lockAnswers: !!s.lockAnswers, ...(s.noGate ? { noGate: true } : {}), ...(s.full ? { full: true } : {}), ...(s.errors ? { errors: true } : {}),
     chance:s.chance, chancePending:s.chancePending, paceEvents:s.paceEvents, miniBreaks:s.miniBreaks, miniOptions:s.miniOptions, miniPoll:s.miniPoll,
     game:s.game, arcadePlan:s.arcadePlan, arcadeSeen:s.arcadeSeen, arcadeWait:s.arcadeWait, boardGo:s.boardGo, boardDone:s.boardDone, boardNo:s.boardNo, boardClass:s.boardClass, ...(s.arcade?.automatic || s.arcade?.slot ? {arcade:s.arcade,arcadeNext:s.arcadeNext} : {}),
     revealed: [...s.revealed], ...(s.tk ? { tk: s.tk } : {}), qa: s.qa, qaShown: s.qaShown, ...(s.qaOff ? { qaOff: true } : {}), ...(s.qaAnon ? { qaAnon: true } : {}), ...(s.reactOff ? { reactOff: true } : {}), ...(s.hostImages ? { hostImages: true } : {}), ...(s.fullSlides ? { fullSlides: true } : {}), ...(s.noSlides ? { noSlides: true } : {}), ...(s.answersOnly ? { answersOnly: true } : {}), ...(s.boardEach ? { boardEach: true } : {}), ...(s.boardBase ? { boardBase: s.boardBase } : {}), ...(s.groups ? { groups: s.groups } : {}), ...(s.handouts && s.handouts.some(hoKeep) ? { handouts: s.handouts.filter(hoKeep) } : {}), ...(s.method ? { method: s.method } : {}), ...(s.banned ? { banned: s.banned } : {}), ...(s.qaMuted?.length ? { qaMuted: s.qaMuted } : {}), ...(s.fixedNames ? { fixedNames: s.fixedNames } : {}),
@@ -3964,12 +4045,16 @@ const filesAllowed = (t) => !config.fileUploadsOff && !(t && t.fileUploadsOff);
  * Isoliert = in keiner Organisation: QuizE allein nutzen (auch Gruppenordner), aber mit niemandem teilen. Siehe orgs.js.
  */
 const isIsolated = (t) => !!t && !orgs.of(t.id).length;
-const canTeam = (a, b) => !!a && !!b && (a.id === b.id || orgs.share(a.id, b.id));
+// Konten lokaler Organisationen haben auf dem Server nichts, was sich teilen ließe
+const canTeam = (a, b) => !!a && !!b && (a.id === b.id || (orgs.share(a.id, b.id) && !localOrgs.on(a.id) && !localOrgs.on(b.id)));
+/** Dateien in dieser Sitzung? Gast-Sitzungen: nie, lokale Organisationen: ja, sie bleiben im Arbeitsspeicher */
+const filesFor = (s) => (!s.ephemeral || !!s.local) && filesAllowed(teachers[s.teacherId]);
 const FILES_OFF = 'Das Hochladen von Dateien ist ‹an deiner Schule› bzw. für dein Konto ausgeschaltet – teilen kannst du Links.';
 const fmtBytes = (b) => (b >= 1024 * MB ? `${(b / 1024 / MB).toFixed(1).replace('.', ',').replace(',0', '')} GB` : b >= MB ? `${Math.round(b / MB)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 // Nicht mehr verwendete Bilder und Material-Dateien löschen (Schonfrist 24 h, z. B. für gerade hochgeladene, noch nicht gespeicherte)
-function gcMedia() {
+/** gone: Namen, die gerade mit einem Konto gelöscht wurden – sie warten nicht den einen Tag ab, der frisch Hochgeladenes schützt */
+function gcMedia(gone = null) {
   const used = new Set();
   const scan = (txt) => { for (const m of String(txt).match(/[a-f0-9]{24}\.[a-z0-9]{1,5}/g) || []) used.add(m); };
   for (const dir of ['surveys', 'shares', 'results', 'invites', 'favorites', 'kibilder']) {
@@ -3997,7 +4082,7 @@ function gcMedia() {
     if (used.has(f)) continue;
     try {
       const p = path.join(dir, f);
-      if (Date.now() - fs.statSync(p).mtimeMs > 24 * 3600e3) { fs.unlinkSync(p); sizeCache.delete(f); removed++; }
+      if (gone?.has(f) || Date.now() - fs.statSync(p).mtimeMs > 24 * 3600e3) { fs.unlinkSync(p); sizeCache.delete(f); removed++; }
     } catch { /* egal */ }
   }
   // Vorschaubilder gelöschter Bilder
@@ -4008,21 +4093,26 @@ function gcMedia() {
   }
   if (removed) console.log(`${removed} ungenutzte Dateien gelöscht.`);
 }
-if (!SESSION_ONLY) setTimeout(gcMedia, 60e3).unref();
-if (!SESSION_ONLY) setInterval(gcMedia, 12 * 3600e3).unref();
+if (!SESSION_ONLY) setTimeout(() => gcMedia(), 60e3).unref();
+if (!SESSION_ONLY) setInterval(() => gcMedia(), 12 * 3600e3).unref();
 
 /** Arbeitsformen fürs Werkzeug „Arbeitsform“ (Symbole und Namen: public/shared.js, METHODS) */
 const METHODS = ['einzel', 'partner', 'gruppe', 'plenum', 'kreis', 'vortrag', 'still', 'lesen', 'frei', 'woche', 'stationen', 'recherche', 'experiment', 'pause'];
 /** Bezeichnung einer Sitzung für Archiv und Export: Name (z. B. „Klasse 5e“) · Präsentation · Stufe · Gruppe */
 const sessLabel = (s) => [s.name, s.survey.title, s.level != null ? LEVEL_NAMES[s.level] : '', s.group].filter(Boolean).join(' · ');
 function archiveResults(s) {
-  if (s.ephemeral || s.test || SESSION_ONLY || !keepMs(s.teacherId)) return; // test: Testsitzung aus dem Startdialog
-  try { addResults(s); } catch (e) { console.error('Ergebnisse nicht gespeichert:', e.message); } // läuft auch über Timer: darf den Server nicht beenden
+  if ((s.ephemeral && !s.local) || s.test || SESSION_ONLY || !keepMs(s.teacherId)) return; // test: Testsitzung aus dem Startdialog
+  // Lokale Organisation: Das Ergebnis holt die App ab, auf der Platte landet es nie
+  try { if (s.local) { if (!s.boxed) localOrgs.putResult(s.teacherId, resultRecord(s), s.images); s.boxed = true; } else addResults(s); } catch (e) { console.error('Ergebnisse nicht gespeichert:', e.message); } // läuft auch über Timer: darf den Server nicht beenden
 }
 function addResults(s) {
   const all = teacherResults(s.teacherId);
   if (all.some((r) => r.code === s.code && r.createdAt === s.createdAt)) return;
-  all.unshift({
+  all.unshift(resultRecord(s));
+  writeJson(resultsFile(s.teacherId), all.slice(0, 300));
+}
+function resultRecord(s) {
+  return {
     id: id(6), code: s.code, createdAt: s.createdAt, endedAt: Date.now(), keep: Date.now() + keepMs(s.teacherId), title: sessLabel(s), ...(s.name ? { name: s.name, survey: s.survey.title } : {}), theme: s.survey.theme, design: s.survey.design || null,
     participants: s.participants.size,
     ...(s.survey.outline ? { outline: s.survey.outline } : {}),
@@ -4030,8 +4120,7 @@ function addResults(s) {
     questions: s.survey.questions.map((q) => ({ ...q, results: results(s, q, true) })),
     qa: s.qa.map((x) => x.text),
     ...errsKept(s), // Rangliste ohne Namen
-  });
-  writeJson(resultsFile(s.teacherId), all.slice(0, 300));
+  };
 }
 
 // Aufräumen: beendete Sitzungen nach 15 min, inaktive nach 6 h
@@ -4039,13 +4128,13 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, s] of sessions) {
     const idle = now - s.lastActivity;
-    if (s.ephemeral && (now - s.createdAt > 6 * 3600e3 || (!s.teacherClients.size && now - (s.noHostSince ||= now) > 10 * 60e3))) {
+    if (s.ephemeral && !s.local && (now - s.createdAt > 6 * 3600e3 || (!s.teacherClients.size && now - (s.noHostSince ||= now) > 10 * 60e3))) {
       endLiveSession(s);
       continue;
     }
     if (s.ephemeral && s.teacherClients.size) s.noHostSince = 0;
     // Testsitzung ohne Verbindung (Tab geschlossen): nach 10 Minuten beenden, sonst zählt sie weiter zu den laufenden
-    if (s.test && !s.ephemeral && s.phase !== 'ended') {
+    if (s.test && (!s.ephemeral || s.local) && s.phase !== 'ended') {
       if (s.teacherClients.size || s.studentClients.size) s.idleSince = 0;
       else if (now - (s.idleSince ||= now) > 10 * 60e3) { endLiveSession(s); continue; }
     }
@@ -4053,12 +4142,14 @@ setInterval(() => {
     const inUse = s.phase !== 'ended' && (s.teacherClients.size || s.studentClients.size) && now - s.createdAt < 48 * 3600e3;
     if ((s.phase === 'ended' && idle > 15 * 60e3) || (idle > 6 * 3600e3 && !inUse)) {
       if (s.phase !== 'ended' && s.answers.size) archiveResults(s); // vergessene Sitzung: Ergebnisse trotzdem sichern
+      gate.close(s);
       for (const r of s.teacherClients) r.end();
       for (const set of s.studentClients.values()) for (const r of set) r.end();
       clearTimeout(s.timer); clearSelfTimers(s); stopNext(s);
       sessions.delete(code); // geteilte Dateien (nur im RAM) gehen mit der Sitzung
     }
   }
+  codes.prune((code) => codeStart(code) != null);
   for (const [k, h] of hits) if (now - h.t > HITS_KEEP) hits.delete(k); // sonst wächst der Speicher mit jeder neuen E-Mail/IP
 }, 60e3).unref();
 
@@ -4068,6 +4159,7 @@ const SSE_PING = 'event: ping\ndata: 1\n\n';
 setInterval(() => {
   for (const s of sessions.values()) {
     for (const r of s.teacherClients) r.write(SSE_PING);
+    for (const r of gate.clients(s)) r.write(SSE_PING);
     for (const set of s.studentClients.values()) for (const r of set) r.write(SSE_PING);
   }
   collab?.ping();
@@ -4198,8 +4290,13 @@ async function serveStatic(req, res, pathname) {
     for (const session of sessions.values()) {
       const buf = session.images?.get(name);
       if (!buf) continue;
-      res.writeHead(200, { 'Content-Type': MEDIA_MIME[name.split('.')[1]], 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+      res.writeHead(200, { 'Content-Type': MEDIA_MIME[name.split('.')[1]], 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" });
       return res.end(buf);
+    }
+    const ram = localOrgs?.image(name); // lokale Organisationen: für die KI hochgeladen
+    if (ram && !blocks.imageBlocked(name)) {
+      res.writeHead(200, { 'Content-Type': MEDIA_MIME[name.split('.')[1]], 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox" });
+      return res.end(ram);
     }
     return SESSION_ONLY ? send(res, 404, {}) : serveMedia(req, res, name);
   }
@@ -4228,7 +4325,9 @@ async function serveStatic(req, res, pathname) {
   const ext = path.extname(file);
   if (ext === '.html') {
     // Link mit Sitzungscode (/123456, /?c=123456): gleich in der festgelegten Sprache, sonst in der ihrer Organisation; Skripte und Meldungen folgen dem Cookie
-    const code = (/^\/(\d{6})$/.exec(pathname) || /[?&]c=(\d{6})(?:&|$)/.exec(req.url) || [])[1], fixed = code && fixedLang(code), set = [];
+    let code = (/^\/(\d{6})$/.exec(pathname) || /[?&]c=(\d{6})(?:&|$)/.exec(req.url) || [])[1];
+    if (code && !codeAllowed(req, code, new URL(req.url, 'http://x').searchParams)) code = ''; // auch die Sprache verriete, ob es den Code gibt
+    const fixed = code && fixedLang(code), set = [];
     if (fixed) {
       if (fixed !== res._lang) { res._lang = fixed; set.push(`qz_play=${fixed}; Path=/; SameSite=Lax`); }
     } else {
@@ -4346,7 +4445,9 @@ route('POST', '/api/register', async (req, res, { body }) => {
   const into = org ? org.id : first ? config.defaultOrg : null; // keine Organisation = isoliert
   if (into) orgs.add(into, t.id); // vor dem Speichern: Das Konto kommt gleich in die Datei seiner Organisation
   saveTeachers();
-  if (byMail) return send(res, 200, { mailed: true, email });
+  const appOnly = !!localOrgs.loginBlock(t, req); // lokale Organisation: Weiter geht es in der App
+  if (byMail) return send(res, 200, { mailed: true, email, ...(appOnly ? { appOnly } : {}) });
+  if (appOnly) return send(res, 200, { appOnly, email });
   send(res, 200, logins.finishLogin(req, res, t, !!body.remember, { login: false }));
 });
 
@@ -4362,9 +4463,9 @@ route('GET', '/api/me', (req, res, { teacher, pupil }) => {
   if (!teacher) return send(res, 401, { error: 'Nicht angemeldet' });
   send(res, 200, { serverNow: Date.now(), mapsOn: features.maps(), id: teacher.id, name: teacher.name, ...nameParts(teacher), email: teacher.email, schoolName: config.schoolName, ...(config.answersFree ? { answersFree: true } : {}), words: wordsOf(teacher.id), lang: langOf(teacher.id), admin: !!teacher.admin, remembered: logins.currentDid(req) !== '0',
     recoveryEmail: teacher.recoveryEmail || null, recoveryOk: !!teacher.recoveryOk,
-    ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.play ? { play: teacher.play } : {}),
+    ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.subjects ? { subjects: teacher.subjects } : {}), ...(teacher.play ? { play: teacher.play } : {}),
     imageRights: !blocks.rightsMissing(teacher), termsMissing: legal.termsMissing(teacher),
-    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), keepDays: orgs.keepDays(teacher.id), ...(isIsolated(teacher) ? { isolated: true } : {}),
+    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), keepDays: orgs.keepDays(teacher.id), ...localOrgs.info(teacher), ...(isIsolated(teacher) ? { isolated: true } : {}),
     ...(teacher.admin ? { reportMissing: legal.reportMissing(), admins: Object.values(teachers).filter((t) => t.admin).length, minAdmins: acct.MIN_ADMINS, teacherCount: Object.keys(teachers).length } : {}) });
 });
 
@@ -4381,8 +4482,15 @@ route('POST', '/api/me/terms', auth((req, res, { teacher, body }) => {
   send(res, 200, { ok: true });
 }));
 
+/** Eigene Fächerliste für den Filter in der Übersicht (gilt auf allen Geräten) */
+route('PUT', '/api/me/subjects', auth((req, res, { teacher, body }) => {
+  const list = Curriculum.subjects(body.subjects);
+  if (list.length) teacher.subjects = list; else delete teacher.subjects;
+  saveTeachers();
+  send(res, 200, { subjects: list });
+}));
 /** Zuletzt gewählte Start-Optionen je Lehrkraft (gelten auf allen Geräten) */
-const START_BOOL = ['world', 'events', 'secret', 'change', 'mix', 'qa', 'qaNames', 'hostImages', 'fullSlides', 'noSlides', 'answersOnly', 'boardEach', 'randomArcade', 'qrSmall', 'errors'];
+const START_BOOL = ['world', 'events', 'secret', 'change', 'mix', 'qa', 'qaNames', 'hostImages', 'fullSlides', 'noSlides', 'answersOnly', 'boardEach', 'randomArcade', 'qrSmall', 'errors', 'gate', 'full'];
 route('PUT', '/api/me/start-prefs', auth((req, res, { teacher, body }) => {
   const b = body || {};
   const p = {};
@@ -4408,29 +4516,66 @@ function deleteTeacher(tid) {
     stopLaunch(s); stopNext(s); clearTimeout(s.timer); clearTimeout(s._evT); clearTimeout(s._rndT); clearSelfTimers(s);
     s.phase = 'ended'; s.leaderboard = false;
     pushAll(s);
+    if (s.local) letGo(s);
   }
+  wipeContent(tid);
+  localOrgs.remove(tid);
+  delete teachers[tid];
+  orgs.removeTeacher(tid);
+  saveTeachers();
+  acct.ensureAdmin();
+}
+/** Alles, was ein Konto außer den Kontodaten auf dem Server hat, löschen */
+function wipeContent(tid) {
   let own = {};
   try { own = loadSurveys(tid); } catch { console.error(`[QuizE] Konto ${tid} wird gelöscht, seine Präsentationen sind nicht lesbar. Geteilte Links bleiben in data/shares liegen, sind aber nicht mehr abrufbar.`); }
   for (const sv of Object.values(own)) {
     if (sv.shareId && SHARE_RE.test(sv.shareId)) { try { fs.unlinkSync(shareFile(sv.shareId)); } catch { /* schon weg */ } }
   }
   try { fs.rmSync(thumbDir(tid), { recursive: true, force: true }); } catch { /* egal */ }
-  for (const f of [surveyFile(tid), resultsFile(tid), favFile(tid)]) { try { fs.unlinkSync(f); } catch { /* nicht vorhanden */ } }
+  for (const f of [surveyFile(tid), resultsFile(tid), favFile(tid), kiImgFile(tid)]) { try { fs.unlinkSync(f); } catch { /* nicht vorhanden */ } }
   folders.removeTeacher(tid);
   dirs.removeTeacher(tid);
   team.removeTeacher(tid);
   talk.removeTeacher(tid);
   collect.removeTeacher(tid);
-  delete teachers[tid];
-  orgs.removeTeacher(tid);
-  saveTeachers();
-  acct.ensureAdmin();
+  usageCache.delete(tid);
+}
+// ---- Lokale Organisationen: Umstellung (siehe localorgs.js)
+const sig = (x) => crypto.createHash('sha256').update(JSON.stringify(x) || '').digest('hex').slice(0, 16);
+/** Bestand eines Kontos: Kennung und Prüfsumme je Teil. Lesefehler werfen */
+function contentOf(tid) {
+  const own = Object.values(readJson(surveyFile(tid), {})), t = teachers[tid], ord = dirs.dump(tid), groups = folders.dump(tid);
+  const open = [...sessions.values()].filter((s) => s.teacherId === tid && s.phase !== 'ended').length + league.openOf(tid) + collect.openOf(tid);
+  return {
+    surveys: own.map((s) => ({ id: s.id, v: sig(s) })),
+    shared: team.sharedWith(tid).map(({ s }) => ({ id: s.id, v: sig(s) })),
+    invites: team.pending(tid).map(({ id, survey }) => ({ id, v: sig(survey) })),
+    results: readJson(resultsFile(tid), []).filter((r) => fresh(r)).map((r) => ({ id: r.id, v: r.id })),
+    favorites: readJson(favFile(tid), []).map((f) => ({ id: f.id, v: sig(f) })),
+    dirs: [...ord.dirs.map((d) => ({ id: d.id, v: sig([d, ord.map]) })), ...groups.map((g) => ({ id: g.id, v: sig([g.name, g.parent]) }))],
+    ...(t && open ? { busy: 'Bitte beende zuerst deine laufenden Sitzungen, Tabellen-Spiele und Sammlungen.' } : {}),
+  };
+}
+/** Wer an eigenen Präsentationen mitarbeitet, verliert sie nicht: Alle bekommen eine Kopie */
+function handOver(tid) {
+  const own = loadSurveys(tid);
+  for (const [sid, list] of team.membersOf(tid)) {
+    if (!own[sid] || own[sid].folder) continue;
+    for (const to of list) {
+      if (!teachers[to]) continue;
+      const all = loadSurveys(to), now = Date.now(), copy = { ...cleanSurvey(own[sid]), id: id(6), createdAt: now, updatedAt: now };
+      all[copy.id] = copy;
+      saveSurveys(to, all);
+    }
+  }
 }
 const legal = SESSION_ONLY ? { isPrivacyFile: () => false } : require('./legal')({ DATA, PUB, config, route, auth, send, words: () => wordsOf() });
 logins = SESSION_ONLY ? null : require('./logins')({
   words: (t, s) => Words.text(s, wordsOf(t.id)), // Bezeichnungen in E-Mails
-  route, auth, send, str, config, mail, sign, safeEqual, hashPassword, weakPassword, limited, clientIp, parseCookies, isHttps, syncTeachers, saveTeachers,
-  netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) : ''), // Netz der Organisation (orgs.js)
+  route, auth, send, str, config, mail, sign, safeEqual, hashPassword, weakPassword, limited, reached, clientIp, parseCookies, isHttps, syncTeachers, saveTeachers,
+  netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) || localOrgs.loginBlock(t, req) : ''), // Netz der Organisation (orgs.js), nur in der App (localorgs.js)
+  appOnly: (t, req) => (localOrgs ? localOrgs.loginBlock(t, req) : ''),
   teachers: () => teachers, konten, setPassword: (t, pw) => acct.setPassword(t, pw), loginUrl: (req) => acct.loginUrl(req),
 });
 acct = SESSION_ONLY ? null : require('./accounts')({
@@ -4451,7 +4596,7 @@ const passkeys = SESSION_ONLY ? null : require('./passkeys')({
 });
 // ---- Organisationen: Zusammenarbeit nur innerhalb, Leitungen verwalten sie, siehe orgs.js
 const orgs = SESSION_ONLY ? null : require('./orgs')({
-  konten, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
+  local: () => localOrgs, konten, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
   teachers: () => teachers, ipMatcher, dropErrors: () => dropErrors(), trimResults: () => trimResults(), endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
   /** Gast-Sitzungen einer Organisation gerade jetzt: Sitzungen, Geräte, die präsentieren, und verbundene Teilnehmende */
   guestsNow(oid) {
@@ -4463,6 +4608,15 @@ const orgs = SESSION_ONLY ? null : require('./orgs')({
 
 // ---- Gruppenordner: Gruppen erstellen ohne Konto eigene Präsentationen (nur die eigene sichtbar), siehe folders.js
 const folders = SESSION_ONLY ? null : require('./folders')({
+  neutralName,
+  groupChanged(tid, sid, group) {
+    for (const s of sessions.values()) if (s.teacherId === tid && s.pupilSid === sid) {
+      s.group = group;
+      if (s.survey) s.survey.group = group;
+      pushTeacher(s);
+    }
+    collab.groupChanged(tid, sid, group);
+  },
   wordsOf, DATA, config, route, auth, send, str, id, sign, safeEqual, limited, clientIp, parseCookies, isHttps, readJson, writeJson,
   loadSurveys, saveSurveys, cleanSurvey, absorbMedia, scored, teachers: () => teachers, dirOk: (tid, d) => dirs.has(tid, d), surveyGone: (tid, sid) => talk.remove(tid, sid),
 });
@@ -4496,7 +4650,7 @@ function ownerOf({ teacher, pupil }, surveyId) {
   return g ? g.tid : null;
 }
 // ---- Gemeinsam bearbeiten (mehrere Geräte, Versionen, wer bearbeitet welche Folie), siehe collab.js
-const collab = SESSION_ONLY ? null : require('./collab')({ route, send, str, sseOpen, sseAll, ownerOf, loadSurveys,
+const collab = SESSION_ONLY ? null : require('./collab')({ route, auth, send, str, sseOpen, sseAll, ownerOf, loadSurveys, playerName,
   mayStill: (req, ctx, tid, sid) => (ctx.teacher ? !!teachers[ctx.teacher.id] && ownerOf({ teacher: ctx.teacher }, sid) === tid : ownerOf({ pupil: pupilSet(folders.pupilsOf(req)) }, sid) === tid) && !!loadSurveys(tid)[sid] });
 // ---- Chat und Kommentare zu gemeinsamen Präsentationen (getrennt gespeichert), siehe talk.js
 const talk = SESSION_ONLY ? null : require('./talk')({ DATA, route, send, str, multiline, id, sign, limited, readJson, writeJson, ownerOf, loadSurveys, nameParts,
@@ -4504,13 +4658,29 @@ const talk = SESSION_ONLY ? null : require('./talk')({ DATA, route, send, str, m
 /** Felder, die beim Speichern erhalten bleiben (Ordner, Gruppe, Code, Kurzlink, KI-Freigabe) */
 const keepMeta = (old) => ({ shareId: old.shareId, ...(old.aiUntil ? { aiUntil: old.aiUntil } : {}), ...(old.folder ? { folder: old.folder, group: old.group, pupilCode: old.pupilCode } : {}) });
 
+// ---- Lokale Organisationen: Präsentationen und Ergebnisse nur auf den Geräten, siehe localorgs.js
+localOrgs = SESSION_ONLY ? null : require('./localorgs')({
+  route, auth, send, str, limited, reached, clientIp, mail, MEDIA_MIME, absorbMedia, cleanSurvey, nameParts, saveTeachers, contentOf, handOver,
+  teachers: () => teachers, orgs: () => orgs, loginUrl: (req) => acct.loginUrl(req), words: (t, s) => Words.text(s, wordsOf(t.id)),
+  /** Die App hat alles gesichert: vom Server löschen, auch beendete Sitzungen und Tabellen-Spiele samt Ergebnissen */
+  wipeContent(tid) {
+    const gone = new Set();
+    for (const f of [surveyFile(tid), resultsFile(tid), favFile(tid), kiImgFile(tid)]) { try { for (const m of fs.readFileSync(f, 'utf8').match(/[a-f0-9]{24}\.[a-z0-9]{1,5}/g) || []) gone.add(m); } catch { /* nicht vorhanden */ } }
+    for (const s of [...sessions.values()]) if (s.teacherId === tid) { s.noKeep = true; pushAll(s); letGo(s); }
+    league.removeTeacher(tid);
+    wipeContent(tid);
+    setTimeout(() => gcMedia(gone), 3e3).unref(); // Bilder und Dateien, die sonst niemand benutzt
+  },
+});
+
 // ---- KI-Connector für Claude, ChatGPT, Gemini … (MCP + OAuth), siehe mcp.js
 const connector = SESSION_ONLY ? null : require('./mcp')({
   TYPES, LAYOUTS, MAP_LANDS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields,
   konten, config, ki, wordsOf, route, auth, send, id, str, limited, clientIp, safeEqual, sign, hashPassword, setAuthCookie, getTeacher, syncTeachers,
-  teachers: () => teachers, loadSurveys, saveSurveys, cleanSurvey, absorbMedia, isPrivateIp, safeGet, checkPassword: (t, pw) => logins.checkPassword(t, pw), netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) : ''), mailWorks: () => mail.works(),
-  kiImages, addKiImage, cropMedia, fetchImage, mediaFile: (n) => path.join(MEDIA, n), MEDIA_RE,
+  teachers: () => teachers, loadSurveys, saveSurveys, cleanSurvey, absorbMedia, isPrivateIp, safeGet, checkPassword: (t, pw) => logins.checkPassword(t, pw), loginGuard: (req, email, t) => logins.guard(req, email, t), netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) : ''), mailWorks: () => mail.works(),
+  kiImages, addKiImage, cropMedia, fetchImage, mediaBuf, localMode: (t) => localOrgs.mode(t), scoped: (tid, fn) => localOrgs.scoped(tid, fn), localCode: (req, code) => localOrgs.byCode(req, code), anyLocal: () => orgs.all().some((o) => o.local), MEDIA_RE,
   surveyChanged: (tid, sid, version) => collab.changed(tid, sid, version, 'ki'),
+  dirs: () => dirs, putFolders: (tid, x) => localOrgs.putFolders(tid, x), langOf,
   accessChanged: (tid, sid, aiUntil) => collab.aiAccess(tid, sid, aiUntil),
 });
 /** Frage in Worten für das Fehlerheft des Tabellen-Spiels, beim Lückentext mit Strichen statt Lösung */
@@ -4537,6 +4707,7 @@ function dropErrors() {
 const errorBook = require('./error-book')({ scored, askText, solveText, matchOrder });
 // ---- Tabellen-Spiel: mehrere Quizze eines Ordners, je Stufe eine Tabelle, alle im eigenen Tempo, siehe league.js
 const league = SESSION_ONLY ? { has: () => false } : require('./league')({
+  playerName, codes, joinKey, joinGate, addStream, waitState: (L, P) => waitState(L, P), byeClients: (c, gone) => byeClients(c, gone),
   playerInfo, DATA, route, auth, send, str, int, id, safeEqual, limited, clientIp, readJson, writeJson, sseOpen, sseSend, sseAll,
   loadSurveys, cleanSurvey, renewRanges: EstRange.renew, scored, maxPoints, THEMES, DESIGNS, designOf, ownerOf, avatarOf, LEVEL_NAMES, LATE_MS,
   deckBlocked: (sid) => blocks.deckBlocked(sid), blankSession, submitAnswer, studentState, wordsOf, errorsOff: (tid) => orgs.errorsOff(tid), keepMs, codeLang, knownLang: Langs.known, selfPos, selfSteps, selfTiming, selfMayBack, onHold, clearSelfTimers, errorBook, newCode: () => newCode(), nextSeq: () => ++stateSeq, timed, mapsOn: () => features.maps(),
@@ -4544,6 +4715,7 @@ const league = SESSION_ONLY ? { has: () => false } : require('./league')({
 });
 // ---- Einsammeln per QR-Code: Präsentationen ohne Konto abgeben, die Lehrkraft bekommt Kopien, siehe collect.js
 const collect = SESSION_ONLY ? { has: () => false } : require('./collect')({
+  codes, joinKey,
   DATA, route, auth, send, str, id, limited, clientIp, httpError, readJson, writeJson, sseOpen, sseSend, sseAll,
   collaborative: (tid, sid) => !!team.accessInfo(tid, tid, sid).members,
   saveMaterial, uploadedFile, loadSurveys, saveSurveys, cleanSurvey, keepMeta, absorbMedia, IMAGE_LINK_KEYS, dirs, teachers: () => teachers,
@@ -4562,7 +4734,7 @@ metrics = SESSION_ONLY ? null : require('./metrics')({
   info: (code) => {
     const s = sessions.get(code);
     let i = null;
-    if (s?.ephemeral && !s.guest) return null;
+    if (s?.ephemeral && !s.guest && !s.local) return null;
     if (s) {
       let conns = s.teacherClients.size;
       for (const set of s.studentClients.values()) conns += set.size;
@@ -4618,7 +4790,7 @@ route('GET', '/api/surveys', auth((req, res, { teacher }) => {
   const members = team.memberCounts(teacher.id);
   const place = dirs.places(teacher.id);
   const row = (s, extra) => ({
-    id: s.id, title: s.title, ...(s.folder ? { folder: s.folder, group: s.group } : {}), ...(place[s.id] ? { dir: place[s.id] } : {}), count: s.questions.length, createdAt: s.createdAt || 0, updatedAt: s.updatedAt, slides: s.questions.filter((q) => q.type === 'content' || q.type === 'video').length, theme: s.theme || 'violett', design: s.design || null,
+    id: s.id, title: s.title, ...(s.folder ? { folder: s.folder, group: s.group } : {}), ...(place[s.id] ? { dir: place[s.id] } : {}), ...(s.curriculum ? { cur: Curriculum.brief(s.curriculum, s.questions) } : {}), count: s.questions.length, createdAt: s.createdAt || 0, updatedAt: s.updatedAt, slides: s.questions.filter((q) => q.type === 'content' || q.type === 'video').length, theme: s.theme || 'violett', design: s.design || null,
     types: [...new Set(s.questions.map((q) => q.type))], quiz: s.questions.some((q) => scored(q)), first: s.questions[0] || null, w3big: s.questions.filter((q) => !q.during && (q.type === 'quiz' || q.type === 'choice') && Array.isArray(q.options) && q.options.length > worldMaxGates(q)).length,
     quizCounts:s.levels ? [0,1,2,3].map(l=>s.questions.filter(q=>q.lvl===l && scored(q) && !q.mini).length) : [s.questions.filter(q=>scored(q) && !q.mini).length],
     ...(s.levels ? { levels: levelCounts(s), levelQs: levelQuestionCounts(s) } : {}), ...(blocks.deckBlocked(s.id) ? { blocked: blocks.deckBlocked(s.id).reason } : {}), ...extra,
@@ -4648,6 +4820,8 @@ route('POST', '/api/surveys', auth(async (req, res, { teacher, body }) => {
     return send(res, 409, { error: 'Dieser Entwurf wurde bereits übertragen und geändert.' });
   }
   if (Object.keys(all).length >= 500) return send(res, 400, { error: 'Zu viele Präsentationen.' });
+  // Neu in einem Ordner: Fach, Klasse und Kompetenzen des Ordners gelten auch hier, soweit nichts anderes angegeben ist
+  if (body.dir) body.curriculum = Curriculum.merge(Curriculum.clean(body.curriculum), dirs.curriculum(teacher.id, body.dir));
   const s = { ...cleanSurvey(body), id: sid, createdAt: Date.now(), updatedAt: Date.now() };
   if (draft) {
     s.draftRevision = str(body.draftRevision, 40);
@@ -4659,12 +4833,14 @@ route('POST', '/api/surveys', auth(async (req, res, { teacher, body }) => {
   send(res, 200, warnings.length ? { ...s, warnings } : s);
 }), { limit: 40 * 1024 * 1024 });
 // ---- KI: Prompt für eine externe KI (Lehrplan-Recherche, Niveau, Bilder) – gleiche Anleitung wie für den Connector
-route('GET', '/api/ai/meta', auth((req, res, { teacher }) => send(res, 200, { laender: ki.LAENDER, schularten: ki.SCHULARTEN, niveaus: ki.NIVEAUS, phasen: ki.PHASEN[wordsOf(teacher.id)], veranstaltungen: Object.keys(ki.VERANSTALTUNGEN), sprachen: Object.keys(ki.SPRACHEN),
-  labels: res._lang === 'de' ? {} : Object.fromEntries([...ki.LAENDER, ...ki.SCHULARTEN, ...Object.values(ki.PHASEN).flat(), ...Object.keys(ki.VERANSTALTUNGEN)].map((x) => [x, Langs.message(x, res._lang)])) })));
+route('GET', '/api/ai/meta', auth((req, res, { teacher }) => send(res, 200, { staaten: ki.STAATEN, regionen: ki.REGIONEN, laender: ki.LAENDER, schularten: ki.SCHULARTEN, niveaus: ki.NIVEAUS, phasen: ki.PHASEN[wordsOf(teacher.id)], veranstaltungen: Object.keys(ki.VERANSTALTUNGEN), sprachen: Object.keys(ki.SPRACHEN),
+  labels: res._lang === 'de' ? {} : Object.fromEntries([...ki.STAATEN, ...Object.values(ki.REGIONEN).flat(), ...ki.LAENDER, ...ki.SCHULARTEN, ...Object.values(ki.PHASEN).flat(), ...Object.keys(ki.VERANSTALTUNGEN)].map((x) => [x, Langs.message(x, res._lang)])) })));
 route('POST', '/api/ai/prompt', auth((req, res, { body, teacher }) => {
   const kind = wordsOf(teacher.id);
   send(res, 200, { prompt: ki.buildPrompt(body, 'chat', kind), params: ki.normalize(body, kind) });
 }));
+// Auftrag an die KI: Fächer, Oberthemen eines Fachs oder Kompetenzen eines Oberthemas aus dem Lehrplan suchen
+route('POST', '/api/ai/curriculum', auth((req, res, { body, teacher }) => send(res, 200, { prompt: ki.curriculumPrompt(body, wordsOf(teacher.id)) })));
 
 route('PUT', '/api/surveys/:id', async (req, res, ctx) => {
   const { body, params } = ctx;
@@ -4686,6 +4862,7 @@ route('PUT', '/api/surveys/:id', async (req, res, ctx) => {
   // Inzwischen von einem anderen Gerät gespeichert → aktuellen Stand zurück, der Editor führt zusammen
   const version = old.version || 0;
   if (body.baseVersion != null && Number(body.baseVersion) !== version) return send(res, 409, { error: 'Inzwischen auf einem anderen Gerät geändert.', survey: old });
+  if (body.curriculum === undefined && old.curriculum) body.curriculum = old.curriculum; // ältere App kennt die Angabe nicht (null = entfernt)
   all[params.id] = { ...cleanSurvey(body), id: old.id, ...keepMeta(old), version: version + 1, createdAt: old.createdAt, updatedAt: Date.now() };
   if (body.offlineSync) {
     const saved = all[params.id];
@@ -4745,7 +4922,9 @@ route('POST', '/api/media', async (req, res, { teacher, pupil, body }) => {
   if (teacher && blocks.rightsMissing(teacher)) return needRights(res);
   if (limited('media:' + (teacher ? teacher.id : 'p' + pupil.list[0].sid), teacher ? 120 : 60, 3600e3)) return send(res, 429, { error: 'Zu viele Bilder in kurzer Zeit.' });
   const [name, info] = body.url ? await Promise.all([fetchImage(imageLink(String(body.url).trim())), commons.lookup(body.url)]) : [storeDataUrl(body.data)];
-  const size = fs.statSync(path.join(MEDIA, name)).size;
+  const buf = mediaBuf(name), size = buf.length;
+  // Lokale Organisation: Der Server holt das Bild nur vom Link, gespeichert wird es auf dem Gerät
+  if (teacher && localOrgs.on(teacher.id)) return send(res, 200, { id: name, size, data: `data:${MEDIA_MIME[name.split('.')[1]]};base64,${buf.toString('base64')}`, ...info });
   checkQuota(teacher, name, size); // zu viel → Datei bleibt ungenutzt liegen und wird später aufgeräumt
   send(res, 200, { id: name, size, ...info }); // Wikimedia Commons: mit Bildnachweis und Titel
 }, { limit: 12 * 1024 * 1024 });
@@ -4780,14 +4959,14 @@ route('POST', '/api/media-thumb/:name', auth((req, res, { teacher, params: { nam
 
 // ---- Bilder-Ablage für die KI (siehe oben): ansehen, hochladen (im Browser verkleinert), entfernen
 route('GET', '/api/ki-images', auth((req, res, { teacher }) => {
-  send(res, 200, { images: kiImages(teacher.id).map(({ id, media, name, w, h, at }) => ({ id, media, name, w, h, at })), days: KIIMG_TTL / 864e5, max: KIIMG_MAX });
+  send(res, 200, { images: kiImages(teacher.id).map(({ id, media, name, w, h, at }) => ({ id, media, name, w, h, at })), days: localOrgs.on(teacher.id) ? 1 : KIIMG_TTL / 864e5, max: KIIMG_MAX });
 }));
 route('POST', '/api/ki-images', auth((req, res, { teacher, body }) => {
   if (blocks.rightsMissing(teacher)) return needRights(res);
   if (limited('kiimg:' + teacher.id, 120, 3600e3)) return send(res, 429, { error: 'Zu viele Bilder in kurzer Zeit.' });
   if (kiImages(teacher.id).length >= KIIMG_MAX) return send(res, 400, { error: `Die Ablage ist voll (${KIIMG_MAX} Bilder). Bitte erst alte Bilder entfernen.` });
   const name = storeDataUrl(body.data);
-  checkQuota(teacher, name, fs.statSync(path.join(MEDIA, name)).size);
+  if (!localOrgs.on(teacher.id)) checkQuota(teacher, name, fs.statSync(path.join(MEDIA, name)).size);
   const e = addKiImage(teacher.id, name, body.name);
   send(res, 200, { id: e.id, media: e.media, name: e.name, w: e.w, h: e.h, at: e.at });
 }), { limit: 12 * 1024 * 1024 });
@@ -4902,7 +5081,8 @@ function guestFull(res, teacher) {
   return true;
 }
 let pendingStarts = 0;
-function sessionSurvey(input, images) {
+/** files: nur lokale Organisationen – Dateien aus dem Material (data als Data-URL) bleiben ebenfalls im Arbeitsspeicher */
+function sessionSurvey(input, images, files) {
   if (!Array.isArray(input?.questions) || input.questions.length > 320) throw httpError(400, 'Ungültige Präsentation.');
   function image(data) {
     if (!data) return '';
@@ -4912,10 +5092,11 @@ function sessionSurvey(input, images) {
     if (buf.length > MAX_IMG) throw httpError(413, 'Bild zu groß.');
     let ext = sniffImage(buf);
     if (!ext && SVG_START.test(buf.toString('utf8', 0, 2000))) {
-      buf = Buffer.from(sanitizeSvg(buf.toString('utf8')));
+      buf = cleanSvg(buf);
       ext = 'svg';
     }
     if (!ext) throw httpError(415, 'Ungültiges Bildformat.');
+    if (files && blocks.imageBlocked(crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24) + '.' + ext)) throw httpError(403, IMAGE_BLOCKED);
     const name = crypto.randomBytes(12).toString('hex') + '.' + ext;
     images.set(name, buf);
     return name;
@@ -4927,15 +5108,28 @@ function sessionSurvey(input, images) {
     q.bg = image(q.bgData);
     if (Array.isArray(q.optionImages)) q.optionImages = q.optionImages.map(image);
   }
-  input.materials = Array.isArray(input.materials) ? input.materials.filter(m => m?.kind === 'link') : [];
+  let room = HO_TOTAL_MAX;
+  input.materials = (Array.isArray(input.materials) ? input.materials : []).filter((m) => {
+    if (m?.kind === 'link') return true;
+    if (!files || m?.kind !== 'file' || !m.data) return false;
+    const { ext, buf } = uploadedFile(m);
+    if ((room -= buf.length) < 0) throw httpError(413, 'Zu viele Dateien in dieser Sitzung (zusammen höchstens 80 MB).');
+    m.file = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24) + '.' + ext;
+    m.size = buf.length;
+    delete m.data;
+    files.set(m.file, buf);
+    return true;
+  });
   return cleanSurvey(input, false, images);
 }
 const tooManySessions = (tid) => [...sessions.values()].filter((x) => x.teacherId === tid && !x.pupilSid && x.phase !== 'ended').length >= 5;
 route('POST', '/api/sessions', (req, res, ctx) => {
   const { body, pupil } = ctx;
-  const ephemeral = !!ctx.teacher?.ephemeral;
+  // Lokale Organisation: Die App schickt die Präsentation mit, die Sitzung lebt nur im Arbeitsspeicher
+  const isLocal = !!ctx.teacher && !SESSION_ONLY && localOrgs.on(ctx.teacher.id);
+  const ephemeral = !!ctx.teacher?.ephemeral || isLocal;
   if (ctx.guest && !config.guestSessions) return send(res, 403, { error: 'Gastbetrieb wurde deaktiviert.' });
-  if (ephemeral && guestFull(res, ctx.teacher)) return;
+  if (ephemeral && !isLocal && guestFull(res, ctx.teacher)) return;
   // Minispiel ohne Präsentation (Übersicht → ＋ → Minispiel starten): direkt in den Warteraum
   if (body.game !== undefined) {
     if (!ctx.teacher) return send(res, 401, { error: 'Bitte anmelden.' });
@@ -4944,16 +5138,18 @@ route('POST', '/api/sessions', (req, res, ctx) => {
     if (tooManySessions(ctx.teacher.id)) return send(res, 400, { error: 'Du hast schon 5 laufende Sitzungen. Bitte eine beenden.' });
     const g = createSession(ctx.teacher, { title: gameTitle(game.kind), questions: [] });
     g.game = game;
+    if (isLocal) g.ephemeral = g.local = true;
     if (body.arcadeWait === true) g.arcadeWait = true;
     g.qaOff = true;
-    return send(res, 200, { code: g.code, ...(ephemeral ? { key: g.remoteKey, device: ctx.device } : {}) });
+    return send(res, 200, { code: g.code, ...(ephemeral && !isLocal ? { key: g.remoteKey, device: ctx.device } : {}) });
   }
   const sid = str(body.surveyId, 24);
   const tid = ephemeral ? ctx.teacher.id : ownerOf(ctx, sid);
   if (!tid) return send(res, pupil ? 404 : 401, { error: pupil ? 'Präsentation nicht gefunden' : 'Bitte anmelden.' });
   const teacher = ctx.teacher || teachers[tid]; // Sitzung gehört der Person, die startet (auch bei gemeinsamen Präsentationen)
-  const images = ephemeral ? new Map() : null;
-  const s = ephemeral ? sessionSurvey(body.survey, images) : loadSurveys(tid)[sid];
+  const images = ephemeral ? new Map() : null, files = isLocal && filesAllowed(teacher) ? new Map() : null;
+  if (isLocal) images.onDevice = true;
+  const s = ephemeral ? sessionSurvey(body.survey, images, files) : loadSurveys(tid)[sid];
   if (!s) return send(res, 404, { error: 'Präsentation nicht gefunden' });
   if (!ephemeral && blocks.deckBlocked(s.id)) return send(res, 403, { error: DECK_BLOCKED });
   if (!s.questions.length) return send(res, 400, { error: 'Die Präsentation hat noch keine Folien.' });
@@ -4977,7 +5173,8 @@ route('POST', '/api/sessions', (req, res, ctx) => {
   }
   const sess = createSession(teacher, src, images);
   if (ephemeral) sess.images = images; else sess.deckId = s.id; // für Sperren (moderation.js)
-  if (ephemeral && !sess.guestOrg && Object.hasOwn(Words.KINDS, body.words)) sess.words = body.words; // Session-Server kennt keine Organisationen
+  if (isLocal) { sess.ephemeral = sess.local = true; if (files) sess.files = files; }
+  if (ephemeral && !isLocal && !sess.guestOrg && Object.hasOwn(Words.KINDS, body.words)) sess.words = body.words; // Session-Server kennt keine Organisationen
   // Im Klassenmodus ein gemeinsames Spiel wählen, anstatt ein festes Live-Spiel zufällig zu ersetzen.
   const together = int(body.teams, 0, TEAM_MAX, 0) < 2 && (body.coop || body.classScoring === 'average');
   const solo = body.mode === 'self' || !!body.teamPace; // dort laufen nur die Spiele, die eine Aufgabe sind
@@ -5020,6 +5217,8 @@ route('POST', '/api/sessions', (req, res, ctx) => {
   if (body.answersOnly && !sess.world && sess.mode !== 'self') sess.answersOnly = true; // Live: Frage und Bild nur vorne, auf den Handys nur die Antworten
   if (body.boardEach && !sess.world && sess.mode !== 'self') sess.boardEach = true; // Live: nach jeder Quizfrage die Rangliste (Plätze wechseln animiert)
   if (body.qa === false) sess.qaOff = true; // „Fragen zulassen“ aus: keine Fragen aus der Klasse (Standard: an)
+  if (body.full === true) sess.full = true; // im Vollbild starten: Die Geräte erfahren es vor dem Beitreten
+  if (body.gate === false) sess.noGate = true; // „Einlass bei Andrang“ aus: Auch bei sehr vielen Beitritten wartet niemand (Standard: an)
   if (body.qaAnon) sess.qaAnon = true; // Fragen aus der Klasse ohne Namen anzeigen (Standard: mit Namen)
   const errorsOff = body.errors === true && noErrors(sess); // von der Organisation abgeschaltet: Die Sitzung startet ohne
   if (body.errors === true && !errorsOff) sess.errors = true; // Fehlerheft: am Ende sieht jede Person ihre Fehler, der Host die häufigsten
@@ -5049,8 +5248,8 @@ route('POST', '/api/sessions', (req, res, ctx) => {
     sess.paces = Array.from({ length: teams }, () => freshPace(selfSteps(sess)[0] ?? sess.survey.questions.length));
   }
   if (miniMode) planArcade(sess, miniMode);
-  send(res, 200, { code: sess.code, ...(errorsOff ? { errorsOff: true } : {}), ...(ephemeral ? { key: sess.remoteKey, device: ctx.device } : {}) });
-});
+  send(res, 200, { code: sess.code, ...(errorsOff ? { errorsOff: true } : {}), ...(ephemeral && !isLocal ? { key: sess.remoteKey, device: ctx.device } : {}) });
+}, { limit: 60 * 1024 * 1024 }); // so groß nur für lokale Organisationen, siehe handle()
 route('GET', '/api/sessions/:code/status', (req, res, { teacher, params }) => {
   const s = controlledSession(teacher, params.code, req.headers['x-remote-key']);
   if (!s?.ephemeral) return send(res, 404, {});
@@ -5135,6 +5334,7 @@ route('GET', '/api/sessions/:code/stream', (req, res, { teacher, pupil, params, 
   res.worldV = worldVersion(query);
   res.finalResults = s.ephemeral && query.get('results') === 'pdf';
   s.teacherClients.add(res);
+  codes.trust(clientIp(req), s.code);
   sseSend(res, teacherState(s));
   if (s.world) pushWorld(s); // Figuren sofort zeigen, nicht erst bei der nächsten Bewegung
   req.on('close', () => s.teacherClients.delete(res));
@@ -5143,6 +5343,12 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
   const s = controlledSession(teacher, params.code, req.headers['x-remote-key'], pupil);
   if (!s) return send(res, teacher || pupil || req.headers['x-remote-key'] ? 404 : 401, { error: teacher || pupil ? 'Sitzung nicht gefunden' : 'Bitte anmelden.' });
   if (s.phase === 'ended' && body.action !== 'leaderboard') return send(res, 409, { error: 'Die Sitzung ist bereits beendet.' });
+  // Warteraum: geht immer, auch mitten im Minispiel
+  if (body.action === 'admit' || body.action === 'refuse') {
+    const n = gate[body.action](s, str(body.pid, 40));
+    if (!n && body.action === 'admit' && s.participants.size >= MAX_PEOPLE) return send(res, 409, { error: 'Die Sitzung ist voll.' });
+    return send(res, 200, { ok: true, n });
+  }
   if (body.action === 'arcadeClose') {
     if (!s.arcade || body.id !== s.arcade.id) return send(res,409,{error:'Diese Runde ist vorbei.'});
     leaveArcade(s);
@@ -5289,7 +5495,7 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
       resolveChance(s,s);
       delete s.chance;
       clearTimeout(chanceTimers.get(s));
-    } else if(!['kick','ban','neutralName','qaDone','qaDelete','qaMute','qaAllow'].includes(body.action))
+    } else if(!['kick','ban','neutralName','rename','qaDone','qaDelete','qaMute','qaAllow'].includes(body.action))
       return send(res,409,{error:'Zuerst die zweite Chance abschließen.'});
   }
   if (s.paces) {
@@ -5299,7 +5505,7 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
       pushAll(s);
       return send(res, 200, { ok: true });
     }
-    if (!['end', 'kick', 'ban', 'neutralName', 'team', 'qaDone', 'qaDelete', 'qaMute', 'qaAllow', 'method'].includes(body.action))
+    if (!['end', 'kick', 'ban', 'neutralName', 'rename', 'team', 'qaDone', 'qaDelete', 'qaMute', 'qaAllow', 'method'].includes(body.action))
       return send(res, 409, { error: 'Die Teams steuern ihren Fortschritt gemeinsam.' });
   }
   if (body.action === 'mode') {
@@ -5543,11 +5749,13 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
     }
     case 'kick': kickPupil(s, str(body.pid, 40)); pushTeacher(s); break;
     case 'ban': kickPupil(s, str(body.pid, 40), true); pushTeacher(s); break;
+    case 'rename':
     case 'neutralName': {
       const p = s.participants.get(str(body.pid, 40));
       if (!p) return send(res, 404, { error: 'Diese Person ist nicht mehr in der Sitzung.' });
-      const name = neutralName(s, p);
-      pushAll(s);
+      const { name, status, error } = playerName(s.participants, p, body);
+      if (error) return send(res, status, { error });
+      setParticipantName(s, p, name);
       return send(res, 200, { ok: true, name });
     }
     case 'team': {
@@ -5641,7 +5849,7 @@ route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, 
 });
 /** Fehlerheft einer Person für den Host */
 function personErrors(s, p) {
-  return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [] };
+  return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [], goals: p ? errorBook.personGoals(s, p, errDone(s)) : [] };
 }
 /** Das ganze Fehlerheft auf einmal, wenn danach nichts mehr auf dem Server bleibt */
 const allErrors = (s) => ({ all: errorBook.session(s, errDone(s)), people: Object.fromEntries([...s.participants.values()].map((p) => [p.id, personErrors(s, p)])) });
@@ -5730,7 +5938,7 @@ const hoUrl = (s, x) => `/api/s/${s.code}/h/${x.id}`;
 /** eigenes Tempo: Material, das an der Folie q hängt (Dateien nur, wenn Datei-Uploads für die Lehrkraft erlaubt sind) */
 function selfMaterials(s, q) {
   if (!q || !Array.isArray(q.material) || !q.material.length) return [];
-  const files = (!s.ephemeral && filesAllowed(teachers[s.teacherId]));
+  const files = filesFor(s);
   return q.material.map((mid) => (s.survey.materials || []).find((m) => m.id === mid)).filter((m) => m && (m.kind === 'link' || files))
     .map((m) => (m.kind === 'link' ? { id: m.id, kind: 'link', title: m.title, url: m.url }
       : { id: m.id, kind: 'file', title: m.title, name: m.name, ext: m.ext, size: m.size || 0, url: `/api/s/${s.code}/sm/${m.id}` }));
@@ -5755,10 +5963,11 @@ route('POST', '/api/sessions/:code/handouts', (req, res, { teacher, pupil, param
     if (had) return send(res, 200, { ...publicHandouts(s).find((y) => y.id === had.id), again: true });
     if (m.kind === 'link') Object.assign(x, { kind: 'link', url: m.url, title: m.title });
     else {
-      if (s.ephemeral || !filesAllowed(teachers[s.teacherId])) return send(res, 403, { error: FILES_OFF });
-      const src = path.join(MATERIAL, m.file);
-      if (!fs.existsSync(src)) return send(res, 404, { error: 'Die Datei fehlt.' });
-      Object.assign(x, { kind: 'file', name: m.name, ext: m.ext, size: fs.statSync(src).size, title: m.title, mfile: m.file });
+      if (!filesFor(s)) return send(res, 403, { error: FILES_OFF });
+      const src = path.join(MATERIAL, m.file), ram = s.files?.get(m.file);
+      if (s.local ? !ram : !fs.existsSync(src)) return send(res, 404, { error: 'Die Datei fehlt.' });
+      if (ram) Object.defineProperty(x, 'buf', { value: ram, enumerable: false });
+      Object.assign(x, { kind: 'file', name: m.name, ext: m.ext, size: ram ? ram.length : fs.statSync(src).size, title: m.title, ...(ram ? {} : { mfile: m.file }) });
     }
     x.mid = m.id;
     s.handouts.push(x);
@@ -5771,7 +5980,7 @@ route('POST', '/api/sessions/:code/handouts', (req, res, { teacher, pupil, param
     if (!/^https?:$/.test(u.protocol) || String(body.url).length > 2000) return send(res, 400, { error: 'Nur Links mit http:// oder https:// sind möglich.' });
     Object.assign(x, { kind: 'link', url: u.href, title: title || u.hostname.replace(/^www\./, '') });
   } else {
-    if (s.ephemeral || !filesAllowed(teachers[s.teacherId])) return send(res, 403, { error: FILES_OFF });
+    if (!filesFor(s)) return send(res, 403, { error: FILES_OFF });
     if (body.rights !== true) return send(res, 400, { error: 'Bitte bestätigen, dass du die Rechte an der Datei besitzt.' });
     const { name, ext, buf } = uploadedFile(body);
     const used = s.handouts.reduce((a, h) => a + (h.size || 0), 0);
@@ -5805,12 +6014,12 @@ route('GET', '/api/s/:code/h/:id', (req, res, { params }) => {
 // Eigenes Tempo: Datei aus dem Material einer Folie (nur solange die Sitzung im eigenen Tempo läuft, nur Material, das an einer Folie hängt)
 route('GET', '/api/s/:code/sm/:mid', (req, res, { params }) => {
   const s = sessions.get(params.code);
-  const ok = s && isSelf(s) && s.phase !== 'ended' && (!s.ephemeral && filesAllowed(teachers[s.teacherId])) && /^[a-z0-9]{6,16}$/.test(params.mid)
+  const ok = s && isSelf(s) && s.phase !== 'ended' && filesFor(s) && /^[a-z0-9]{6,16}$/.test(params.mid)
     && s.survey.questions.some((q) => q.type === 'content' && Array.isArray(q.material) && q.material.includes(params.mid));
   const m = ok && (s.survey.materials || []).find((y) => y.id === params.mid && y.kind === 'file');
-  const f = m && matFileOk(m.file) && path.join(MATERIAL, m.file);
-  if (!f || !fs.existsSync(f)) return send(res, 404, { error: 'Diese Datei gibt es nicht (mehr).' });
-  sendFile(res, { file: f, ext: m.ext, name: m.name, cache: 'private, no-store' });
+  const f = m && matFileOk(m.file) && path.join(MATERIAL, m.file), ram = m && s.files?.get(m.file);
+  if (!ram && (s?.local || !f || !fs.existsSync(f))) return send(res, 404, { error: 'Diese Datei gibt es nicht (mehr).' });
+  sendFile(res, { file: f, ...(ram ? { buf: ram } : {}), ext: m.ext, name: m.name, cache: 'private, no-store' });
 });
 
 // ---- Schüler
@@ -5820,8 +6029,8 @@ route('GET', '/api/s/:code', (req, res, { params, query, teacher }) => {
   if (collect.has(params.code)) return collect.peek(req, res, { params });
   const s = sessions.get(params.code);
   if (!s || (s.phase === 'ended' && !query.get('pid'))) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
-  const member = studentAuth(s, query.get('pid'), query.get('token'));
-  send(res, 200, { front: playerInfo(true), title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
+  const member = studentAuth(s, query.get('pid'), query.get('token')) || waiterAuth(s, query.get('pid'), query.get('token'));
+  send(res, 200, { front: playerInfo(true), title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, ...(s.full ? { full: true } : {}), member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
     theme: s.survey.theme || null, design: s.world ? null : s.survey.design || null, ...playOf(teacher) }); // Design schon beim Beitreten
 });
 route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {
@@ -5832,16 +6041,25 @@ route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {
   if (collect.has(params.code)) return collect.join(req, res);
   const s = sessions.get(params.code);
   if (!s || s.phase === 'ended') return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
-  if (s.participants.size >= 500) return send(res, 400, { error: 'Die Sitzung ist voll.' });
+  if (s.participants.size >= MAX_PEOPLE) return send(res, 400, { error: 'Die Sitzung ist voll.' });
   const dev = str(body.dev, 40); // zufällige Kennung dieser Sitzung für Sperren und Umbenennungen
   if (dev && s.banned && s.banned.includes(dev)) return send(res, 403, { error: 'Du wurdest aus dieser Sitzung ausgeschlossen.', banned: true });
   let name = str(body.name, 20);
   if (!name) return send(res, 400, { error: 'Bitte einen Spitznamen eingeben.' });
-  const fixed = dev && s.fixedNames && Object.hasOwn(s.fixedNames, dev) && s.fixedNames[dev]; // im Warteraum neutral umbenannt → bleibt so, auch beim erneuten Beitreten
+  const fixed = dev && s.fixedNames && Object.hasOwn(s.fixedNames, dev) && s.fixedNames[dev]; // Der vom Host vergebene Name bleibt beim erneuten Beitritt bestehen.
   name = freeName(s, fixed || name);
   const p = { id: id(6), token: id(16), name, score: 0, joinedAt: Date.now(), ...(dev ? { dev } : {}) };
   // Figur gleich bei der Namenseingabe gewählt (3D-Figur bzw. in 2D-Sitzungen ein Emoji)
   if (body.avatar && typeof body.avatar === 'object') p.avatar = avatarOf(body.avatar);
+  const how = gate.arrive(s, p);
+  if (how === 'full') return send(res, 400, { error: 'Die Sitzung ist voll.' });
+  codes.trust(clientIp(req), s.code);
+  if (how === 'in') enterSession(s, p);
+  send(res, 200, { pid: p.id, token: p.token, name: p.name, ...(p.team != null ? { team: p.team } : {}) });
+});
+const MAX_PEOPLE = 500;
+/** Neue Person in die Sitzung aufnehmen */
+function enterSession(s, p) {
   assignTeam(s, p);
   if (s.paces) { if (!s.paceAvg) p.score = s.paces[p.team].score; p.offlineAt = Date.now(); }
   teamTint(s, p);
@@ -5850,12 +6068,49 @@ route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {
   joinGroup(s, p);
   pushTeacher(s);
   if (s.phase === 'lobby') pushStudentsSoon(s); // Warteraum: Anzahl bei allen aktualisieren
-  send(res, 200, { pid: p.id, token: p.token, name: p.name, ...(p.team != null ? { team: p.team } : {}) });
+}
+/** Verbindung steht: Aufgaben vormerken, Team-Pace, Stand senden */
+function greetStudent(s, p, clients) {
+  markClassTasks(s, p);
+  if (s.paces) { delete p.offlineAt; updatePace(s, p.team); }
+  sseAll(clients, studentState(s, p.id));
+  pushTeacher(s);
+  if (s.world) pushWorld(s);
+}
+/** Wartet auf Einlass: Name und Aussehen, sonst nichts aus der Sitzung */
+const waitState = (g, p) => ({ role: 'student', waiting: true, now: Date.now(), name: p.name, theme: g.theme || null, design: g.design || null });
+const byeClients = (clients, gone) => { for (const r of clients) { sseSend(r, { role: 'student', kicked: true, ...(gone ? { gone: true } : {}) }); r.end(); } };
+const gate = joinGate({
+  enter(s, p, clients) {
+    p.name = freeName(s, p.name, false);
+    enterSession(s, p);
+    if (!clients.size) return;
+    s.studentClients.set(p.id, clients);
+    greetStudent(s, p, clients);
+  },
+  pull(s, pid) {
+    const p = s.participants.get(pid);
+    if (!p || [...s.answers.values()].some((m) => m.has(pid))) return null;
+    const clients = s.studentClients.get(pid) || new Set();
+    s.participants.delete(pid); s.studentClients.delete(pid);
+    if (s.miniPoll?.votes) delete s.miniPoll.votes[pid];
+    for (const g of s.groups?.list || []) { g.members = g.members.filter((x) => x !== pid); delete g.base[pid]; }
+    if (s.paces) updatePace(s, p.team);
+    delete p.team;
+    pushTeacher(s);
+    return { p, clients };
+  },
+  full: (s) => s.participants.size >= MAX_PEOPLE,
+  wait: (s, p, clients) => sseAll(clients, waitState({ theme: s.survey.theme, design: s.world ? null : s.survey.design }, p)),
+  bye: byeClients,
+  changed: (s) => pushTeacher(s),
 });
 function studentAuth(s, pid, token) {
   const p = s && s.participants.get(String(pid || ''));
   return p && safeEqual(p.token, String(token || '')) ? p : null;
 }
+/** wie studentAuth(), für Personen im Warteraum */
+const waiterAuth = (s, pid, token) => (s ? gate.find(s, pid, (p) => safeEqual(p.token, String(token || ''))) : null);
 // Pro Sitzung einmal erstellen. Schlüssel bleiben bis zur jeweiligen Freigabe auf
 // dem Server. Keine Lösungen, Lehrkraftnotizen oder gesperrten Materialdateien.
 const sessionPacks = new WeakMap();
@@ -5883,6 +6138,7 @@ route('POST', '/api/s/:code/deck', (req, res, { params, body }) => {
   const s = sessions.get(params.code);
   const p = studentAuth(s, body.pid, body.token);
   if (!p || s.phase === 'ended') return send(res, 403, { error: 'Keine aktive Teilnahme.' });
+  if (limited('deck:' + p.id, 40, 60e3)) return send(res, 429, { error: 'Langsam :)' });
   const pack = sessionPack(s);
   if (body.ready) {
     if (pack.id !== body.ready) return send(res, 409, { error: 'Neue Präsentation.' });
@@ -5897,19 +6153,22 @@ route('POST', '/api/s/:code/deck', (req, res, { params, body }) => {
 route('GET', '/api/s/:code/stream', (req, res, { params, query }) => {
   if (league.has(params.code)) return league.stream(req, res, { params, query });
   const s = sessions.get(params.code);
-  const p = studentAuth(s, query.get('pid'), query.get('token'));
+  const waits = waiterAuth(s, query.get('pid'), query.get('token'));
+  const p = waits || studentAuth(s, query.get('pid'), query.get('token'));
   if (!p) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
   sseOpen(res, true);
   res.worldV = worldVersion(query);
   res.deckClient = str(query.get('client'), 48);
-  if (!s.studentClients.has(p.id)) s.studentClients.set(p.id, new Set());
-  s.studentClients.get(p.id).add(res);
-  markClassTasks(s, p);
-  if (s.paces) { delete p.offlineAt; updatePace(s, p.team); }
-  sseSend(res, studentState(s, p.id));
-  pushTeacher(s);
-  if (s.world) pushWorld(s);
+  if (waits) gate.link(s, p.id, res); // lässt gleich ein oder zeigt die Warteansicht
+  else {
+    if (!s.studentClients.has(p.id)) s.studentClients.set(p.id, new Set());
+    addStream(s.studentClients.get(p.id), res);
+    greetStudent(s, p, [res]);
+    gate.linked(s, p.id);
+  }
   req.on('close', () => {
+    gate.unlink(s, p.id, res);
+    if (!s.participants.has(p.id)) return;
     const set = s.studentClients.get(p.id);
     if (set) { set.delete(res); if (!set.size) s.studentClients.delete(p.id); }
     if (s.paces && !s.studentClients.has(p.id)) { p.offlineAt = Date.now(); updatePace(s, p.team); }
@@ -6448,6 +6707,11 @@ async function handle(req, res) {
     if (passkeys?.wellKnown(req, res, pathname)) return;
     return serveStatic(req, res, pathname);
   }
+  // Durchprobieren von Codes: Nach vielen verschiedenen falschen Codes gibt es dafür keine Auskunft mehr (joinguard.js)
+  const askedCode = /^\/api\/(?:s|c)\/(\d{6})(?:\/|$)/.exec(pathname);
+  if (askedCode && !codeAllowed(req, askedCode[1], url.searchParams)) {
+    return send(res, 429, { code: 'CODE_LIMIT', error: 'Aus diesem Netz kamen zu viele falsche Codes. Bitte scanne den QR-Code oder versuche es in 10 Minuten erneut.' });
+  }
   // Gast-Sitzung einer Organisation mit erlaubten Adressen: Steuern und Teilnehmen nur von dort
   const liveCode = /^\/api\/(?:s|sessions)\/(\d{6})(?:\/|$)/.exec(pathname);
   const guestOrg = liveCode && sessions.get(liveCode[1])?.guestOrg;
@@ -6462,9 +6726,9 @@ async function handle(req, res) {
     const allowed = /^\/api\/(info|s\/\d{6}(?:\/[a-z-]+)?|sessions(?:\/\d{6}\/(?:status|stream|control|handouts(?:\/[a-f0-9]{16})?))?)$/;
     if (!allowed.test(pathname)) return send(res, 404, { error: 'Nur Live-Sitzungen verfügbar.' });
     const ip = clientIp(req);
-    if (/^\/api\/s\/\d{6}$/.test(pathname) && limited('lookup:' + ip, 120, 60000)) return send(res, 429, { error: 'Zu viele Codeabfragen.' });
-    if (pathname.endsWith('/join') && limited('admit:' + ip, 120, 60000)) return send(res, 429, { error: 'Zu viele Beitritte.' });
-    if (limited('lan:' + ip, 1200, 10000)) return send(res, 429, {});
+    // Flutbremse je Adresse und Sitzung: Mehrere Klassen hinter einer Adresse bremsen sich nicht gegenseitig.
+    // Codes und Beitritte begrenzt joinguard.js, Eingaben jede Route je Person.
+    if (limited('lan:' + ip + (liveCode ? ':' + liveCode[1] : ''), 4000, 10000) || limited('lanall:' + ip, 20000, 10000)) return send(res, 429, { error: 'Zu viele Anfragen. Bitte kurz warten.' });
   }
   // Schutz vor CSRF: schreibende Anfragen nur als JSON (erzwingt CORS-Preflight). Genau der Medientyp zählt –
   // „text/plain; x=application/json“ gilt im Browser als einfache Anfrage ohne Preflight.
@@ -6554,7 +6818,8 @@ async function handle(req, res) {
         const remote = req.headers['x-remote-key'];
         if (r.guard) await r.guard(req, res, ctx); // Abgeben ohne Konto: Der Code der Sammlung ist der Zugang
         else if (!ctx.teacher && !ctx.pupil && !(remote && ctx.params.code && controlledSession(null, ctx.params.code, remote, null))) return send(res, 401, { error: 'Bitte anmelden.' });
-        ctx.body = await readBody(req, r.limit);
+        // Große Präsentationen beim Start schicken nur die Apps lokaler Organisationen
+        ctx.body = await readBody(req, r.pattern === '/api/sessions' && !(ctx.teacher && localOrgs.on(ctx.teacher.id)) ? BODY_MAX : r.limit);
         syncTeachers();
         if (ctx.teacher) ctx.teacher = teachers[ctx.teacher.id] || null; // inzwischen gelöscht oder neu geladen?
       } else {
@@ -6562,7 +6827,10 @@ async function handle(req, res) {
         ctx.teacher = getTeacher(req, res);
       }
       if (ctx.teacher) { res._tid = ctx.teacher.id; if (!ctx.teacher.ephemeral) res._words = undefined; } // eigene Bezeichnungen vor denen der Sitzung
-      await r.handler(req, res, ctx);
+      const no = ctx.teacher && localOrgs?.deny(ctx.teacher, r.method, r.pattern); // lokale Organisation: nur ausdrücklich erlaubte Wege
+      if (no) return send(res, no.status, no.body);
+      if (ctx.teacher && localOrgs && /^\/api\/(media|ki-images|local)(\/|$)/.test(r.pattern)) await localOrgs.scoped(ctx.teacher.id, () => r.handler(req, res, ctx)); // Bilder bleiben im Arbeitsspeicher
+      else await r.handler(req, res, ctx);
     } catch (e) {
       if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Serverfehler' });
       if (!e.status) console.error(e);
@@ -6585,7 +6853,7 @@ const server = tls ? https.createServer({
   minVersion: 'TLSv1.2'
 }, serveRequest) : http.createServer(serveRequest);
 process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e));
-if (SESSION_ONLY) { server.maxConnections = 300; server.requestTimeout = 30000; }
+if (SESSION_ONLY) { server.maxConnections = 2500; server.requestTimeout = 30000; } // mehrere volle Sitzungen: je Gerät eine Verbindung für den Stand und kurz weitere
 server.keepAliveTimeout = 65e3;
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') console.error(`Port ${PORT} ist schon belegt. Einfach „sudo bash install.sh“ erneut ausführen – es sucht automatisch einen freien Port.`);

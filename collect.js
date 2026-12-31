@@ -25,7 +25,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const SLOTS = 10; // so viele Abgaben liegen gleichzeitig im Arbeitsspeicher, weitere warten
 
 module.exports = function collect(app) {
-  const { route, auth, send, str, id, limited, clientIp, httpError, sseOpen, sseSend, sseAll } = app;
+  const { codes, joinKey, route, auth, send, str, id, limited, clientIp, httpError, sseOpen, sseSend, sseAll } = app;
   const FILE = path.join(app.DATA, 'collects.json');
   const all = new Map(); // code -> Sammlung
   const clients = new Map(); // code -> offene Host-Ansichten
@@ -36,7 +36,7 @@ module.exports = function collect(app) {
   /** Ordner kann inzwischen gelöscht sein – dann steht hier null (oberste Ebene) */
   const dirOf = (c) => (c.dir && app.dirs.has(c.teacherId, c.dir) ? c.dir : null);
   const state = (c) => ({
-    code: c.code, dir: dirOf(c), createdAt: c.createdAt, endsAt: c.endsAt, now: Date.now(),
+    code: c.code, joinKey: joinKey(c.code), dir: dirOf(c), createdAt: c.createdAt, endsAt: c.endsAt, now: Date.now(),
     items: c.items.map(({ sid, name, title, count, at, again }) => ({ sid, name, title, count, at, ...(again ? { again } : {}) })),
   });
   const push = (c) => sseAll(clients.get(c.code) || [], state(c));
@@ -73,6 +73,7 @@ module.exports = function collect(app) {
     if (!clients.has(c.code)) clients.set(c.code, new Set());
     const set = clients.get(c.code);
     set.add(res);
+    codes.trust(clientIp(req), c.code);
     sseSend(res, state(c));
     req.on('close', () => set.delete(res));
   });
@@ -242,6 +243,7 @@ module.exports = function collect(app) {
 
   return {
     hostOf: (code) => all.get(code)?.teacherId,
+    startOf: (code) => all.get(code)?.createdAt,
     has: (code) => all.has(code),
     /** Präsentation gelöscht: Andere Geräte entfernen ihre unveränderte Kopie beim nächsten Abgleich */
     gone: (tid, sid) => setGone(tid, sid, true),
@@ -258,6 +260,8 @@ module.exports = function collect(app) {
       for (const c of all.values()) if (c.teacherId === tid && c.dir === from) { c.dir = to || null; hit = true; push(c); }
       if (hit) save();
     },
+    /** Laufende Sammlungen eines Kontos */
+    openOf: (tid) => [...all.values()].filter((c) => c.teacherId === tid).length,
     removeTeacher(tid) {
       const rest = goneAll();
       if (rest[tid]) { delete rest[tid]; app.writeJson(GONE_FILE, rest); }

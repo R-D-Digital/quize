@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Words = require('./public/words');
+const Curriculum = require('./public/curriculum');
 const commons = require('./commons');
 
 const SCOPE = 'quize';
@@ -333,7 +334,7 @@ button.primary{background:var(--brand);border-color:var(--brand);color:#fff}.err
 <h1>${esc(client.name)} mit QuizE verbinden?</h1>
 <p class="muted">Nach der Zustimmung geht es zurück zu <span class="host">${esc(host)}</span>.</p>
 <p>Die KI darf dann in deinem Konto:</p>
-<ul><li>neue Präsentationen und Quizze <b>anlegen</b></li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden und ohne deine Notizen</li><li>Bilder aus deiner <b>Bilder-Ablage</b> ansehen und verwenden</li></ul>
+<ul><li>neue Präsentationen und Quizze <b>anlegen</b></li><li><b>Ordner</b> für Fach, Stufe und Oberthema anlegen und passende vorhandene ergänzen (nicht löschen)</li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden und ohne deine Notizen</li><li>Bilder aus deiner <b>Bilder-Ablage</b> ansehen und verwenden</li></ul>
 <p class="muted">Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann sie nicht abrufen. Was sie abruft, geht an den KI-Anbieter. Gib deshalb keine Präsentationen mit persönlichen Angaben frei. Du kannst die Verbindung jederzeit in QuizE trennen.</p>
 <p class="muted"><a href="/datenschutz#ki" target="_blank" rel="noopener">Was die KI sieht und darf</a></p>
 ${error ? `<p class="err">${esc(error)}</p>` : ''}
@@ -345,7 +346,13 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
 <label for="email">E-Mail (QuizE-Konto)</label><input id="email" name="email" type="email" autocomplete="username" required autofocus>
 <label for="pw">Passwort</label><input id="pw" name="password" type="password" autocomplete="current-password" required>`}
 <div class="row"><button name="decision" value="deny" type="submit" formnovalidate>Abbrechen</button><button class="primary" name="decision" value="allow" type="submit">${teacher ? 'Erlauben' : app.mailWorks() ? 'Weiter' : 'Anmelden & erlauben'}</button></div>
-</form>`);
+</form>${!teacher && app.anyLocal() ? `
+<form method="post" action="/oauth/authorize">
+<input type="hidden" name="tx" value="${esc(tx)}">
+<p><b>Meldest du dich nur in der App an?</b> Dann hol dir dort unter „KI verbinden“ einen Code.</p>
+<label for="appcode">Code aus der App</label><input id="appcode" name="appcode" autocomplete="one-time-code" autocapitalize="characters" required>
+<div class="row"><button class="primary" name="decision" value="allow" type="submit">Mit Code erlauben</button></div>
+</form>` : ''}`);
   }
   async function authorizeGet(req, res, url) {
     const q = Object.fromEntries(url.searchParams);
@@ -368,17 +375,23 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     const back = (params) => redirectBack(res, r.redirectUri, { ...params, state: r.state, iss: base(req) });
     if (p.decision !== 'allow') return back({ error: 'access_denied', error_description: 'Zugriff abgelehnt.' });
     let teacher = app.getTeacher(req, res);
-    if (teacher) {
+    if (!teacher && p.decision === 'allow' && p.appcode) {
+      // Lokale Organisation: Anmelden geht nur in der App, sie zeigt dafür einen Einmal-Code (localorgs.js). Kein Cookie für diesen Browser
+      app.syncTeachers();
+      teacher = app.localCode(req, p.appcode);
+      if (teacher === 'limit') return consentPage(res, req, r, null, 'Zu viele Versuche. Bitte in 15 Minuten erneut.', 429);
+      if (!teacher) return consentPage(res, req, r, null, 'Der Code stimmt nicht oder ist abgelaufen. Hol dir in der App einen neuen.', 401);
+    } else if (teacher) {
       if (!app.safeEqual(String(p.csrf || ''), app.sign('consent.' + teacher.id + '.' + p.tx))) return consentPage(res, req, r, teacher, 'Bitte noch einmal bestätigen.', 400);
     } else if (app.mailWorks()) {
       // mit E-Mail-Code nur über die normale Anmeldung (dort gibt es den zweiten Schritt)
       return consentPage(res, req, r, null, 'Noch nicht angemeldet. Bitte zuerst QuizE öffnen und anmelden.', 401);
     } else {
       const email = app.str(p.email, 120).toLowerCase();
-      if (app.limited('login:' + email, 10, 15 * 60e3) || app.limited('loginip:' + app.clientIp(req), 200, 15 * 60e3)) return consentPage(res, req, r, null, 'Zu viele Versuche. Bitte in 15 Minuten erneut.', 429);
       app.syncTeachers();
-      const t = Object.values(app.teachers()).find((x) => x.email === email);
-      if (!app.checkPassword(t, p.password)) return consentPage(res, req, r, null, 'E-Mail oder Passwort falsch.', 401);
+      const t = Object.values(app.teachers()).find((x) => x.email === email), tries = app.loginGuard(req, email, t);
+      if (tries.stop) return consentPage(res, req, r, null, 'Zu viele Versuche. Bitte in 15 Minuten erneut.', 429);
+      if (!app.checkPassword(t, p.password)) return tries.fail(), consentPage(res, req, r, null, 'E-Mail oder Passwort falsch.', 401);
       const away = app.netBlock(t, req); // Netz der Organisation (orgs.js)
       if (away) return consentPage(res, req, r, null, away, 403);
       // mit Authenticator-App nur über die normale Anmeldung (dort gibt es den zweiten Schritt)
@@ -429,6 +442,15 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       type: 'array', maxItems: 40,
       description: 'Sammlung der Fehlvorstellungen dieser Präsentation (meist 3 bis 6), nur fachdidaktisch belegte, nichts ausdenken. Lege sie zuerst fest und nenne in den Fragen bei "misconceptions" die id. Thematisiere wichtige möglichst in 2–3 Fragen, eine Frage reicht aber auch. Bei Änderungen weglassen, um die Sammlung zu behalten.',
       items: { type: 'object', required: ['id', 'text', 'source'], properties: { id: { type: 'string', maxLength: 16 }, text: { type: 'string', maxLength: 160, description: 'Fachdidaktisch benannte Denkweise in einem kompakten Satz' }, source: { type: 'string', maxLength: 400, description: 'Fachdidaktische Quelle, in der du sie bei der Recherche gefunden hast (Autor: Titel, Jahr, Link). Nie erfinden, ohne Beleg wird der Eintrag entfernt' } } },
+    },
+    curriculum: {
+      type: 'object',
+      description: 'Einordnung der Präsentation: Fach, Oberthema, Jahrgangsstufe, Land und Kompetenzen. Beim Erstellen immer angeben, was bekannt ist: Danach filtert die ‹Lehrkraft:Konto› ihre Übersicht, und das Fehlerheft zeigt, welche Kompetenz noch nicht sitzt. Bei Änderungen nur geänderte Felder angeben.',
+      properties: {
+        subject: { type: 'string', maxLength: 60, description: 'Fach bzw. Bereich, z. B. „Mathematik“' }, topic: { type: 'string', maxLength: 120, description: 'Oberthema als kurzer Oberbegriff, z. B. „Bruchrechnung“' },
+        grade: { type: 'string', maxLength: 20, description: 'Jahrgangsstufe als Zahl, z. B. "6"' }, country: { type: 'string', maxLength: 40, description: 'Staat, z. B. „Deutschland“' }, region: { type: 'string', maxLength: 60, description: 'Bundesland, Kanton oder Region' }, school: { type: 'string', maxLength: 60, description: 'Schulart' },
+        goals: { type: 'array', maxItems: 40, description: 'Kompetenzen, die das Material aufbaut oder prüft (meist 2 bis 6, aus dem Lehrplan). Jede Aufgabe mit Punkten nennt in "goal" die id einer davon', items: { type: 'object', required: ['id', 'text'], properties: { id: { type: 'string', maxLength: 16, pattern: '^[a-zA-Z0-9]{1,16}$' }, text: { type: 'string', maxLength: 200 }, note: { type: 'string', maxLength: 600, description: 'optional: kurze Erklärung mit Beispiel' } } } },
+      },
     },
     sources: {
       type: 'array', maxItems: app.MAX_SOURCES,
@@ -486,6 +508,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         description: 'quiz: Liste der Indizes der richtigen Optionen (ab 0); truefalse: true (wahr) oder false (falsch); estimate: die richtige Zahl; group: je Karte der Index ihrer Gruppe (ab 0)',
       },
       aim: { type: 'string', maxLength: 300, description: 'Bei allen Aufgaben mit Punkten angeben: didaktischer Zweck in einem Satz. Sieht nur die ‹Lehrkraft:Konto›' },
+      goal: { type: 'string', maxLength: 200, description: 'Bei allen Aufgaben mit Punkten angeben, wenn "curriculum" Kompetenzen nennt: id der einen Kompetenz, die die Aufgabe prüft' },
       insights: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 160 }, description: 'Bei allen Aufgaben mit Punkten angeben: 1–3 kurze Aspekte, was sich an den Antworten erkennen lässt' },
       misconceptions: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 160 }, description: 'Fehlvorstellungen hinter falschen Antworten: ids aus der Sammlung "misconceptions" der Präsentation (oder genau derselbe Text). quiz und truefalse: misconceptions[i] gehört zur Antwort i (truefalse: zuerst Wahr, dann Falsch), "" bei richtigen und bei zufälligen Antworten ohne Zusammenhang. gap, match, group, ranking, estimate: höchstens eine, dazu das Erkennungszeichen in sign' },
       sign: { type: 'string', maxLength: 160, description: 'Nur gap, match, group, ranking, estimate und nur zusammen mit einer Fehlvorstellung: der eine falsche Teil der Antwort, an dem man sie erkennt. gap "1 → Wort" (in Lücke 1 steht das Wort einer anderen Lücke), match "Eintrag → falscher Partner", group "Karte → falsche Gruppe", ranking "zuerst → danach" (verdreht), estimate "12" oder "10–20" (falscher Bereich ohne die Lösung). Texte genau wie in der Aufgabe' },
@@ -525,6 +548,12 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
   };
 
   const unproven = (gone) => (gone.length ? [`Fehlvorstellungen ohne Beleg entfernt: ${gone.slice(0, 6).map((t) => `„${t}“`).join(', ')}. Nur mit einer wirklich gefundenen fachdidaktischen Quelle in "source" wieder aufnehmen, sonst weglassen.`] : []);
+  // Ziel einer Änderung: Der Titel steht dabei, damit eine verwechselte ID auffällt – QuizE vergleicht beides, und die
+  // Lehrkraft liest ihn in der Rückfrage ihrer KI-App (die ID sagt ihr nichts)
+  const TARGET = {
+    id: { type: 'string', description: 'ID aus list_presentations, aus diesem Chat oder der Editor-Link der ‹Lehrkraft:Konto›. Nie raten' },
+    current_title: { type: 'string', description: 'Jetziger Titel dieser Präsentation, genau wie in list_presentations oder get_presentation. Passt er nicht zur ID, ändert QuizE nichts' },
+  };
   const TOOLS = [
     {
       name: 'get_authoring_guide',
@@ -538,6 +567,9 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           klasse: { type: 'integer', minimum: 1, maximum: 13, description: 'Jahrgangsstufe' },
           bundesland: { type: 'string', enum: ki.LAENDER },
           schulart: { type: 'string', enum: ki.SCHULARTEN },
+          staat: { type: 'string', description: 'Nur außerhalb von Deutschland, z. B. „Österreich“' }, region: { type: 'string', description: 'Nur außerhalb von Deutschland: Bundesland, Kanton oder Region' },
+          oberthema: { type: 'string', description: 'Oberthema, zu dem das Thema gehört, z. B. „Bruchrechnung“' },
+          kompetenzen: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 200 }, description: 'Kompetenzen, die das Material aufbauen und prüfen soll, falls die ‹Lehrkraft:Konto› welche nennt' },
           niveau: { type: 'string', enum: ki.NIVEAUS, description: 'gestuft = ein Quiz in vier Schwierigkeitsstufen (Grundlegend, Leicht, Mittel, Schwer); jedes Element bekommt dann "level"' },
           art: { type: 'string', enum: ki.ARTEN, description: 'presentation = Präsentation mit Quizfragen zwischen den Folien, quiz = nur Quizfragen, slides = reine Präsentation (nur Folien, keine Fragen), survey = Umfrage ohne richtige Antworten, video = Video-Quiz: ein Video hält an passenden Stellen für Fragen oder Folien an. Immer wählen, wenn die ‹Lehrkraft:Konto› ein Video angibt' },
           video: { type: 'string', description: 'Nur art "video": Link zum Video' },
@@ -598,26 +630,49 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     {
       name: 'list_presentations',
       title: 'Präsentationen auflisten',
-      description: 'Listet die Präsentationen, Quizze und Umfragen, die die ‹Lehrkraft:Konto› für die KI freigegeben hat (neueste zuerst), mit ID, Titel und Anzahl der Elemente. Andere sind nicht sichtbar; die ‹Lehrkraft:Konto› gibt sie in QuizE für 2 Stunden frei.',
-      inputSchema: { type: 'object', properties: { suche: { type: 'string', description: 'optional: Teil des Titels' } } },
+      description: 'Listet die Präsentationen, Quizze und Umfragen, die die ‹Lehrkraft:Konto› für die KI freigegeben hat (zuletzt freigegebene zuerst), mit ID, Titel, ersten Inhalten und Herkunft. Immer aufrufen, bevor du eine vorhandene Präsentation liest oder änderst, deren ID du nicht aus diesem Chat kennst. Die Antwort sagt, ob die Auswahl eindeutig ist oder du nachfragen musst. Andere sind nicht sichtbar; die ‹Lehrkraft:Konto› gibt sie in QuizE für 2 Stunden frei.',
+      inputSchema: { type: 'object', properties: { suche: { type: 'string', description: 'optional: Wörter aus Titel oder Inhalt' } } },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     {
       name: 'get_presentation',
       title: 'Präsentation lesen',
       description: 'Liefert eine für die KI freigegebene Präsentation im QuizE-Format. Das Feld "image" vorhandener Bilder beim Ändern unverändert mitschicken.',
-      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      inputSchema: { type: 'object', properties: { id: TARGET.id }, required: ['id'] },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    {
+      name: 'create_folders',
+      title: 'Ordner für ein Fach anlegen',
+      description: 'Legt in der Übersicht der ‹Lehrkraft:Konto› Ordner in der Struktur Fach > Klassenstufe > Oberthema an, mit den passenden Einstellungen (Fach, Klassenstufe, Bundesland, Schulart, Oberthema) und den Kompetenzen je Oberthema. Nutze es, wenn sie Ordner für ein Fach, eine Klassenstufe oder ein Oberthema möchte oder Kompetenzen zu einem Oberthema ergänzen will. Passende Ordner werden weiterverwendet und nur ergänzt, nie umbenannt oder gelöscht. Vorher: Fehlen Fach, Klassenstufe oder Bundesland, frage nach. Suche dann mit der Websuche den aktuell gültigen Lehrplan auf dem offiziellen Bildungsportal und nimm nur, was dort steht. Zeige die Oberthemen mit Quelle und lass die ‹Lehrkraft:Konto› auswählen, außer sie hat die Oberthemen schon genannt oder will ausdrücklich alle. Erfinde nichts. Je Klassenstufe ein eigener Aufruf.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          fach: { type: 'string', maxLength: 60, description: 'Fach bzw. Bereich, z. B. „Mathematik“' },
+          klasse: { type: 'integer', minimum: 1, maximum: 13, description: 'Klassenstufe' },
+          staat: { type: 'string', maxLength: 40, description: 'Standard: Deutschland' }, region: { type: 'string', maxLength: 60, description: 'Bundesland, Kanton oder Region' }, schulart: { type: 'string', maxLength: 60 },
+          oberthemen: {
+            type: 'array', maxItems: 40, description: 'Oberthemen in sinnvoller Reihenfolge, jedes wird ein eigener Ordner. Weglassen, wenn nur die Ordner für Fach und Klassenstufe entstehen sollen',
+            items: { type: 'object', required: ['titel'], properties: {
+              titel: { type: 'string', minLength: 1, maxLength: 60, description: 'Kurzer Oberbegriff, z. B. „Bruchrechnung“' },
+              kompetenzen: { type: 'array', maxItems: 40, description: 'Kompetenzen vom Einfachen zum Schweren (meist 4 bis 15)', items: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: 200, description: 'Überprüfbare Fähigkeit in einem Satz, z. B. „Brüche mit gleichem Nenner addieren“' }, note: { type: 'string', maxLength: 600, description: 'Einfache Erklärung mit kleinem Beispiel' } } } },
+            } },
+          },
+        },
+        required: ['fach'],
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     {
       name: 'create_presentation',
       title: 'Präsentation anlegen',
-      description: 'Legt eine neue Präsentation, ein Quiz oder eine Umfrage im Konto der ‹Lehrkraft:Konto› an. Vorher get_authoring_guide aufrufen. Bilder aus "svg", "imageUrl" (aus search_images) und "optionImages" werden auf den ‹Schulserver› übernommen; die Antwort nennt Bilder, die nicht geladen werden konnten, und Hinweise zur Qualität. Antwortoptionen von Quizfragen werden automatisch gemischt.',
+      description: 'Legt eine neue Präsentation, ein Quiz oder eine Umfrage im Konto der ‹Lehrkraft:Konto› an. Nur für Neues: Soll eine vorhandene ergänzt oder geändert werden, nutze add_items oder update_presentation. Vorher get_authoring_guide aufrufen. Bilder aus "svg", "imageUrl" (aus search_images) und "optionImages" werden auf den ‹Schulserver› übernommen; die Antwort nennt Bilder, die nicht geladen werden konnten, und Hinweise zur Qualität. Antwortoptionen von Quizfragen werden automatisch gemischt.',
       inputSchema: {
         type: 'object',
         properties: {
           title: { type: 'string' },
           ...appearance,
+          ordner: { type: 'boolean', description: 'true = fehlende Ordner Fach > Klassenstufe > Oberthema nach "curriculum" anlegen. Nur, wenn die ‹Lehrkraft:Konto› das möchte. Ohne Angabe kommt die Präsentation in den passendsten vorhandenen Ordner' },
           questions: { type: 'array', items: ITEM, minItems: 1, maxItems: 320 },
         },
         required: ['title', 'questions'],
@@ -631,7 +686,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       inputSchema: {
         type: 'object',
         properties: {
-          id: { type: 'string' }, title: { type: 'string' }, ...appearance,
+          ...TARGET, title: { type: 'string', description: 'neuer Titel; weglassen, wenn er bleibt' }, ...appearance,
           questions: { type: 'array', items: {
             ...ITEM, properties: { ...ITEM.properties, type: {
               enum: [...ITEM.properties.type.enum, 'keep'], type: 'string',
@@ -639,7 +694,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
             } },
           }, minItems: 1, maxItems: 320 },
         },
-        required: ['id', 'questions'],
+        required: ['id', 'current_title', 'questions'],
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
@@ -649,8 +704,8 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       description: 'Fügt einer vorhandenen Präsentation neue Folien oder Fragen hinzu (am Ende oder ab Position "position", gezählt ab 1). Für "sec" vorhandene IDs aus get_presentation nutzen. Neue Abschnitte über update_presentation anlegen.',
       inputSchema: {
         type: 'object',
-        properties: { id: { type: 'string' }, misconceptions: appearance.misconceptions, items: { type: 'array', items: ITEM, minItems: 1, maxItems: 60 }, position: { type: 'integer', minimum: 1 } },
-        required: ['id', 'items'],
+        properties: { ...TARGET, misconceptions: appearance.misconceptions, curriculum: appearance.curriculum, items: { type: 'array', items: ITEM, minItems: 1, maxItems: 60 }, position: { type: 'integer', minimum: 1 } },
+        required: ['id', 'current_title', 'items'],
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -669,18 +724,58 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       guide.title = 'Anleitung für das Material';
       guide.description = guide.description.replace(/Liefert die didaktische Anleitung \([^)]*\)/, 'Liefert die didaktische Anleitung (Recherche in verlässlichen Quellen, Aufbau, Sprache passend zur Zielgruppe)')
         .replace(/Fehlen Bundesland, .*$/, uni ? 'Fehlen Fach, Studienphase oder Niveau, frage vorher kurz danach.' : 'Nur das Thema ist nötig; alles andere leitest du selbst ab. Frage nur nach, wenn das Thema unklar ist.');
-      const { thema, fach, klasse, bundesland, schulart, ...rest } = P;
+      const { thema, fach, klasse, bundesland, schulart, staat, region, ...rest } = P;
       const own = uni ? { studienphase: { type: 'string', enum: ki.PHASEN.uni }, veranstaltung: { type: 'string', enum: Object.keys(ki.VERANSTALTUNGEN), description: 'Art der Lehrveranstaltung' }, zielgruppe: { type: 'string', description: 'Studiengang bzw. Zielgruppe, z. B. „Biologie, Nebenfach“' } }
         : { zielgruppe: { type: 'string', description: 'optional: für wen und wofür ist das Material?' } };
       P.einsatz.description = P.einsatz.description.replace('Wofür in der Stunde', 'Wofür in der Veranstaltung');
+      const C = tools.find((t) => t.name === 'create_folders'), c = C.inputSchema.properties, group = { type: 'string', maxLength: 20, description: uni ? 'Studienphase oder Zielgruppe, z. B. „Master“' : 'Stufe oder Zielgruppe, z. B. „Einsteiger“' };
+      C.description = C.description.replace('(Fach, Klassenstufe, Bundesland, Schulart, Oberthema)', '(Fach, Stufe, Oberthema)').replace('Fehlen Fach, Klassenstufe oder Bundesland', 'Fehlt das Fach')
+        .replace('den aktuell gültigen Lehrplan auf dem offiziellen Bildungsportal und nimm nur, was dort steht', 'in verlässlichen, aktuellen Quellen').replaceAll('Klassenstufe', 'Stufe');
+      c.oberthemen.description = c.oberthemen.description.replace('Klassenstufe', 'Stufe');
+      C.inputSchema.properties = { fach: c.fach, zielgruppe: group, oberthemen: c.oberthemen };
+      for (const t of tools) {
+        const x = t.inputSchema.properties.curriculum;
+        if (t.inputSchema.properties.ordner) t.inputSchema.properties.ordner.description = t.inputSchema.properties.ordner.description.replace('Klassenstufe', 'Stufe');
+        if (!x) continue;
+        x.description = x.description.replace('Jahrgangsstufe, Land und Kompetenzen', 'Stufe und Kompetenzen');
+        x.properties.grade = group; x.properties.goals.description = x.properties.goals.description.replace(', aus dem Lehrplan', '');
+        for (const k of ['country', 'region', 'school']) delete x.properties[k];
+      }
       guide.inputSchema.properties = uni ? { thema, fach, ...own, ...rest } : { thema, ...own, ...rest };
     }
     return (toolCache[kind] = tools);
   }
 
+  /** Geänderte Angaben der KI über die vorhandenen legen. Kompetenzen, die sie weglässt, bleiben samt Erklärung erhalten, sonst verlören Fragen ihren Verweis */
+  function curriculumOf(old, next) {
+    if (!next || typeof next !== 'object') return old;
+    const was = old?.goals || [], now = Array.isArray(next.goals) ? next.goals.filter((g) => g && typeof g === 'object').map((g) => ({ ...was.find((x) => x.id === g.id), ...g })) : [];
+    return { ...old, ...next, goals: [...now, ...was.filter((x) => !now.some((g) => g.id === x.id))] };
+  }
   const HOW_TO_SHARE = 'Die ‹Lehrkraft:Konto› gibt sie in QuizE frei: in der Übersicht oder im geöffneten Editor über ⋯ → „Für KI freigeben“ (gilt 2 Stunden).';
+  const sharedAt = (s) => aiUntil(s) - AI_ACCESS_MS;
+  /** Gerade von der KI angelegt? Dann begann die Freigabe mit dem Anlegen; verlängert die Lehrkraft sie, zählt es als freigegeben */
+  const aiMade = (s) => sharedAt(s) === s.createdAt;
+  /** ID, auch aus einem eingefügten Editor-Link */
+  const idOf = (x) => { const text = String(x || '').trim(), m = /#\/edit\/([\w-]+)/.exec(text); return m ? m[1] : text; };
+  const sameTitle = (a, b) => { const plain = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 100); return plain(a) === plain(b); };
+  /** Gehört der genannte Titel zur ID? Fehlermeldung oder null (ohne Titel: Werkzeugliste der KI-App ist noch alt) */
+  const wrongTarget = (s, title) => (title == null || sameTitle(title, s.title) || sameTitle(title, plainTitle(s.title)) ? null
+    : toolError(`Nichts geändert: Die ID ${s.id} gehört zu „${plainTitle(s.title)}“, nicht zu „${plainTitle(title)}“. Prüfe mit list_presentations, welche gemeint ist. Ist das nicht eindeutig, frage die ‹Lehrkraft:Konto›.`));
+  /** Was die KI mit der Liste tun soll: direkt arbeiten oder nachfragen */
+  function choiceHint(list, all, q) {
+    if (!all.length) return 'Bitte die ‹Lehrkraft:Konto› um die Freigabe und warte auf ihre Rückmeldung. Lege nicht ersatzweise eine neue an, wenn sie eine vorhandene meint.';
+    if (q && !list.length) return 'Ist eine davon eindeutig gemeint, nimm sie. Sonst frage die ‹Lehrkraft:Konto›, ob sie eine davon meint oder eine andere freigeben möchte.';
+    if (all.length === 1) return 'Nur diese ist freigegeben. Passt sie zum Auftrag, arbeite ohne Rückfrage damit. Meint die ‹Lehrkraft:Konto› erkennbar eine andere, ändere diese nicht, sondern bitte um die Freigabe der richtigen.';
+    return [`${all.length} Präsentationen sind freigegeben. So findest du die richtige:`,
+      '1. Die ‹Lehrkraft:Konto› nennt Titel, ID oder Editor-Link: diese.',
+      '2. Du hast in diesem Chat zuletzt an einer gearbeitet, und der Auftrag knüpft daran an: diese.',
+      '3. Thema oder Inhalt des Auftrags passt zu genau einer: diese. Nenne ihren Titel, bevor du sie änderst.',
+      'Sonst ändere nichts. Frage kurz „Welche Präsentation meinst du?“, zähle die infrage kommenden Titel auf und warte auf die Antwort. Dass eine zuletzt freigegeben wurde, reicht allein nicht als Grund.',
+      ...(all.some((s, i) => all.some((x, j) => j > i && sameTitle(x.title, s.title))) ? ['Achtung: Titel kommen doppelt vor. Nenne bei der Rückfrage auch Inhalte und den Zeitpunkt der Änderung.'] : [])].join('\n');
+  }
   // Gleiche Meldung für „gibt es nicht“ und „nicht freigegeben“: Die KI erfährt nichts über gesperrte Präsentationen.
-  const noAccess = () => toolError(`Keine freigegebene Präsentation mit dieser ID. ${HOW_TO_SHARE} Bitte die ‹Lehrkraft:Konto› darum und warte auf ihre Rückmeldung.`);
+  const noAccess = () => toolError(`Keine freigegebene Präsentation mit dieser ID. Nimm nicht ersatzweise eine andere; list_presentations zeigt, was freigegeben ist. ${HOW_TO_SHARE} Bitte die ‹Lehrkraft:Konto› darum und warte auf ihre Rückmeldung.`);
 
   const toolError = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
@@ -788,22 +883,31 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     return warnings;
   }
   const plainTitle = (s) => String(s || '').replace(/\$[^$]*\$/g, (m) => m.slice(1, -1)).slice(0, 120);
-  function summary(req, s, warnings, hints, verb) {
+  function summary(req, s, warnings, hints, verb, isLocal) {
     const editUrl = `${base(req)}/teacher#/edit/${s.id}`;
     const imgs = s.questions.filter((q) => q.image).length;
     const per = s.levels ? LEVELS.map((l, i) => `${l} ${s.questions.filter((q) => q.lvl === i).length}`).join(', ') : '';
-    const lines = [`${verb}: „${plainTitle(s.title)}“ (ID ${s.id}) mit ${s.questions.length} Elementen, davon ${imgs} mit Bild.`, ...(per ? [`Schwierigkeitsstufen: ${per} – die ‹Lehrkraft:Konto› wählt beim Start, welche Stufe gespielt wird.`] : []), `Im Editor öffnen: ${editUrl}`];
+    const lines = [`${verb}: „${plainTitle(s.title)}“ (ID ${s.id}) mit ${s.questions.length} Elementen, davon ${imgs} mit Bild.`, ...(per ? [`Schwierigkeitsstufen: ${per} – die ‹Lehrkraft:Konto› wählt beim Start, welche Stufe gespielt wird.`] : []), isLocal ? 'Die Präsentation liegt nicht auf dem Server. Bitte die ‹Lehrkraft:Konto›, in den nächsten 24 Stunden die QuizE-App zu öffnen. Die App holt sie dort ab und speichert sie auf dem Gerät.' : `Im Editor öffnen: ${editUrl}`];
     if (warnings.length) lines.push('', 'Bilder – bitte prüfen oder korrigieren:', ...warnings.map((w) => '- ' + w));
     for (const v of ki.checkVideos(s.questions, (q) => q).videos) lines.push(`Video-Quiz${v.title ? ` „${plainTitle(v.title)}“` : ''}: ${v.stops.length ? `Stopps bei ${v.stops.join(', ')}. Bitte die ‹Lehrkraft:Konto›, die Stellen im Editor kurz zu prüfen.` : 'noch ohne Stopps.'}`);
     if (hints.length) lines.push('', 'Hinweise zur Qualität:', ...hints.map((w) => '- ' + w));
+    lines.push('', `Nenne der ‹Lehrkraft:Konto› den Titel. Weitere Wünsche in diesem Chat gelten für diese Präsentation (ID ${s.id}), solange sie keine andere nennt.`);
     lines.push('', 'Hinweis für die ‹Lehrkraft:Konto›: Ist die Präsentation gerade im Editor geöffnet, die Seite neu laden.');
     return { content: [{ type: 'text', text: lines.join('\n') }], structuredContent: { id: s.id, title: s.title, elements: s.questions.length, images: imgs, editUrl, warnings, hints } };
+  }
+  /** Struktur Fach > Stufe > Oberthema anlegen. Bei lokalen Konten macht das die App, sobald sie das Postfach abholt */
+  function makeFolders(who, curriculum, topics) {
+    const { goals, topic, ...c } = Curriculum.clean(curriculum) || {}, tid = who.teacher.id, year = { en: 'Year', fr: 'Année', es: 'Curso' }[app.langOf(tid)] || 'Jahrgang';
+    if (!c.subject) return null;
+    const gradeName = app.wordsOf(tid) === 'school' && /^\d{1,2}$/.test(c.grade || '') ? `${year} ${c.grade}` : c.grade || '';
+    if (app.localMode(who.teacher) === 'on') { app.putFolders(tid, { curriculum: c, topics, gradeName }); return { later: true }; }
+    return app.dirs().structure(tid, c, topics, gradeName);
   }
   async function callTool(req, who, name, a) {
     const tid = who.teacher.id;
     a = a && typeof a === 'object' ? a : {};
     if (name === 'get_authoring_guide') {
-      const text = ki.buildPrompt({ art: a.art, video: a.video, land: a.bundesland, schulart: a.schulart, klasse: a.klasse, fach: a.fach, thema: a.thema, niveau: a.niveau, anzahl: a.anzahl, hinweise: a.hinweise, einsatz: a.einsatz, kontext: a.kontext, phase: a.studienphase, veranstaltung: a.veranstaltung, sprache: a.sprache, zielgruppe: a.zielgruppe }, 'connector', app.wordsOf(tid));
+      const text = ki.buildPrompt({ art: a.art, video: a.video, staat: a.staat, region: a.region, oberthema: a.oberthema, kompetenzen: a.kompetenzen, land: a.bundesland, schulart: a.schulart, klasse: a.klasse, fach: a.fach, thema: a.thema, niveau: a.niveau, anzahl: a.anzahl, hinweise: a.hinweise, einsatz: a.einsatz, kontext: a.kontext, phase: a.studienphase, veranstaltung: a.veranstaltung, sprache: a.sprache, zielgruppe: a.zielgruppe }, 'connector', app.wordsOf(tid));
       return { content: [{ type: 'text', text }] };
     }
     if (name === 'search_images') {
@@ -840,10 +944,10 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       if (a.vorschau !== false) {
         for (const x of list.slice(-8)) {
           try {
-            const f = app.mediaFile(x.media);
-            if (fs.statSync(f).size > 1.5 * 1024 * 1024 || x.media.endsWith('.svg')) continue;
+            const buf = app.mediaBuf(x.media);
+            if (buf.length > 1.5 * 1024 * 1024 || x.media.endsWith('.svg')) continue;
             const ext = x.media.split('.').pop();
-            content.push({ type: 'text', text: `Vorschau ${x.id}:` }, { type: 'image', data: fs.readFileSync(f).toString('base64'), mimeType: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext });
+            content.push({ type: 'text', text: `Vorschau ${x.id}:` }, { type: 'image', data: buf.toString('base64'), mimeType: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext });
           } catch { /* Bild fehlt */ }
         }
       }
@@ -882,17 +986,36 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       return { content: [{ type: 'text', text: lines.join('\n') }], structuredContent: { images: done.map(({ id, name, w, h }) => ({ id, name, width: w, height: h })), failed, uploadUrl: link }, ...(done.length ? {} : { isError: true }) };
     }
     if (name === 'list_presentations') {
-      const q = String(a.suche || '').toLowerCase();
-      const list = Object.values(app.loadSurveys(tid)).filter((s) => aiUntil(s) && (!q || String(s.title).toLowerCase().includes(q))).sort((x, y) => y.updatedAt - x.updatedAt).slice(0, 100)
-        .map((s) => ({ id: s.id, title: s.title, elements: s.questions.length, slides: s.questions.filter((q) => q.type === 'content' || q.type === 'video').length, updatedAt: new Date(s.updatedAt).toISOString() }));
-      const text = list.length ? list.map((s) => `- ${s.id}: ${plainTitle(s.title)} (${s.elements} Elemente, davon ${s.slides} Folien, geändert ${s.updatedAt.slice(0, 10)})`).join('\n') : q ? 'Keine freigegebene Präsentation mit diesem Titel.' : 'Keine Präsentation ist für die KI freigegeben.';
-      return { content: [{ type: 'text', text: `${text}\n\nFehlt eine Präsentation? ${HOW_TO_SHARE}` }], structuredContent: { presentations: list } };
+      const words = String(a.suche || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), q = words.length > 0;
+      const all = Object.values(app.loadSurveys(tid)).filter(aiUntil).sort((x, y) => sharedAt(y) - sharedAt(x)).slice(0, 100);
+      const hits = all.filter((s) => { const text = [s.title, ...s.questions.map((x) => x.title)].join(' ').toLowerCase(); return words.every((w) => text.includes(w)); });
+      const row = (s) => ({ id: s.id, title: s.title, elements: s.questions.length, slides: s.questions.filter((x) => x.type === 'content' || x.type === 'video').length,
+        contents: s.questions.map((x) => plainTitle(x.title).slice(0, 60)).filter((t) => t && !sameTitle(t, s.title)).slice(0, 4),
+        origin: aiMade(s) ? 'created_by_ai' : 'shared_by_user', sharedAt: new Date(sharedAt(s)).toISOString(), updatedAt: new Date(s.updatedAt).toISOString() });
+      const ago = (iso) => `vor ${Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60e3))} Min.`;
+      const line = (s) => `- ${s.id}: „${plainTitle(s.title)}“ (${s.elements} Elemente, davon ${s.slides} Folien; ${s.origin === 'created_by_ai' ? 'von einer KI angelegt' : 'von der ‹Lehrkraft:Konto› freigegeben'} ${ago(s.sharedAt)}, geändert ${s.updatedAt.slice(0, 16).replace('T', ' ')} UTC)${s.contents.length ? `\n  Inhalt: ${s.contents.join(' | ')}` : ''}`;
+      const list = hits.map(row), others = all.filter((s) => !hits.includes(s)).map(row);
+      const text = [...(!all.length ? ['Keine Präsentation ist für die KI freigegeben.'] : list.length ? list.map(line) : ['Keine freigegebene Präsentation passt zu dieser Suche.']),
+        ...(others.length ? ['', list.length ? 'Außerdem freigegeben:' : 'Freigegeben sind:', ...others.map(line)] : [])].join('\n');
+      return { content: [{ type: 'text', text: `${text}\n\n${choiceHint(list, all, q)}\n\nFehlt eine Präsentation? ${HOW_TO_SHARE}` }], structuredContent: { presentations: list, ...(others.length ? { otherShared: others } : {}) } };
     }
     if (name === 'get_presentation') {
-      const s = app.loadSurveys(tid)[String(a.id || '')];
+      const s = app.loadSurveys(tid)[idOf(a.id)];
       if (!aiUntil(s)) return noAccess();
-      const out = { id: s.id, title: s.title, theme: s.theme, design: s.design, ...(s.levels ? { levels: true } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.sources ? { sources: s.sources } : {}), ...(s.misconceptions ? { misconceptions: s.misconceptions } : {}), questions: withLevelNames(s.questions) };
+      const out = { id: s.id, title: s.title, theme: s.theme, design: s.design, ...(s.levels ? { levels: true } : {}), ...(s.outline ? { outline: s.outline } : {}), ...(s.sources ? { sources: s.sources } : {}), ...(s.misconceptions ? { misconceptions: s.misconceptions } : {}), ...(s.curriculum ? { curriculum: s.curriculum } : {}), questions: withLevelNames(s.questions) };
       return { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out };
+    }
+    if (name === 'create_folders') {
+      if (app.limited('mcpwrite:' + tid, 120, 3600e3)) return toolError('Zu viele Änderungen in kurzer Zeit. Bitte später erneut.');
+      const school = app.wordsOf(tid) === 'school' || a.klasse, topics = (Array.isArray(a.oberthemen) ? a.oberthemen : []).slice(0, 40).map((x) => (typeof x === 'string' ? { title: x } : { title: x?.titel ?? x?.title, goals: x?.kompetenzen ?? x?.goals })).filter((x) => x.title);
+      const cur = Curriculum.clean({ subject: a.fach, grade: a.klasse || a.zielgruppe, ...(school ? { country: a.staat || 'Deutschland', region: a.region || a.bundesland, school: a.schulart } : {}) });
+      if (!cur?.subject) return toolError('Bitte "fach" angeben.');
+      const r = makeFolders(who, cur, topics);
+      if (r.later) return { content: [{ type: 'text', text: `Vorgemerkt: Ordner für ${[cur.subject, cur.grade].filter(Boolean).join(' > ')}${topics.length ? ` mit ${topics.length} Oberthemen` : ''}. Die Ordner liegen nur auf dem Gerät. Bitte die ‹Lehrkraft:Konto›, in den nächsten 24 Stunden die QuizE-App zu öffnen, dann erscheinen sie in der Übersicht.` }] };
+      const lines = [`${r.made ? `Neue Ordner: ${r.made}` : 'Die Ordner gab es schon'}. Ort: ${r.path.map(plainTitle).join(' > ')}`,
+        ...r.topics.map((t) => `- ${plainTitle(t.name)} (${[t.made ? 'neu' : 'gab es schon', t.goals ? `Kompetenzen ergänzt: ${t.goals}` : ''].filter(Boolean).join(', ')})`),
+        '', 'Sag der ‹Lehrkraft:Konto›, was entstanden ist und aus welcher Quelle es stammt. Biete an, zu einem Oberthema gleich ein Quiz oder eine Präsentation zu erstellen: Mit denselben Angaben in "curriculum" kommt es von selbst in den richtigen Ordner. Ist die Übersicht gerade geöffnet, die Seite neu laden.'];
+      return { content: [{ type: 'text', text: lines.join('\n') }], structuredContent: { path: r.path, created: r.made, topics: r.topics } };
     }
     if (['create_presentation', 'update_presentation', 'add_items'].includes(name)) {
       const submitted = name === 'add_items' ? a.items : a.questions;
@@ -905,7 +1028,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         if (!Array.isArray(a.questions) || !a.questions.length) return toolError('"questions" fehlt oder ist leer.');
         if (Object.keys(app.loadSurveys(tid)).length >= 500) return toolError('Das Konto hat schon 500 Präsentationen. Bitte erst alte löschen.');
         const design = /^legende(-(holz|ruine|karte))?$/.test(a.design) ? a.design + '-schlicht' : a.design; // Vorgabe wie in der Oberfläche
-        const body = { title: a.title, theme: a.theme, design, outline: a.outline, sources: a.sources, misconceptions: a.misconceptions, questions: a.questions };
+        const body = { title: a.title, theme: a.theme, design, outline: a.outline, sources: a.sources, misconceptions: a.misconceptions, curriculum: a.curriculum, questions: a.questions };
         const error = outlineError(body.outline, body.questions);
         if (error) return toolError(error);
         noNotes(body.questions);
@@ -914,17 +1037,25 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         const check = ki.checkVideos(body.questions, app.videoFields);
         if (check.errors.length) return videoError(check.errors);
         ki.arrangeQuizOptions(body.questions.filter(isNew));
-        const hints = [...unproven(gone), ...check.hints, ...ki.qualityHints(body.questions, app.normalizeQuestion, body.misconceptions)];
+        const hints = [...unproven(gone), ...check.hints, ...ki.qualityHints(body.questions, app.normalizeQuestion, body.misconceptions, body.curriculum?.goals)];
         const warnings = [...resolveUploads(tid, body.questions), ...await app.absorbMedia(body)];
         const all = app.loadSurveys(tid);
         // Selbst Angelegtes darf die KI 2 Stunden lang nachbessern (in der Übersicht sichtbar und widerrufbar)
-        const s = { ...app.cleanSurvey(body), id: app.id(6), aiUntil: Date.now() + AI_ACCESS_MS, createdAt: Date.now(), updatedAt: Date.now() };
+        const now = Date.now(); // ein Zeitpunkt für alles: daran erkennt aiMade die Herkunft
+        const s = { ...app.cleanSurvey(body), id: app.id(6), aiUntil: now + AI_ACCESS_MS, createdAt: now, updatedAt: now };
+        const local = app.localMode(who.teacher) === 'on', C = s.curriculum;
+        if (a.ordner === true && C) makeFolders(who, C, C.topic ? [{ title: C.topic, goals: C.goals }] : []);
+        const dir = local ? null : app.dirs().fitting(tid, C);
+        if (dir) s.curriculum = Curriculum.clean(Curriculum.merge(C, app.dirs().curriculum(tid, dir)));
         all[s.id] = s;
         app.saveSurveys(tid, all);
-        return summary(req, s, warnings, hints, 'Angelegt');
+        if (dir) app.dirs().place(tid, s.id, dir);
+        return summary(req, s, warnings, hints, 'Angelegt', app.localMode(who.teacher) === 'on');
       }
-      const old = app.loadSurveys(tid)[String(a.id || '')];
+      const old = app.loadSurveys(tid)[idOf(a.id)];
       if (!aiUntil(old)) return noAccess();
+      const wrong = wrongTarget(old, a.current_title);
+      if (wrong) return wrong;
       let questions;
       if (Array.isArray(a.misconceptions)) a.misconceptions = [...a.misconceptions];
       const gone = Array.isArray(submitted) ? ki.sourcedOnly(a, submitted, (old.misconceptions || []).map((x) => x.text)) : [];
@@ -939,7 +1070,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           if (!o) return q;
           if (q.type === 'keep') return { ...o };
           const keep = o.notes ? { notes: o.notes } : {};
-          for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart', 'aim', 'insights']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
+          for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart', 'aim', 'insights', 'goal']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
           // Fehlvorstellungen gehören zu ihren Antworten: nur behalten, solange diese gleich sind
           if (o.misconceptions && q.misconceptions === undefined && ['type', 'options', 'correct', 'text', 'pairs', 'groups'].every((k) => q[k] === undefined || JSON.stringify(q[k]) === JSON.stringify(o[k]))) Object.assign(keep, { misconceptions: o.misconceptions, ...(o.sign ? { sign: o.sign } : {}) });
           // Titel der Bilder gehört zum Bild: nur behalten, solange es dasselbe ist
@@ -959,7 +1090,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         questions = [...old.questions.slice(0, at), ...items, ...old.questions.slice(at)];
       }
       // Quiz mit Stufen bleibt gestuft (Elemente ohne "level" landen in „mittel“)
-      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, misconceptions: [...(Array.isArray(a.misconceptions) ? a.misconceptions : []), ...(old.misconceptions || []).filter((x) => a.misconceptions === undefined || name === 'add_items' || questions.some((q) => q && Array.isArray(q.misconceptions) && q.misconceptions.includes(x.text)))], questions }; // neue Sammlung: noch verwendete alte behalten ihre Quelle
+      const body = { title: a.title != null ? a.title : old.title, theme: a.theme || old.theme, qa: old.qa, design: old.design, materials: old.materials, levels: old.levels, outline: old.outline, sources: old.sources, misconceptions: [...(Array.isArray(a.misconceptions) ? a.misconceptions : []), ...(old.misconceptions || []).filter((x) => a.misconceptions === undefined || name === 'add_items' || questions.some((q) => q && Array.isArray(q.misconceptions) && q.misconceptions.includes(x.text)))], curriculum: curriculumOf(old.curriculum, a.curriculum), questions }; // neue Sammlung: noch verwendete alte behalten ihre Quelle
       if (name === 'update_presentation') {
         if (a.design !== undefined) body.design = a.design;
         if (a.outline !== undefined) body.outline = a.outline;
@@ -972,7 +1103,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const before = new Map(old.questions.map((q) => [q.id, q]));
       const check = ki.checkVideos(questions, app.videoFields, (q) => { const o = q.id && before.get(q.id); return !!o && o.at === q.at && o.video === q.video; });
       if (check.errors.length) return videoError(check.errors);
-      const hints = unproven(gone).concat(submitted.some((q) => q && app.normalizeQuestion(q).type === 'video' || q && q.at != null) ? check.hints : []).concat(ki.qualityHints(name === 'add_items' ? a.items : questions, app.normalizeQuestion, name === 'add_items' ? a.misconceptions : body.misconceptions));
+      const hints = unproven(gone).concat(submitted.some((q) => q && app.normalizeQuestion(q).type === 'video' || q && q.at != null) ? check.hints : []).concat(ki.qualityHints(name === 'add_items' ? a.items : questions, app.normalizeQuestion, name === 'add_items' ? a.misconceptions : body.misconceptions, body.curriculum?.goals));
       const warnings = [...resolveUploads(tid, questions), ...await app.absorbMedia(body)];
       const all = app.loadSurveys(tid);
       if (!aiUntil(all[old.id])) return noAccess(); // inzwischen gelöscht oder Freigabe beendet
@@ -981,7 +1112,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       all[old.id] = { ...cleaned, id: old.id, shareId: old.shareId, aiUntil: all[old.id].aiUntil, version, createdAt: old.createdAt, updatedAt: Date.now() };
       app.saveSurveys(tid, all);
       if (app.surveyChanged) app.surveyChanged(tid, old.id, version);
-      return summary(req, all[old.id], warnings, hints, name === 'add_items' ? 'Ergänzt' : 'Aktualisiert');
+      return summary(req, all[old.id], warnings, hints, name === 'add_items' ? 'Ergänzt' : 'Aktualisiert', app.localMode(who.teacher) === 'on');
     }
     return null;
   }
@@ -991,7 +1122,8 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
   const instructions = (kind) => Words.text(`QuizE ist das Live-Abstimmungstool der ‹Schule› „${config.schoolName || ''}“. Rufe vor dem Erstellen get_authoring_guide mit ${{ school: 'Thema, Fach, Klasse, Bundesland', uni: 'Thema, Fach, Studienphase' }[kind] || 'Thema'}${kind === 'other' ? '' : ', Niveau'} und art auf (presentation = Folien mit Fragen, slides = nur Folien, quiz, survey = Umfrage, video = Video-Quiz). Folge der Anleitung. Eine Gliederung (outline) hilft bei mehreren Themenblöcken, bei Quizzen meist weglassen. 
 Gibt die ‹Lehrkraft:Konto› ein Video an (Link, Datei oder Transkript), erstelle ein Video-Quiz: get_authoring_guide mit art "video" erklärt den Ablauf und wie du gute Stellen für Fragen findest. Setze Zeitpunkte nur nach Inhalt, den du wirklich kennst. Fehlt er dir, bitte um das Transkript mit Zeitangaben.
 Nutze kontext und einsatz für Material aus dem Gespräch. Verwende Bilder nur, wenn sie das Verständnis fördern. Eigene Bilder der ‹Lehrkraft:Konto› haben Vorrang (import_chat_images oder list_uploaded_images). Wünscht sie von dir erzeugte Bilder: erst erzeugen, dann mit import_chat_images (generated: true) übergeben. Zeichne Skizzen als svg und suche Fotos mit search_images. Erfinde keine Dateinamen. Lückentexte als gap mit [Lücken] in text anlegen. Wo der Inhalt es hergibt, statt Multiple Choice auch match (Paare), group (Kategorien), ranking mit quiz: true (richtige Reihenfolge) oder quiz mit multi: true (mehrere richtige) nutzen. Erstelle mit create_presentation und nenne den Editor-Link. Lösche nie etwas.
-Vorhandene Präsentationen siehst und änderst du nur, wenn die ‹Lehrkraft:Konto› sie freigegeben hat; selbst angelegte sind 2 Stunden lang frei. ${HOW_TO_SHARE}`, kind);
+Möchte die ‹Lehrkraft:Konto› Ordner für ein Fach, eine ${kind === 'school' ? 'Klassenstufe' : 'Stufe'} oder ein Oberthema oder Kompetenzen dazu, nutze create_folders (Struktur Fach > ${kind === 'school' ? 'Klassenstufe' : 'Stufe'} > Oberthema).
+Vorhandene Präsentationen siehst und änderst du nur, wenn die ‹Lehrkraft:Konto› sie freigegeben hat; selbst angelegte sind 2 Stunden lang frei. ${HOW_TO_SHARE} Kläre vor jeder Änderung, welche gemeint ist: Kennst du die ID nicht aus diesem Chat, rufe list_presentations auf. Sind mehrere freigegeben und passt nicht genau eine zum Auftrag, frage nach und ändere bis zur Antwort nichts. Soll eine vorhandene ergänzt oder geändert werden, lege keine neue an.`, kind);
   const META = () => ({ 'io.modelcontextprotocol/serverInfo': serverInfo() });
   const rpcError = (id, code, message, data) => ({ jsonrpc: '2.0', id: id == null ? null : id, error: { code, message, ...(data ? { data } : {}) } });
 
@@ -1021,7 +1153,11 @@ Vorhandene Präsentationen siehst und änderst du nur, wenn die ‹Lehrkraft:Kon
         const name = String(params.name || '');
         if (!TOOLS.some((t) => t.name === name)) return { status: modern ? 404 : 200, body: rpcError(id, -32602, `Unknown tool: ${name}`) };
         let result;
-        try { result = await callTool(req, who, name, params.arguments); } catch (e) {
+        try {
+          // Lokale Organisation (localorgs.js): Was die KI anlegt, bleibt im Arbeitsspeicher, bis die App es abholt
+          result = app.localMode(who.teacher) === 'locked' ? toolError('Die ‹Lehrkraft:Konto› muss zuerst ihre Präsentationen in der QuizE-App sichern. Danach geht es hier weiter.')
+            : await app.scoped(who.teacher.id, () => callTool(req, who, name, params.arguments));
+        } catch (e) {
           if (!e.status) console.error('MCP-Werkzeug', name, e);
           result = toolError(e.status ? e.message : 'Interner Fehler im Werkzeug.');
         }

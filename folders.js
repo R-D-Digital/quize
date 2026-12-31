@@ -14,6 +14,7 @@
  */
 const path = require('path');
 const crypto = require('crypto');
+const Curriculum = require('./public/curriculum');
 
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne I, O, 0, 1 (verwechselbar)
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
@@ -187,7 +188,7 @@ module.exports = function folders(app) {
 
   // ---------------------------------------------------------------- Lehrkraft: Ordner verwalten
   const mineOnly = (teacher, fid) => { const f = load()[fid]; return f && f.tid === teacher.id ? f : null; };
-  const info = (f) => ({ id: f.id, name: f.name, token: f.token, open: !!f.open, parent: f.parent && app.dirOk(f.tid, f.parent) ? f.parent : null, createdAt: f.createdAt, count: inFolder(f.tid, f.id).length });
+  const info = (f) => ({ id: f.id, name: f.name, token: f.token, open: !!f.open, parent: f.parent && app.dirOk(f.tid, f.parent) ? f.parent : null, createdAt: f.createdAt, count: inFolder(f.tid, f.id).length, ...(f.curriculum ? { curriculum: f.curriculum } : {}) });
   route('GET', '/api/folders', auth((req, res, { teacher }) => {
     const list = Object.values(load()).filter((f) => f.tid === teacher.id).sort((a, b) => b.createdAt - a.createdAt);
     const surveys = Object.values(app.loadSurveys(teacher.id));
@@ -202,10 +203,25 @@ module.exports = function folders(app) {
     if (Object.values(all).filter((f) => f.tid === teacher.id).length >= MAX_FOLDERS) return send(res, 400, { error: `Höchstens ${MAX_FOLDERS} Ordner.` });
     let token;
     do { token = id(8); } while (Object.values(all).some((f) => f.token === token));
-    const f = { id: id(6), tid: teacher.id, name, token, open: true, parent, createdAt: Date.now() };
+    const cur = Curriculum.clean(body.curriculum);
+    const f = { id: id(6), tid: teacher.id, name, token, open: true, parent, createdAt: Date.now(), ...(cur ? { curriculum: cur } : {}) };
     all[f.id] = f;
     save(all);
     send(res, 200, info(f));
+  }));
+  route('POST', '/api/folders/:id/groups/:sid', auth((req, res, { teacher, params, body }) => {
+    const f = mineOnly(teacher, params.id);
+    const all = app.loadSurveys(teacher.id);
+    const s = all[params.sid];
+    if (!f || !s || s.folder !== f.id) return send(res, 404, { error: 'Gruppe nicht gefunden.' });
+    const groups = Object.values(all).filter((x) => x.folder === f.id);
+    const group = body.action === 'neutralName' ? app.neutralName(groups.map((x) => x.group)) : cleanGroup(body.name);
+    if (!group) return send(res, 400, { error: 'Bitte einen Gruppennamen mit mindestens zwei Buchstaben eingeben.' });
+    if (groups.some((x) => x !== s && x.group.toLowerCase() === group.toLowerCase())) return send(res, 409, { error: 'Dieser Gruppenname ist schon vergeben.' });
+    s.group = group;
+    app.saveSurveys(teacher.id, all);
+    app.groupChanged(teacher.id, s.id, group);
+    send(res, 200, { group });
   }));
   route('GET', '/api/folders/:id', auth((req, res, { teacher, params }) => {
     const f = mineOnly(teacher, params.id);
@@ -240,6 +256,7 @@ module.exports = function folders(app) {
     const f = all[params.id];
     if (!f || f.tid !== teacher.id) return send(res, 404, { error: 'Ordner nicht gefunden' });
     if (body.name != null) { const n = str(body.name, 60); if (!n) return send(res, 400, { error: 'Bitte einen Namen angeben.' }); f.name = n; }
+    if (body.curriculum !== undefined) { const cur = Curriculum.clean(body.curriculum); if (cur) f.curriculum = cur; else delete f.curriculum; }
     if (body.open != null) f.open = !!body.open;
     if (body.newLink) { let t; do { t = id(8); } while (Object.values(all).some((x) => x.token === t)); f.token = t; } // alter QR-Code wird ungültig
     save(all);
@@ -283,5 +300,7 @@ module.exports = function folders(app) {
     if (changed) save(all);
   }
 
-  return { pupilsOf, cleanGroup, removeTeacher, moveFolders, reparent, CODE_RE, PUPIL_DAYS };
+  /** Gruppenordner eines Kontos (localorgs.js) */
+  const dump = (tid) => Object.values(load()).filter((f) => f.tid === tid).map((f) => ({ id: f.id, name: f.name, parent: f.parent || null }));
+  return { dump, pupilsOf, cleanGroup, removeTeacher, moveFolders, reparent, CODE_RE, PUPIL_DAYS };
 };

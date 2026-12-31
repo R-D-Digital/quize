@@ -209,9 +209,20 @@ const tablePoster=film.getAttribute('poster');
 const scenes={
   tabelle:scene.textContent,
   unterricht:'Motivez votre classe avec des présentations et des quiz interactifs. Recueillez des idées dans un nuage de mots, faites voter tout le monde et affichez les résultats en colonnes. Pour finir, la classe complète des trous et associe les lunes à leurs planètes. (Vidéo en allemand)',
-  abenteuer:'Aventure 3D (bêta) · Quelle est la plus haute montagne du monde ? Le personnage court vers la porte “Mount Everest” et reçoit 1 000 points. (Vidéo en allemand)'
 };
 film.oncontextmenu=e=>e.preventDefault(); // Videos nur ansehen, kein „Speichern unter“
+for(const opener of document.querySelectorAll('#filme button')){
+  const modal=byId(opener.getAttribute('aria-controls'));
+  const video=modal.querySelector('video');
+  video.oncontextmenu=film.oncontextmenu;
+  opener.onclick=()=>{
+    film.pause();
+    modal.showModal();
+    video.play().catch(()=>{});
+  };
+  modal.addEventListener('close',()=>video.pause());
+  modal.addEventListener('click',e=>{if(e.target===modal)modal.close()});
+}
 const clips=document.querySelectorAll('.chapters button');
 for(const choice of clips) choice.onclick=()=>{
   const key=choice.dataset.clip;

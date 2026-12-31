@@ -77,6 +77,8 @@ const LocalImport = (() => {
   async function portable(file) {
     const attachments = (file.materials || []).filter(m => m.kind === 'file');
     const packed = await LocalStore.pack(file, async name => {
+      const here = await window.lessonStore?.image?.(name);
+      if (here) return here;
       const response = await fetch(mediaUrl(name));
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Bild fehlt. Kopieren abgebrochen.');
       return response.blob();

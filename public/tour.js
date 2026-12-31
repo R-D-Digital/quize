@@ -2,7 +2,7 @@
  *
  * Ein Schritt zeigt auf ein Element mit data-tour="…". Fehlt es gerade (leere Übersicht, schmaler Bildschirm,
  * andere Rechte), entfällt der Schritt. Die Tour verändert keine Daten: Sie öffnet nur Menüs (menu) und wechselt
- * Reiter (show); alle Klicks und Tasten für die App dahinter sind solange abgefangen.
+ * Reiter (show). Mit home geht es vorher zurück auf die erste Seite des Dialogs (Knopf mit data-tour-at = offener Bereich); alle Klicks und Tasten für die App dahinter sind solange abgefangen.
  * Bewegung: Das Fenster wächst aus dem „?“ heraus, Schritte gleiten in Laufrichtung herein, am Ende zieht es sich ins „?“ zurück.
  * Den Text schreibt und spricht Luma (luma.js).
  * Bei „weniger Bewegung“ erscheint und verschwindet alles sofort. */
@@ -31,6 +31,7 @@ function startTour(key, dialog = null) {
   let at = 0, lost = 0, drawn = '', raf = 0, grow = null, full = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const tabsBefore = []; // Reiter, der vor der Tour offen war
+  let homeBefore = null; // Bereich eines Dialogs mit Übersicht, der vor der Tour offen war ('' = Übersicht)
 
   // ---- Elemente finden
   const visible = (el) => {
@@ -49,6 +50,7 @@ function startTour(key, dialog = null) {
   }
   /** Lässt sich der Schritt voraussichtlich zeigen? (Menüs und Reiter öffnen sich erst unterwegs) */
   const possible = (s) => {
+    if (s.home && marked(s.home).length) return true;
     if (s.show) { const b = marked(s.show)[0]; return !!b && !b.disabled; }
     if (s.menu) return marked(s.menu).length > 0;
     return !s.t || targets(s).length > 0;
@@ -79,7 +81,9 @@ function startTour(key, dialog = null) {
     const anchor = s.menu && marked(s.menu)[0];
     const m = menuEl();
     if (m && m._anchor !== anchor) closeMenu();
-    if (s.show) {
+    const homeBtn = s.home && marked(s.home)[0];
+    if (homeBtn && homeBtn.dataset.tourAt !== s.show) homeBtn.click();
+    if (s.show && !(homeBtn && homeBtn.isConnected)) {
       const b = marked(s.show)[0];
       if (!b || b.disabled) return false;
       if (!b.classList.contains('on')) {
@@ -277,12 +281,15 @@ function startTour(key, dialog = null) {
     document.removeEventListener('focusin', onFocus);
     leave();
     closeMenu();
+    if (homeBefore != null) prepare({ home: homeKey, show: homeBefore || undefined });
     if (tabsBefore.length) { const b = marked(tabsBefore[0])[0]; if (b && !b.classList.contains('on')) b.click(); }
     // Dialoge zeichnen ihren Kopf neu: dann den neuen „?“-Knopf nehmen
     const to = opener && opener.isConnected ? opener : marked('tour.help')[0];
     if (to) to.focus({ preventScroll: true });
   }
 
+  const homeKey = steps.find((s) => s.home)?.home;
+  if (homeKey) homeBefore = marked(homeKey)[0]?.dataset.tourAt || '';
   steps = steps.filter(possible);
   closeMenu();
   document.body.append(layer);

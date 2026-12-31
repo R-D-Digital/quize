@@ -52,6 +52,18 @@ function errorsRow(cur, onChange) {
     h('span.sd-opt-t', h('span.sd-opt-ic', icon('clipboard-list')), h('span', 'Fehlerheft', h('small', 'merkt sich falsch beantwortete Fragen, bis sie richtig sind'))), switchEl(cur, onChange));
 }
 
+/** Schalter „Einlass bei Andrang“ im Ablauf */
+function gateRow(cur, onChange) {
+  return h('label.toggle-row.sd-opt', { 'data-tour': 'lg.gate', title: 'Schützt vor Störungen: Treten in kurzer Zeit sehr viele bei, warten Neue, bis du sie einlässt. Eine normale Gruppe merkt davon nichts. Ausgeschaltet kommen immer alle sofort hinein.' },
+    h('span.sd-opt-t', h('span.sd-opt-ic', icon('people')), h('span', 'Einlass bei Andrang', h('small', 'Nur wenn ungewöhnlich viele auf einmal kommen'))), switchEl(cur, onChange));
+}
+
+/** Schalter „Im Vollbild starten“ im Ablauf */
+function fullRow(cur, onChange) {
+  return h('label.toggle-row.sd-opt', { 'data-tour': 'lg.full', title: 'Die Teilnehmenden kommen beim Beitreten ins Vollbild. Alle können es jederzeit selbst verlassen und wieder starten. Manche Geräte, zum Beispiel iPhones, erlauben es im Browser nicht.' },
+    h('span.sd-opt-t', h('span.sd-opt-ic', icon('fullscreen')), h('span', 'Im Vollbild starten', h('small', 'Bei dir und auf den Geräten'))), switchEl(cur, onChange));
+}
+
 /** verbleibende Zeit: unter einem Tag als Uhr (1:05:09), sonst „2 Tage 4 Std.“ */
 function lgLeft(ms) {
   ms = Math.max(0, ms);
@@ -88,6 +100,8 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   let maps = prefs.maps !== false; // Lernlandkarten (Standard: an, wenn das Feature-Paket da ist)
   let mix = prefs.mix !== false; // Antworten mischen (Standard: an)
   let errors = prefs.errors === true; // Fehlerheft (Standard: aus, dann wird nichts erhoben)
+  let full = prefs.full === true;
+  let gate = prefs.gate !== false; // Einlass bei Andrang (Standard: an)
   const withErrors = () => errors && !user?.errorsOff; // von der Organisation abgeschaltet: Die gemerkte Wahl bleibt, gilt aber nicht
   let lang = Lang.list.includes(prefs.lang) ? prefs.lang : '';
   const langBtn = langChoice(lang, (l) => { lang = l; }, 'lg.lang');
@@ -121,7 +135,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   const fallbackTitle = dir && dirTitle ? dirTitle : 'Tabellen-Spiel';
   const titleIn = h('input.input.sd-name-in', { maxlength: 60, placeholder: fallbackTitle, 'aria-label': 'Name (optional)', autocomplete: 'off',
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); const p = foot.querySelector('.btn.primary'); if (p && !p.disabled) p.click(); } } });
-  const nameBox = h('label.sd-name', { 'data-tour': 'lg.name' }, h('span.sd-name-l', icon('tag'), ' Name', h('small', 'optional – z. B. „‹Kurs A›“, damit du die Auswertung später zuordnen kannst')), titleIn);
+  const nameBox = h('label.sd-name', { 'data-tour': 'lg.name' }, h('span.sd-name-l', h('span', icon('tag'), ' Name'), h('small', 'optional – z. B. „‹Kurs A›“, damit du die Auswertung später zuordnen kannst')), titleIn);
   const list = h('div.lg-pick', { 'data-tour': 'lg.list' });
   const lvBox = h('div.lg-lv-box', { 'data-tour': 'lg.tables' });
   const segBox = h('div');
@@ -229,7 +243,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
         h('h3', 'Optionen'),
         h('div.sd-opts', h('label.toggle-row.sd-opt', { 'data-tour': 'lg.mix', title: 'Die Antworten der Quizfragen stehen bei jedem Durchlauf an anderer Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' },
           h('span.sd-opt-t', h('span.sd-opt-ic', icon('shuffle')), h('span', 'Antworten mischen', h('small', 'bei jedem Durchlauf neu'))),
-          switchEl(mix, (v) => { mix = v; })), user?.errorsOff ? null : errorsRow(errors, (v) => { errors = v; })));
+          switchEl(mix, (v) => { mix = v; })), user?.errorsOff ? null : errorsRow(errors, (v) => { errors = v; }), gateRow(gate, (v) => { gate = v; }), fullRow(full, (v) => { full = v; })));
       drawHead(); drawFoot();
     } else {
       autoStyle();
@@ -248,16 +262,17 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   }
   async function start() {
     if (!ready()) { toast(why(), 'error'); return; }
+    if (full) Full.set(true); // gleich hier: Browser erlauben es nur direkt nach dem Klick
     autoStyle();
     foot.querySelectorAll('.btn').forEach((b) => { b.disabled = true; });
     try {
       const picks = {};
       for (const s of chosen()) if (hasLv(s) && mode === 'plain') { picks[s.id] = pick[s.id]; store.set('ms:lvl:' + s.id, pick[s.id]); } // Stufe je Präsentation merken (wie beim Sitzungsstart)
-      store.set('ms:lgPrefs', { minutes, mix, errors, maps, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
-      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }), maps: maps && LearnMaps.on, ...(withErrors() ? { errors: true } : {}) } });
+      store.set('ms:lgPrefs', { minutes, mix, errors, gate, full, maps, lang, ...(styleTouched ? { theme: style.theme, design: style.design } : {}) });
+      const r = await api('/api/leagues', { body: { surveyIds: [...sel], ...(mode === 'lv' ? { levels: tiers() } : { single: true, pick: picks }), minutes, title: titleIn.value.trim() || fallbackTitle, dir, theme: style.theme || 'violett', design: style.design || '', ...(lang ? { lang } : {}), ...(mix ? {} : { shuffle: false }), ...(gate ? {} : { gate: false }), ...(full ? { full: true } : {}), maps: maps && LearnMaps.on, ...(withErrors() ? { errors: true } : {}) } });
       close();
       go('#/league/' + r.code);
-    } catch (e) { toast(e.message, 'error'); drawFoot(); }
+    } catch (e) { if (full) Full.set(false); toast(e.message, 'error'); drawFoot(); }
   }
   // vorauswählen: alle Quizze der häufigeren Art (mit bzw. ohne Stufen) – damit steht auch die Art fest
   const nLv = surveys.filter(hasLv).length;
@@ -270,7 +285,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
 
 // ===================================================== Live-Tabellen (Beamer) und Auswertung
 async function leagueHost(code) {
-  const joinUrl = QZ.link(`/${code}`);
+  let joinUrl = joinLink(code), joinK = '';
   let st = null;
   let mode = store.get('ms:lgView', 'tables'); // tables | report
   const rSeen = new Map(), rMove = new Map(); // Auswertung: zuletzt gezeigte Werte und laufende Bewegungen je Feld
@@ -282,7 +297,7 @@ async function leagueHost(code) {
   const people = h('button.lg-people.lg-badge', { 'data-tour': 'lp.people', type: 'button', title: 'Teilnehmende (P)', 'aria-expanded': 'false', onclick: () => drawer('people') });
   const viewBtn = h('button.btn.lg-view-btn', { 'data-tour': 'lp.report', type: 'button', onclick: () => setMode(mode === 'tables' ? 'report' : 'tables') });
   const moreBtn = h('button.btn.icon.lg-more', { 'data-tour': 'lp.more', type: 'button', title: 'Mehr', 'aria-label': 'Weitere Aktionen', 'aria-haspopup': 'menu', onclick: () => menuAt(moreBtn, menu()) }, icon('ellipsis'));
-  const help = tourBtn(() => { if (mode === 'report') setMode('tables'); return 'leagueplay'; }); // die Regeln stehen an den Tabellen
+  const explain = () => { if (mode === 'report') setMode('tables'); moreBtn.focus({ preventScroll: true }); startTour('leagueplay'); }; // die Regeln stehen an den Tabellen; das Fenster kommt aus dem ⋯-Knopf
   const back = h('a.btn.icon.ghost.lg-back', { href: homeHash(), title: 'Zur Übersicht', 'aria-label': 'Zur Übersicht' }, icon('prev'));
   const tablesEl = h('div.lg-tables', { 'data-tour': 'lp.tables' });
   const reportEl = h('div.lg-report', { hidden: true });
@@ -292,7 +307,7 @@ async function leagueHost(code) {
   const keepText = h('span'), keepBar = h('div.keep-warn.lg-gone', { role: 'status', hidden: true }, icon('warning'), keepText, h('button.btn.small', { type: 'button', onclick: () => exportXlsx(), title: 'Auswertung als Excel-Tabelle (.xlsx)' }, icon('download'), h('span', 'Excel')));
   const root = h('div.lg-host.lg-skin', h('header.lg-top', h('div.lg-top-l', back, join), titleEl, clock, keepBar), tablesEl, reportEl,
     // unten wie in der normalen Sitzung: Aktionen in der Leiste, Teilnehmende ganz rechts; neue Ergebnisse kurz in der Mitte
-    h('footer.lg-foot', h('div.lg-foot-l', viewBtn, resBtn), snack, h('div.lg-foot-r', help, moreBtn, people)), banners);
+    h('footer.lg-foot', h('div.lg-foot-l', viewBtn, resBtn), snack, h('div.lg-foot-r', Full.btn('.btn.icon.p-full', ' (F)') || '', moreBtn, people)), banners);
   view(root);
   document.documentElement.dataset.theme = store.get('ms:ptheme', 'light');
   document.body.style.overflow = 'hidden';
@@ -300,15 +315,23 @@ async function leagueHost(code) {
   function bigQr() {
     qrDialog(root, joinUrl, QZ.host, code);
   }
+  /** Schlüssel für den QR-Code kommt mit dem ersten Stand */
+  function setJoinKey(k) {
+    if (!k || k === joinK) return;
+    joinK = k; joinUrl = joinLink(code, k);
+    join.querySelector('svg').replaceWith(qrSvg(joinUrl, { ecc: 'M', margin: 1 }));
+  }
+  const waiting = waitChip((...a) => ctl(...a).catch(() => {}));
   const ctl = (action, extra = {}) => api(`/api/leagues/${code}/control`, { body: { action, ...extra } }).catch((e) => { toast(e.message, 'error'); throw e; });
   function menu() {
     const ended = st && st.phase === 'ended', gone = !!st?.gone; // gone: Der Server hat das Spiel nicht mehr
     return [
+      ['?', 'So läuft das Tabellen-Spiel', explain], null,
       ...(gone ? [] : [[icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog], [icon('palette'), 'Design ändern …', styleDialog]]),
       ...(st && st.errors ? [[icon('clipboard-list'), 'Fehlerheft ansehen', () => { rView = 'errors'; setMode('report'); }], ...(gone ? [] : [[icon('close'), 'Fehlerheft ausschalten …', async () => { if (await confirmBox('Fehlerheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Fehlerheft ausgeschaltet und gelöscht', 'ok'); } }]])]
         : st && !ended && !st.errorsOff ? [[icon('clipboard-list'), 'Fehlerheft einschalten', async () => { await ctl('errors', { on: true }); toast('Fehlerheft ist an. Es zählt, was ab jetzt beantwortet wird.', 'ok'); }]] : []),
       ...(gone ? [] : [[icon('qr'), 'QR-Code groß', bigQr]]),
-      [icon('fullscreen'), 'Vollbild', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }],
+      ...(Full.can() && innerWidth <= 700 ? [[icon(Full.on() ? 'fullscreen-exit' : 'fullscreen'), Full.on() ? 'Vollbild verlassen' : 'Vollbild starten', Full.toggle]] : []), // sonst eigener Knopf daneben
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
       ...(gone ? [] : [null,
       ended ? [icon('trash'), 'Auswertung jetzt löschen', async () => { if (await confirmBox('Tabellen und Auswertung jetzt endgültig löschen? Auch die Mitspielenden sehen ihr Ergebnis dann nicht mehr.')) { await ctl('delete'); go(homeHash()); } }, true]
@@ -601,7 +624,7 @@ async function leagueHost(code) {
     side.querySelector('.btn').focus({ preventScroll: true });
   }
   function drawSide() { if (sideKind === 'people') drawPeople(); else drawResults(); }
-  /** Teilnehmende: Stufe, Punkte, woran jemand sitzt; Name öffnet die Details, ✕ entfernt nach Rückfrage */
+  /** Teilnehmende: Name öffnet die Details, das Menü enthält auch die Moderationsaktionen. */
   function drawPeople() {
     const sig = JSON.stringify([st.levels, st.players.map((p) => [p.id, p.name, p.avatar, p.online, p.tier, p.cur, placeOf(p)])]);
     if (sig === peopleSig) return; // nichts Neues: Fokus und Stelle in der Liste bleiben
@@ -614,7 +637,15 @@ async function leagueHost(code) {
           h('small', p.tier == null ? 'noch kein Ergebnis' : [st.levels ? [h('i.lg-rs-lv', { style: lgVars(p.tier) }, lvSig(p.tier)), h('em', lgName(p.tier))] : null, place ? h('em', `Platz ${place.rank}`) : null],
             p.cur ? h('span.p-step', { title: 'trainiert gerade' }, '✎ ', `${p.cur.k}/${p.cur.n}`) : null)),
         place ? h('strong.lg-pp-s', lgN(place.score)) : null,
-        h('button.btn.icon.danger', { type: 'button', title: 'Entfernen', 'aria-label': `${p.name} entfernen`, onclick: () => removePlayer(p) }, icon('close')));
+        h('button.btn.icon.person-more', { type: 'button', title: 'Optionen', 'aria-label': `${p.name}: Optionen`, 'aria-haspopup': 'menu',
+          onclick: (e) => menuAt(e.currentTarget, [
+            h('div.menu-head', h('b', p.name), h('small', 'Teilnehmer:in')),
+            ...nameActions(p.name, st.players.filter((x) => x.id !== p.id).map((x) => x.name),
+              (action, name) => ctl(action, { pid: p.id, name }).catch(() => {})),
+            [icon('eye'), 'Details ansehen', () => playerDialog(p.id)],
+            null,
+            [icon('log-out'), 'Entfernen', () => removePlayer(p), true],
+          ], root) }, icon('ellipsis')));
     }) : [h('p.lg-dr-c.lg-dr-none', 'Noch niemand dabei.')]));
   }
   async function removePlayer(p) {
@@ -649,7 +680,7 @@ async function leagueHost(code) {
     if (snQ.length > 3) el = h('div.lg-ev.many.best', h('i.lg-rs-ic', icon('star')), h('b', `${snQ.splice(0).length} neue Ereignisse`));
     else {
       const e = snQ.shift(), kind = evKind(e);
-      el = h('div.lg-ev.' + kind, { style: lgVars(e.lv) }, h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))), evShort(e, kind));
+      el = h('div.lg-ev.' + kind, { 'data-pid': e.pid, style: lgVars(e.lv) }, h('div.lg-rs-face', avatar(e.name, e.avatar), h('i.lg-rs-ic', icon(EV_IC[kind]))), evShort(e, kind));
     }
     snack.replaceChildren(el);
     snT = setTimeout(() => { el.classList.add('out'); snT = setTimeout(() => { el.remove(); nextSnack(); }, 300); }, snQ.length ? 2500 : 4500);
@@ -668,11 +699,11 @@ async function leagueHost(code) {
     let el;
     if (banQ.length > 3) {
       const list = banQ.splice(0);
-      el = h('div.lg-banner.many', { style: lgVars(Math.max(...list.map((x) => x.lv))) }, h('span.lg-banner-ic', '⬆'),
+      el = h('div.lg-banner.many', { 'data-pid': list.map((x) => x.pid).join(' '), style: lgVars(Math.max(...list.map((x) => x.lv))) }, h('span.lg-banner-ic', '⬆'),
         h('span', h('b', `${list.length} Aufstiege: `), list.slice(0, 6).map((x) => x.name).join(', ') + (list.length > 6 ? ' …' : '')));
     } else {
       const e = banQ.shift();
-      el = h('div.lg-banner', { style: lgVars(e.lv) }, avatar(e.name, e.avatar), h('span', h('b', e.name), ' steigt auf in ', h('b', lgName(e.lv)), '!'), h('span.lg-banner-ic', '⬆'));
+      el = h('div.lg-banner', { 'data-pid': e.pid, style: lgVars(e.lv) }, avatar(e.name, e.avatar), h('span', h('b', e.name), ' steigt auf in ', h('b', lgName(e.lv)), '!'), h('span.lg-banner-ic', '⬆'));
     }
     banners.replaceChildren(el);
     banT = setTimeout(() => { el.classList.add('out'); banT = setTimeout(() => { el.remove(); nextBanner(); }, 500); }, banQ.length ? 2200 : 3400);
@@ -887,9 +918,22 @@ async function leagueHost(code) {
   // ---- Live-Stand
   function onState(s) {
     if (!s.league) return;
+    setJoinKey(s.joinKey);
+    waiting(s);
     syncClock(s.now);
     const first = !st;
     const prevPhase = st && st.phase;
+    // Eine bereits eingeblendete oder wartende Meldung darf den alten Namen nicht erneut zeigen.
+    if (st && (snBusy || banBusy)) {
+      const names = new Map(s.players.map((p) => [p.id, p.name]));
+      const changed = new Set(st.players.filter((p) => names.get(p.id) !== p.name).map((p) => p.id));
+      for (const queue of [snQ, banQ]) for (let i = queue.length - 1; i >= 0; i--) {
+        if (changed.has(queue[i].pid)) queue.splice(i, 1);
+      }
+      for (const box of [snack, banners]) {
+        if (box.firstElementChild?.dataset.pid?.split(' ').some((id) => changed.has(id))) box.replaceChildren();
+      }
+    }
     st = s;
     if (s.gone) { stream.close(); holdPage(); errKeep(`/api/leagues/${code}/errors`, s.finalErrors); } // Dieser Stand ist der letzte
     else if (endNext === code) { endNext = ''; ctl('end').catch(() => {}); }
@@ -919,13 +963,13 @@ async function leagueHost(code) {
     }
   }
   const stream = liveStream(`/api/leagues/${code}/stream`, onState, (stt) => root.classList.toggle('offline', stt !== 'online'));
-  cleanup.push(() => stream.close());
+  cleanup.push(() => { stream.close(); Full.set(false); });
   onKey((e) => {
     if ($('.modal-bg') || isTyping(e)) return;
     if (e.key === 'Escape' && side && !$('.menu-pop, .tour')) drawer();
     if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) drawer('results');
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) drawer('people');
     if (e.key === 'a' || e.key === 'A') setMode(mode === 'tables' ? 'report' : 'tables');
-    if (e.key === 'f' || e.key === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
+    if (e.key === 'f' || e.key === 'F') Full.toggle();
   });
 }

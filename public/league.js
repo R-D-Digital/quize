@@ -20,8 +20,15 @@ function lgLeftText(ms) {
   const d = Math.floor(hh / 24);
   return `noch ${d} ${d === 1 ? 'Tag' : 'Tage'}${hh % 24 ? ` ${hh % 24} Std.` : ''}`;
 }
-setInterval(() => { for (const el of document.querySelectorAll('.lg-left')) el.textContent = '⏳ ' + lgLeftText(Number(el.dataset.end) - serverTime()); }, 10e3);
-const lgLeftEl = () => h('span.lg-left', { 'data-end': String(state.lg.endsAt) }, '⏳ ' + lgLeftText(state.lg.endsAt - serverTime()));
+/** knapp für die Kopfzeile am Handy: „47 Min.“, „1:30 Std.“, „2 Tage“ */
+function lgLeftShort(ms) {
+  const m = Math.ceil(ms / 60e3), hh = Math.floor(m / 60), d = Math.floor(hh / 24);
+  if (m <= 0) return '0 Min.';
+  return m < 60 ? `${m} Min.` : hh < 24 ? `${hh}:${String(m % 60).padStart(2, '0')} Std.` : d === 1 ? '1 Tag' : `${d} Tage`;
+}
+const lgLeftIn = (end) => [h('span.l-full', '⏳ ' + lgLeftText(end - serverTime())), h('span.l-short', { 'aria-hidden': 'true' }, lgLeftShort(end - serverTime()))];
+setInterval(() => { for (const el of document.querySelectorAll('.lg-left')) el.replaceChildren(...lgLeftIn(Number(el.dataset.end))); }, 10e3);
+const lgLeftEl = () => h('span.lg-left', { 'data-end': String(state.lg.endsAt) }, lgLeftIn(state.lg.endsAt));
 
 /** einfache Rückfrage als Blatt von unten */
 function lgSheet(title, text, ok, onOk, okCls = '.primary') {
@@ -292,7 +299,7 @@ function lgEnded() {
         tb ? h('div.lg-fin-m', { role: 'img', 'aria-label': `Platz ${tb.rank} von ${tb.n}` }, lgPlace(tb.rank, tb.score, tb.max, h('small', `von ${tb.n}`))) : h('div.lg-fin-m', { 'aria-hidden': 'true' }, '🏁'),
         h('div.lg-fin-t', rich('small', lg.title), h('h2', won ? 'Gewonnen!' : tb ? `${lgN(tb.score)} Punkte` : 'Das Tabellen-Spiel ist vorbei'),
           won || !tb ? h('p', tb ? `${lgN(tb.score)} Punkte` : 'Du hast kein Ergebnis abgegeben.') : null),
-        h('div.lg-fin-b', h('button.btn.primary', { type: 'button', onclick: () => leave('') }, 'Neuer Code'),
+        h('div.lg-fin-b', tb ? keepOwn(ownResult({ title: lg.title, score: tb.score, max: tb.max, rank: tb.rank, players: tb.n, errs: lg.errs })) : null, h('button.btn.primary', { type: 'button', onclick: () => leave('') }, 'Neuer Code'),
           lg.keepUntil && !EMBED ? h('button.lg-keep', { type: 'button', onclick: lgKeepSheet }, icon('hourglass'), h('span', `Wird am ${lgWhenGone(lg.keepUntil)} gelöscht`), icon('next')) : goneNote())),
       pages.length ? h('section.lg-board.lg-fin-l', { style: vars }, lgSwipe(pages)) : null));
   })) {
@@ -349,12 +356,13 @@ async function lgPeek(g) {
 /** Zurück ins Spiel, in die Sitzung bzw. zum Ergebnis */
 function lgOpen(g, info) {
   if (Lang.session(info, '/?c=' + g.code)) return store.set(SKEY, lgResume(g));
-  me = { ...lgResume(g), name: info.name };
+  me = { ...lgResume(g), name: info.name, ...(info.full && !info.over ? { full: true } : {}) };
   store.set(SKEY, lgResume(g));
   history.replaceState(null, '', '/?c=' + g.code);
   requestWakeLock();
   vibrate(20);
   connect();
+  if (me.full) { Full.set(true); fullAgain(); } // sofort, wenn ein Tipp hierher geführt hat, sonst beim nächsten
 }
 const lgWhenGone = (t) => new Date(t).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** Bild oben auf der Karte: die Landschaft des Designs, wenn das Spiel mit Lernlandkarten läuft (Bilder wie in style.css) */

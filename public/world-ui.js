@@ -266,15 +266,16 @@ function journeyHeader(st,d) {
 }
 
 let gatePanel = null;
-// Hilfen (Steuerung, „Bleib im Kreis …“): beim ersten 3D-Abenteuer auf diesem Gerät an, danach aus. Das „?“ oben schaltet
+// Hilfen (Steuerung, „Bleib im Kreis …“): beim ersten 3D-Abenteuer auf diesem Gerät an, danach aus. Das „?“ im Menü am Namen schaltet
 // sie für die laufende Sitzung um. ms:w3help = { code: erste Sitzung mit Antwort, show: { code, on } }
 function helpOn() {
   const p = store.get('ms:w3help') || {};
   return p.show?.code === me?.code ? p.show.on : !p.code || p.code === me?.code;
 }
-function helpButton() {
+function helpOption() {
   const on = helpOn(), label = on ? 'Hilfen ausblenden' : 'Hilfen anzeigen';
-  return h('button.pill.w-helpbtn', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(on), onclick: () => {
+  return h('button.wm-btn.w-helpbtn', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(on), onclick: () => {
+    closeOptions();
     store.set('ms:w3help', { ...store.get('ms:w3help'), show: { code: me.code, on: !on } });
     screenKey = ''; render();
   } }, '?');

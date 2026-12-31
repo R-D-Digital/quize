@@ -61,7 +61,9 @@ function group(ip) {
  * secret: Schlüssel für die HMAC-Werte der Adressen. read/write: bekannte Netze laden und sichern (optional).
  * log: Meldungen für den Betrieb. now: Uhr (für Tests).
  */
-module.exports = function keyGuard({ secret = crypto.randomBytes(32), read, write, log = (m) => console.warn(m), alert = () => {}, now = Date.now, rules = {} } = {}) {
+module.exports = keyGuard;
+module.exports.group = group;
+function keyGuard({ secret = crypto.randomBytes(32), read, write, log = (m) => console.warn(m), alert = () => {}, now = Date.now, rules = {} } = {}) {
   const R = { ...RULES, ...rules };
   const tagOf = (ip) => crypto.createHmac('sha256', secret).update('keyguard.' + group(ip)).digest('base64url').slice(0, 22);
   const state = new Map();  // scope:tag → { n, start, last, level, until }

@@ -1,6 +1,6 @@
 /* QuizE-App: QR-Codes und Eingaben erkennen – ohne Abhängigkeiten, im Browser (window.QuizeQR) und in Node (require).
  * Gemeinsamer Parser für die App-Startseite und den Beitritt in der Plattform:
- *   https://<server>/<6 Ziffern>            Beitreten (Beamer, Warteraum, Tabellen-Spiel)
+ *   https://<server>/<6 Ziffern>?k=<Schlüssel>   Beitreten (Beamer, Warteraum, Tabellen-Spiel), auch ohne Schlüssel
  *   https://<server>/?c=<6 Ziffern>         Beitreten (Adresse nach dem Beitritt)
  *   https://<server>/teacher#/f/<16 hex>    Gruppenordner (Schülerpräsentationen)
  *   https://<server>/bauen.html#/gast/<Zugang>   Gast-Sitzungen einer Organisation (Gerät verbinden)
@@ -61,7 +61,9 @@
     if (!server) return { kind: 'invalid', reason: u.protocol === 'http:' ? 'insecure' : 'scheme' };
     const p = u.pathname, hash = u.hash;
     let m;
-    if ((m = p.match(/^\/(\d{6})\/?$/))) return { kind: 'join', server, code: m[1] };
+    // Schlüssel des Hosts im QR-Code (?k=…, joinguard.js); ältere Codes haben keinen
+    const k = /^[\w-]{8}$/.test(u.searchParams.get('k') || '') ? { key: u.searchParams.get('k') } : {};
+    if ((m = p.match(/^\/(\d{6})\/?$/))) return { kind: 'join', server, code: m[1], ...k };
     if (p === '/' && (m = (u.searchParams.get('c') || '').match(/^\d{6}$/))) return { kind: 'join', server, code: m[0] };
     if (/^\/teacher\/?$/.test(p) && /^#\/f\/[a-f0-9]{16}$/.test(hash)) return { kind: 'folder', server, url: server + '/teacher' + hash };
     if (/^\/teacher\/?$/.test(p) && /^#\/(remote|register)\//.test(hash)) return { kind: 'teacher', server, url: server + '/teacher' + hash };

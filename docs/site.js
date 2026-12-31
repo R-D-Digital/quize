@@ -209,9 +209,20 @@ const tablePoster=film.getAttribute('poster');
 const scenes={
   tabelle:scene.textContent,
   unterricht:'Motiviere deine Klasse mit interaktiven Präsentationen und Quizzen. Sammle Ideen in einer Wortwolke, lass alle abstimmen und zeig die Ergebnisse als Säulen. Zum Abschluss füllt die Klasse Lücken und ordnet Monde ihren Planeten zu.',
-  abenteuer:'3D-Abenteuer (Beta) · Welcher Berg ist der höchste der Welt? Die Spielfigur läuft zum Tor „Mount Everest“ und erhält 1.000 Punkte.'
 };
 film.oncontextmenu=e=>e.preventDefault(); // Videos nur ansehen, kein „Speichern unter“
+for(const opener of document.querySelectorAll('#filme button')){
+  const modal=byId(opener.getAttribute('aria-controls'));
+  const video=modal.querySelector('video');
+  video.oncontextmenu=film.oncontextmenu;
+  opener.onclick=()=>{
+    film.pause();
+    modal.showModal();
+    video.play().catch(()=>{});
+  };
+  modal.addEventListener('close',()=>video.pause());
+  modal.addEventListener('click',e=>{if(e.target===modal)modal.close()});
+}
 const clips=document.querySelectorAll('.chapters button');
 for(const choice of clips) choice.onclick=()=>{
   const key=choice.dataset.clip;

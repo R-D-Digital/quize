@@ -37,14 +37,15 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   Eingabe im Test als Profil gespeichert: im Konto, ohne Konto auf dem Gerät mit „Namen und Avatar merken“. Läuft im Browser (`public/player-test.js`). Externe Videos und Bilder benötigen eine Verbindung.
   Ältere Apps können Tests noch als Sitzung starten (`test: true`): Der Server speichert davon keine Ergebnisse und beendet sie
   10 Minuten nach dem Verbindungsabbruch.
-- **Sitzung starten:** „▶ Starten“ an der Umfrage (bzw. „▶ Präsentieren“ im Editor) öffnet einen Dialog in
-  drei Schritten für alles, was für die ganze Stunde gilt: **1 · Ablauf** – *Ablauf* (Live oder eigenes Tempo) und
-  *Darstellung* (klassisch oder 🏰 3D-Abenteuer – als *Beta* markiert –) und *Sitzungsname*; **2 · Spielweise** – *Minispiele*, beim 3D-Abenteuer *Levelaufbau* und *Steuerung* (Antippen oder Joystick), dazu *Spielweise* (einzeln, Teams, als Klasse; nur mit
-  Quiz-/Schätzfragen, „Klasse“ nur live im 3D-Abenteuer); **3 · Optionen** – Antworten, Anzeige, Fragen und beim 3D-Abenteuer *Zufalls-Ereignisse* und *Geheimer
-  Modus*. Bei einem Quiz mit Schwierigkeitsstufen steht in Schritt 1 zuerst die Wahl der *Stufe*.
+- **Sitzung starten:** „▶ Starten“ an der Umfrage (bzw. „▶ Präsentieren“ im Editor) öffnet einen Dialog.
+  Die erste Seite ist eine **Übersicht**: *Sitzungsname*, bei einem Quiz mit Schwierigkeitsstufen die Wahl der *Stufe*, und je Bereich eine Karte
+  mit den aktuellen Werten und **Ändern**. „Fertig“ führt zurück, **Sitzung starten** geht gleich von der Übersicht. Die Bereiche:
+  **Ablauf** (Live, eigenes Tempo oder Team-Pace, dazu einzeln, Teams oder als Klasse bzw. die Teamwertung), **Darstellung** (klassisch oder
+  🏰 3D-Abenteuer – als *Beta* markiert – mit *Levelaufbau*, *Steuerung*, *Zufalls-Ereignissen* und *Geheimem Modus*), **Minispiele** (nur live),
+  **Antworten und Punkte**, **Auf den Geräten** (Folien, nur Antworten, Bilder) und **Beitritt und Fragen** (Einlass, kleiner QR-Code, Fragen aus der Klasse).
+  Bereiche ohne Auswahl fehlen. Im Code: `areas()` in `startDialog` (`public/teacher.js`).
   **🧭 Team-Pace** gibt es klassisch (2D) und im 3D-Abenteuer, mit zwei Teamwertungen (Start-Dialog): *Votum* (Standard, wie folgt) oder *Durchschnitt* – jede:r antwortet wie allein (Zeitbonus, Antwort steht), fürs Team zählt der Durchschnitt der Punkte aller Mitspielenden (nicht Antwortende = 0), weiter geht es, wenn alle geantwortet haben; ohne Zweite Chance. Der Beamer zeigt je Team eine Spur mit einem Feld pro Aufgabe (erledigt/aktuell/offen) – bewusst ohne Fragentitel – und übernimmt das Design der Präsentation (auch in 3D). Votum: Die Teams lösen jede Aufgabe gemeinsam in ihrem Tempo (Quiz: Mehrheit; ohne klare Mehrheit zählt nach 12 s die Antwort mit den meisten Stimmen, bei Gleichstand gibt es keine Punkte; Schätzfrage: Median). In 2D sieht das Team nach dem Abstimmen live, wie die anderen gestimmt haben, und der Beamer zeigt im Design der Präsentation Stand und Punkte jedes Teams, mit der normalen Leiste (Teams starten, Werkzeuge, Code, ⋯-Menü).
-  **Sofort starten** in Schritt 1 übernimmt die zuletzt gewählten Einstellungen; gibt es bei der Spielweise nichts zu wählen
-  (Umfrage im eigenen Tempo, klassisch), entfällt Schritt 2. Außerdem *✎ Antworten ändern erlauben* (Standard: an; aus = einmal abgesendet ist
+  Außerdem *✎ Antworten ändern erlauben* (Standard: an; aus = einmal abgesendet ist
   endgültig – gilt für Umfragen, Skalen, Rankings und Schätzungen ohne Wertung, auch im 3D-Abenteuer; Wortwolke und
   offene Frage nehmen weiter neue Einträge an, Quizfragen sind immer endgültig). Die letzte Wahl wird gemerkt. Während der Stunde bleibt die Leiste schlank (klassisch und im 3D-Abenteuer): im
   ⋯-Menü Übersicht, Abstimmung schließen/öffnen (3D), Bestenliste, Teilnehmende, Fragen aus der Klasse,
@@ -58,16 +59,20 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
   **10-Sekunden-Countdown** aus, groß auf dem Beamer (mit Ticken und Startsignal) und auf allen Handys. Danach
   erscheint die erste Frage. In 3D lodern dabei die Feuer am großen Tor auf, und der Edelstein glüht. Bei 0
   stehen alle im Gang vor dem ersten Fragenraum und laufen ein paar Schritte hinein. Während des Countdowns: „Sofort los ⏩“ oder „✕ Abbrechen“ (auch ← / Fernbedienung).
-- **📄 Folien auf den Geräten** (Start-Dialog → Optionen, nur live, Standard „Nur Titel“): „Keine“ = Folien und Videotitel laufen nur vorne,
+- **⛶ Im Vollbild starten** (Start-Dialog → Darstellung, im Tabellen-Spiel unter „Ablauf“, Standard aus): Der Host geht mit dem Klick auf „Starten“ ins Vollbild, die
+  Geräte mit dem Tipp zum Beitreten (`full` in der Auskunft zur Sitzung). Browser erlauben es nur direkt nach einer Eingabe: Nach einem Neuladen startet es der
+  erste Tipp wieder. Umschalten: vorne der Symbol-Knopf neben ⋯ oder `F` (schmal im ⋯-Menü), bei den Teilnehmenden das Menü am eigenen Namen. Dieses Menü ist in normalen
+  Sitzungen und im Tabellen-Spiel dasselbe (Ton, Vollbild, Verlassen; `optionList` in `public/student.js`). Wo es kein Vollbild gibt (iPhone), fehlen die Knöpfe. Code: `Full` in `public/shared.js`.
+- **📄 Folien auf den Geräten** (Start-Dialog → Auf den Geräten, nur live, Standard „Nur Titel“): „Keine“ = Folien und Videotitel laufen nur vorne,
   die Geräte zeigen „Schau nach vorne“ und bekommen nur Fragen (`noSlides: true` in der API; der Server schickt den Inhalt gar nicht mit). „Nur Titel“ =
   während einer Folie steht nur der Titel da. „Ganze Folie“ = mit Text und Bild, Aufzählungen im selben Takt wie vorne
   (`fullSlides: true`). Tablets zeigen immer dieselbe 16:9-Folie wie der Beamer, gleich aufgebaut und mit
   Abschnitts-Badge. Nicht freigegebene Teile bleiben unsichtbar an ihrem Platz: bei „Nur Titel“ Text und Bilder (Überschrift und
   Gliederung bleiben), mit „Bilder nur beim Host zeigen“ die Bilder und das Hintergrundfoto. Knöpfe wie „Frage stellen“ schweben unten rechts. Im eigenen Tempo und bei Team-Pace sehen immer alle die ganze Folie.
-- **✋ Nur Antworten auf den Geräten** (Start-Dialog → Optionen, nur live und klassisch, Standard aus): Fragetext und Bild zur Frage
+- **✋ Nur Antworten auf den Geräten** (Start-Dialog → Auf den Geräten, nur live und klassisch, Standard aus): Fragetext und Bild zur Frage
   stehen nur vorne, auf den Geräten erscheinen nur Antwortknöpfe bzw. Eingabefeld (`answersOnly: true` in der API). Aussagen einer Skala,
   Lückentexte und Antwortbilder bleiben sichtbar, weil man sie zum Antworten braucht. Minispiele sind ausgenommen.
-- **🔀 Antworten mischen** (Start-Dialog → Optionen, Standard an): Die Antworten von Quizfragen (außer Wahr/Falsch)
+- **🔀 Antworten mischen** (Start-Dialog → Antworten und Punkte, Standard an): Die Antworten von Quizfragen (außer Wahr/Falsch)
   stehen in zufälliger Reihenfolge, damit man beim Wiederholen nicht einfach die gemerkten Farben drückt. Live wird
   einmal pro Sitzung gemischt (Beamer und Handys gleich), im eigenen Tempo bekommt jede Person ihre eigene Reihenfolge
   (bleibt für sie gleich), im Tabellen-Spiel bei jedem Durchlauf neu. Auswertung und Lösung stimmen jeweils.
@@ -145,7 +150,7 @@ Die Schule betreibt es **komplett selbst** – auf dem eigenen Server, ohne Clou
     der Kamera scheinen als eine Fläche durch (`createGhost`). Flächen nie auf dieselbe Ebene legen: Sie flimmern. Prüfen:
     `node test/world-browser.js` misst Zittern beim Drehen und flimmernde Flächen an den Toren (braucht Chrome).
   - **Hilfen:** Hinweise wie „Bleib im Kreis vor deinem Tor …“ und die Steuerung sieht man beim ersten 3D-Abenteuer auf
-    einem Gerät. Wer schon in einer früheren Sitzung geantwortet hat (`ms:w3help` im Browser), spielt ohne sie. Das **?** oben
+    einem Gerät. Wer schon in einer früheren Sitzung geantwortet hat (`ms:w3help` im Browser), spielt ohne sie. Das **?** im Menü am Namen
     rechts blendet sie für die laufende Sitzung ein oder aus. Einen Hell/Dunkel-Knopf gibt es in 3D nicht.
   - **Ladebild:** Solange die 3D-Welt lädt, zeigt ein animierter Balken den Fortschritt (`worldLoader` in `public/shared.js`):
     erst die geladenen Dateien, dann den Aufbau der Welt. Nach 9 Sekunden steht dort, dass das Gerät noch arbeitet. Das Bild
@@ -634,6 +639,25 @@ Gruppenordner, Präsentationen einsammeln, Tabellen-Spiel mit den Quizzen dieses
 - Gemeinsam bearbeitete Umfragen anderer Lehrkräfte lassen sich ebenfalls einsortieren – jede Lehrkraft hat ihre
   eigene Ordnung.
 
+### Fach, Klasse und Kompetenzen (`public/curriculum.js`, `public/curriculum-ui.js`)
+
+- **Feld `curriculum`** an Präsentation, Ordner und Gruppenordner: `{ country, region, school, subject, topic, grade, goals: [{ id, text, note }] }`,
+  alles freiwillig. Fragen nennen in `goal` die `id` einer Kompetenz ihrer Präsentation. Ordner vererben ihre Angaben an alles darunter,
+  was selbst nichts anderes sagt; eine neue Präsentation übernimmt sie fest.
+- **Fachfilter** in der Übersicht (Trichter-Knopf öffnet die Auswahl, das gewählte Fach steht daneben): Fächer aus der eigenen Liste (`PUT /api/me/subjects`), aus Ordnern und aus Präsentationen, auch geteilten.
+  Ordner bleiben sichtbar, wenn darin etwas passt. Neues bekommt das gewählte Fach. Die Wahl merkt sich das Gerät je Konto.
+- **Laden mit KI** (Fächer, Oberthemen als Unterordner, Kompetenzen): Auftrag kopieren, Antwort einfügen, auswählen.
+  Auftrag: `POST /api/ai/curriculum` `{ was: subjects|topics|goals, staat, land, schulart, klasse, fach, oberthema }` (`ki.js` → `curriculumPrompt`).
+  QuizE hat selbst keine Lehrpläne; was die KI nennt, prüft die Lehrkraft.
+- **Struktur Fach > Stufe > Oberthema:** `Curriculum.plan` nutzt passende Ordner weiter (auch solche, die nur so heißen) und ergänzt Fehlendes.
+  `POST /api/dirs/structure` `{ curriculum, topics: [{ title, goals }], gradeName, root }`, in der Oberfläche **＋ Neu → Ordner für ein Fach**.
+  Die verbundene KI nutzt dafür das Werkzeug `create_folders`. Mit `create_presentation` Angelegtes kommt in den passendsten Ordner,
+  mit `ordner: true` entstehen fehlende. Bei lokalen Organisationen legt die App die Ordner beim Abholen auf dem Gerät an.
+- **Mit KI erstellen** und der KI-Connector tragen Fach, Oberthema, Jahrgang, Land, Kompetenzen und je Aufgabe `goal` mit ein.
+- **Fehlerheft:** Abschnitt „Kompetenzen“ (Anteil richtiger Antworten, schwächste zuerst; unsicher = höchstens die Hälfte richtig),
+  auch je Person, im gespeicherten Ergebnis ohne Namen und in Excel. „Neue Aufgaben mit KI“ übernimmt die schwachen Kompetenzen.
+- Prüfen: `node test/curriculum-browser.js` (braucht Chrome).
+
 Daten: `data/dirs.json` (je Lehrkraft die Ordner und welche Umfrage wo liegt), Gruppenordner merken ihren Ordner
 im Feld `parent` in `data/folders.json`. API: `GET/POST /api/dirs`, `PUT/DELETE /api/dirs/:id`,
 `POST /api/dirs/move` `{ to, surveys, dirs, folders }`, `POST /api/surveys` mit `dir`,
@@ -814,7 +838,7 @@ eine Kopie hat, behält sie. Umfragen aus Gruppenordnern lassen sich nur als Kop
 
 ## Minispiele zwischendurch und zum Einfügen
 
-Unter **Sitzung starten → Live → Optionen → Minispiele** schaltest du Spiele zwischendurch ein (Voreinstellung: aus). Sie kommen immer zufällig und werden wahrscheinlicher, je weiter das Quiz ist (Regeln: [Minispiele im Live-Quiz](#minispiele-im-live-quiz)). Eingestellt wird nur, wer das Spiel dann auswählt:
+Unter **Sitzung starten → Minispiele** (nur im Ablauf „Live“) schaltest du Spiele zwischendurch ein (Voreinstellung: aus). Sie kommen immer zufällig und werden wahrscheinlicher, je weiter das Quiz ist (Regeln: [Minispiele im Live-Quiz](#minispiele-im-live-quiz)). Eingestellt wird nur, wer das Spiel dann auswählt:
 
 - **Zufall** – QuizE lost eines der 15 Live-Spiele aus und startet es von selbst.
 - **Host wählt** – es stehen vier ausgeloste Spiele zur Auswahl, die Spielleitung entscheidet per Klick, Touch oder Taste 1 bis 4. „Andere Wahl“ führt zurück zu denselben vier Spielen.
@@ -886,7 +910,7 @@ Ein Wettbewerb über mehrere Quizze eines Ordners, im eigenen Tempo – für ein
    Grundlegend Dorf, Leicht Wald, Mittel Wüste, Schwer Dschungel, ohne Stufen das Dorf. Jedes Quiz ist ein Hotspot am Weg, die
    eigene Figur läuft hin. Bis 5 Quizze gilt die Nahansicht, bis 12 die Weitansicht, darüber gibt es mehrere Karten. Die Hotspots verteilen sich bei jeder Anzahl
    gleichmäßig: jeder bekommt ein gleich langes Stück des Weges (`setRoute`, Wege und Verteilung in `public/map-routes.js`). Handys und
-   hochkante Tablets zeigen dieselben Schilder als Liste. Oben stehen die Punkte je Stufe und die Gesamtpunkte wie in der Tabelle
+   hochkante Tablets zeigen dieselben Schilder als Liste, alle Quizze untereinander. Die Kopfzeile bleibt dort einzeilig, die Stufen klappen aus einem Knopf auf (`.gm-lvb`, `.gm-nav`). Oben stehen die Punkte je Stufe und die Gesamtpunkte wie in der Tabelle
    am Beamer; ein Tipp darauf zeigt die Zusammensetzung und die eigene Tabelle (erste fünf Plätze und direkte Nachbarn, nie alle). Medaillen: Bronze ab 50 %, Silber ab 75 %, Gold ab 90 %. Nach einem
    besseren Ergebnis zählen Kreis, Stufe und Gesamtpunkte animiert hoch. Bilder: `public/img/landkarte-<Land>-{nah,weit,klein}.webp` und
    `landkarte-comic-…`, `landkarte-papier-…`, `landkarte-filz-…`, `landkarte-nacht-…`, `landkarte-sanft-…`, `landkarte-tafel-…`, `landkarte-heft-…`, `landkarte-pinnwand-…`, `landkarte-pop-…` (auch für „Standard“), `landkarte-formen-…` (auch für „Prisma“), `landkarte-magazin-…` (auch für „Klar“) ebenso, `landkarte-pixel-<Land>-{nah,weit}.webp` (480 × 270, verlustfrei, ein Bildpunkt = 4 px; Hintergrund „Abenteuer“ mit den Nachtbildern `landkarte-pixelnacht-…`). Wege je Design: `ROUTES`;
@@ -935,7 +959,7 @@ hat jedes Profil seine eigenen Spiele. Prüfen: `node test/league-keep-browser.j
 
 ## Minispiele im Live-Quiz
 
-Zufällige Spielrunden schaltet **Sitzung starten → Optionen → Minispiele** ein. Die Einstellung ist zunächst aus und wird wie
+Zufällige Spielrunden schaltet **Sitzung starten → Minispiele** ein. Die Einstellung ist zunächst aus und wird wie
 die anderen Startoptionen gespeichert. Nur die Quizfragen der gewählten Stufe zählen. Je fünf Quizfragen ist
 höchstens ein zufälliges Minispiel möglich, abgerundet: bei 12 Fragen zwei, bei 7 eines, unter fünf keines. Wann es kommt,
 entscheidet das Los, nicht jeder Fünferblock. Selbst gestartete und abgebrochene
@@ -1340,6 +1364,8 @@ Ein eigener Webserver muss auch `/.well-known/` an QuizE weiterleiten (außer `/
 
 **Lehrkräfte:** Im Lehrer-Bereich zeigt **Konto-Menü → 🔌 KI verbinden** die Adresse und die Schritte für die gewählte KI.
 Danach stimmt die Lehrkraft auf einer QuizE-Seite mit ihrem Konto zu.
+Ist eine KI verbunden, weist **✨ Mit KI erstellen** oben darauf hin, direkt in ihrem Chat zu erstellen, mit Knopf zum Chat.
+Was die KI anlegt, erscheint beim Zurückkehren von selbst in der Übersicht.
 
 | KI | Wo hinzufügen | Wer kann es nutzen |
 | --- | --- | --- |
@@ -1398,7 +1424,16 @@ Lehrkraft sie freigibt: in der Übersicht oder im Editor über **⋯ → Für KI
 „KI“ mit Restzeit steht an der Präsentation; Antippen beendet oder verlängert die Freigabe. Was die KI selbst anlegt, ist
 2 Stunden lang freigegeben, damit sie nachbessern kann. Nicht freigegebene Präsentationen tauchen auch in der Liste der KI
 nicht auf. Die Freigabe gilt für alle verbundenen KI-Apps des Kontos; Präsentationen von Schülergruppen sind ausgeschlossen.
-Löschen ist nicht möglich. Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann die KI nicht abrufen. Freigegebene
+Löschen ist nicht möglich.
+
+**Welche Präsentation ist gemeint?** Ist nur eine freigegeben, arbeitet die KI damit. Bei mehreren nennt `list_presentations` zu jeder Titel,
+erste Inhalte, Zeitpunkt der Freigabe und ob sie von der Lehrkraft freigegeben oder von der KI angelegt wurde, dazu die Regel: Titel, ID oder
+Editor-Link gilt, sonst die zuletzt in diesem Chat bearbeitete, sonst die einzige, deren Thema passt. Ist es nicht eindeutig, soll die KI
+nachfragen und bis dahin nichts ändern. Beim Ändern schickt sie neben der ID den jetzigen Titel mit (`current_title`). Passen beide nicht
+zusammen, speichert QuizE nichts. KI-Apps, die vor Änderungen nachfragen, zeigen der Lehrkraft so den Titel statt nur einer ID.
+Ob die KI wirklich nachfragt, entscheidet sie selbst; QuizE kann es nicht erzwingen.
+
+Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann die KI nicht abrufen. Freigegebene
 Präsentationen sieht sie ohne Notizen, aber mit Namen, die im Titel oder Text stehen (z. B. bei eingesammelten Präsentationen).
 Ändert sie ein Element, bleiben dessen Notizen erhalten.
 Die Bilder-Ablage sieht sie ohne weitere Freigabe. Für Lehrkräfte erklärt das `/datenschutz#ki`. Tokens werden nur als
@@ -1593,6 +1628,9 @@ der Adresse (z. B. `#/admin/email`) und bleibt beim Neuladen erhalten:
     **Nicht speichern** (0): Beim Ende schickt der Server den offenen Geräten ein letztes Mal alles (Endstand, Export, Fehlerheft; `letGo` in
     `server.js` und `league.js`) und löscht Sitzung oder Spiel sofort aus Speicher und Datei. Host und Teilnehmende sehen es, bis sie die Seite
     verlassen. Während der Sitzung gibt es die Sicherungsdatei weiterhin. „Beenden“ in der Übersicht öffnet dann die Ansicht, damit der Host die Ergebnisse sieht.
+    **Länger auf dem Gerät:** In der App wählt jeder Host unter *Sitzungen → Auf diesem Gerät behalten* 30 Tage, 90 Tage oder 1 Jahr. Die App holt dann
+    Kopien aller Ergebnisse, solange sie auf dem Server liegen (`pull` in `app/local-org.js`). Bei **Nicht speichern** gibt es die Auswahl nicht.
+  - **Nur auf den Geräten speichern** (unter Datenschutz, Standard: aus; ändern nur Admins): die lokale Organisation, siehe unten.
   - **Fehlerheft erlauben** (unter Datenschutz, Standard: an; ändern nur Admins, die Leitung sieht den Stand): Abgeschaltet fehlt der
     Schalter beim Start, und der Server lehnt es auch von älteren Oberflächen ab (`noErrors` in `orgs.js`). In laufenden Sitzungen und
     Tabellen-Spielen endet das Fehlerheft sofort, Gesammeltes wird gelöscht; Übersichten ohne Namen in beendeten Sitzungen bleiben so lange
@@ -1640,6 +1678,29 @@ Passwort wird nicht abgefragt. Die letzten zwei Admins müssen die Administratio
 Alle Lehrkräfte können unter **Konto → Mein Konto** ihr Profil (Vor- und Nachname, E-Mail – die E-Mail nur mit
 Passwort) und ihr Passwort ändern. Gibt es (z. B. nach dem Löschen per `admin.js`) keine Admin mehr,
 wird automatisch das älteste Konto Admin; per SSH geht es auch gezielt: `node admin.js make-admin name@schule.de`.
+
+### Lokale Organisation (`localorgs.js`, `app/local-org.js`)
+
+*Organisation → Datenschutz → Nur auf den Geräten speichern*: Präsentationen, Ordner, Favoriten und Ergebnisse liegen nur in der QuizE-App der Mitglieder.
+Auf dem Server bleiben Konto, Organisation und Protokoll. Bei mehreren Organisationen genügt eine lokale.
+
+| Zustand | Wer | Was geht |
+|---|---|---|
+| Frist läuft | hat noch Inhalte auf dem Server, 14 Tage | alles wie bisher, dazu der Hinweis „Jetzt sichern“ (App) oder „App installieren“ (Browser) |
+| Gesperrt | Frist vorbei, nicht gesichert | Anmelden nur in der App, dort nur Sichern. Gelöscht wird nichts |
+| Lokal | gesichert oder neu | Anmelden nur in der App ab 1.0.156. Admins dürfen zum Verwalten auch in den Browser |
+
+- **Umstellen:** Alle Mitglieder bekommen eine E-Mail (falls eingerichtet) mit Frist und Schritten. Unter *Mitglieder* steht, wer noch nicht gesichert hat.
+- **Sichern:** Die App lädt alles, prüft es und meldet die Liste mit Prüfsummen. Der Server löscht nur, wenn sie genau zum Bestand passt und keine Sitzung läuft.
+  Wer an einer Präsentation mitarbeitet, behält eine eigene Kopie.
+- **Sitzungen:** Die App schickt die Präsentation beim Start mit. Sitzung, Bilder und Dateien leben nur im Arbeitsspeicher (keine `sessions.json`), ein Neustart
+  des Servers beendet sie. Das Ergebnis wartet im Arbeitsspeicher, bis die App es abholt, längstens bis zur Speicherdauer der Organisation, mindestens 24 Stunden.
+- **KI:** Statt des Passworts gilt ein Einmal-Code aus der App (*KI verbinden → Code anzeigen*). Freigegebene und neue Präsentationen liegen im Arbeitsspeicher, die App holt sie ab.
+  Haben KI und App dieselbe Präsentation geändert, bleiben beide Fassungen.
+- **Nicht dabei:** Teilen und gemeinsames Bearbeiten, Gruppenordner, Einsammeln, Tabellen-Spiel, Chat und der Abgleich zwischen mehreren Geräten.
+- **Gerät weg, Daten weg:** Mitglieder brauchen eigene Sicherungen (*＋ → Alle Präsentationen sichern*, ohne Ergebnisse). Ältere Backups des Servers enthalten die Inhalte, bis sie ersetzt sind.
+- **Zurückstellen:** Konten speichern sofort wieder auf dem Server. Was auf den Geräten liegt, kommt erst mit „Jetzt hochladen“ zurück.
+- **Neue Wege in der API:** Für lokale Konten ist alles gesperrt, was nicht in `OPEN` (`localorgs.js`) steht. `test/localorg.js` prüft jeden Weg.
 
 ### Notfall: Die (letzte) Admin kommt nicht mehr in ihr Konto
 
@@ -1703,6 +1764,9 @@ Reicht ein Prozess eines Tages nicht mehr: Worauf zu achten ist und wie sich Sit
   (`ms_auth`) gilt 12 Stunden bzw. bis der Browser schließt; danach meldet das gemerkte Gerät automatisch
   wieder an und bekommt dabei ein **neues Geheimnis (Rotation)**. Wird später ein altes Geheimnis benutzt
   (kopiertes Cookie), sperrt QuizE das Gerät sofort. Nach 365 Tagen ist wieder eine volle Anmeldung nötig.
+- **Falsche Passwörter:** Gezählt werden nur Fehlversuche in 15 Minuten: 10 je E-Mail und Netz, 30 je E-Mail aus allen Netzen,
+  200 je Netz. Browser, in denen sich das Konto schon einmal angemeldet hat (Cookie `ms_seen`, 180 Tage), haben ein eigenes
+  Kontingent von 10. So sperrt niemand eine Lehrkraft an ihrem Gerät aus, auch nicht aus demselben Schulnetz.
 - **Abmelden** beendet die Sitzung, das Gerät bleibt aber vertrauenswürdig (kein E-Mail-Code), meldet sich
   nur nicht mehr selbst an. Ohne Häkchen bei „merken“ wird das Gerät vergessen.
 - **Mein Konto → Angemeldete Geräte:** Liste mit Browser/Gerät, „gemerkt seit“, „zuletzt“, „bis“; einzelne
@@ -1832,7 +1896,7 @@ abgelehnt.
   ohne Namen, Konto-IDs, Titel und IP-Adressen (siehe „Auslastung messen“).
 - Schriften und Bibliotheken liegen lokal. Kein Werbetracking. Externe Videos werden erst nach Zustimmung geladen.
 - Passwörter mit scrypt gehasht, signierte HttpOnly-Cookies, CSRF-Schutz, Content-Security-Policy,
-  Bremsen gegen Durchprobieren (für Schul-NAT ausgelegt: viele Schüler hinter einer IP), gestaffelte Sperren bei falschen Gast- und Startschlüsseln (`keyguard.js`, Protokoll unter *Verwaltung → Sicherheit*).
+  Bremsen gegen Durchprobieren (für Schul-NAT ausgelegt: viele Schüler hinter einer IP, siehe [Schutz des Beitritts](#schutz-des-beitritts)), gestaffelte Sperren bei falschen Gast- und Startschlüsseln (`keyguard.js`, Protokoll unter *Verwaltung → Sicherheit*).
 - Kontodaten je Organisation in einer eigenen Datei. Verwaltungsaktionen stehen 90 Tage im Protokoll, mit den Namen der handelnden Person
   und des betroffenen Kontos (bei gelöschten Konten nur die ID).
 - **Nutzungsbedingungen** (`/nutzungsbedingungen`, Vorlage `public/nutzungsbedingungen.html`): Wer sich registriert, muss zustimmen,
@@ -1867,6 +1931,9 @@ node test/store.js              # Beschädigte Datendateien und Node-Prüfung be
 node test/konten.js             # Konten in SQLite: Trennung, Umzug, Umstellung, beschädigte Dateien (Teil von npm test)
 node test/talk.js               # Chat und Kommentare: Zugriff, Kürzel, Live-Verteilung, Fristen, Löschen (Teil von npm test)
 node test/talk-browser.js       # Chat und Kommentare im Editor, Lehrkraft und Gruppe gleichzeitig in Chrome (Teil von npm test, ohne Chrome übersprungen)
+node test/localorg.js           # Lokale Organisation: Frist, Sperren, Sichern, Sitzung und KI ohne Spuren in data/, E-Mail (Teil von npm test)
+node test/localorg-browser.js   # dasselbe in Chrome mit nachgestellter App, auch Flugmodus und Zurückstellen (Teil von npm test)
+node test/app-results-browser.js # Ergebnisse länger auf dem Gerät: Host und Mitspielende (Teil von npm test)
 node test/collect.js            # Einsammeln auf dem Server: Ordner, Kopien, Grenzen, CORS, Neustart (Teil von npm test)
 node test/collect-browser.js    # Einsammeln und Bauen ohne Anmeldung in Chrome, mit App-Startseite und Flugmodus (Teil von npm test, ohne Chrome übersprungen)
 node test/app-cards.js          # QuizE-App: Karten der Gruppen-Präsentationen auf der Startseite (Teil von npm test, ohne Chrome übersprungen)
@@ -1936,6 +2003,26 @@ Anmeldung für Lehrkräfte (Passwort oder Passkey). Die App
 öffnet die Seiten des Schulservers in einer eigenen Ansicht (Kennung `QuizEApp/…`, `IN_APP` in `shared.js`). Der Server
 braucht dafür nichts Zusätzliches. Optional zeigt Safari ein Smart App Banner, wenn in der `config.json`
 `"appStoreId": "<Apple-ID der App>"` steht. Bauen und Einrichten: `app/README.md`.
+
+## Schutz des Beitritts
+
+Host und Teilnehmende haben im Schulnetz oft dieselbe öffentliche Adresse. Rechte hängen deshalb nie an der Adresse: Der Host steuert mit
+Anmeldung oder Fernbedienungsschlüssel, jede teilnehmende Person hat ein eigenes Token. Den Beitritt schützt `joinguard.js` für Sitzungen und Tabellen-Spiele:
+
+- **Codes durchprobieren:** Je Netz zählen nur *verschiedene falsche* Codes, höchstens 200 in 10 Minuten. Danach verrät der Server von dort nicht mehr,
+  ob es einen Code gibt. Weiter gehen: der QR-Code des Hosts (er enthält einen Schlüssel, `?k=…`), wer schon dabei ist, und jeder Code,
+  zu dem aus demselben Netz schon jemand verbunden ist, also auch der Host am Beamer. Im Klassenraum klappt das Eintippen weiter.
+- **Viele Beitritte auf einmal:** Ab mehr als 60 in 5 Sekunden oder 200 in einer Minute, oder wenn sich mindestens 12 Beitritte nie verbinden, zählt jede neue
+  Person erst mit, sobald ihre Seite verbunden ist. Echte Geräte merken davon nichts, einfache Skripte kommen nicht hinein.
+- **Einlass:** Sind auch die verbundenen Geräte so viele, warten Neue. Wer in dieser Zeit dazukam und noch nichts beantwortet hat, wartet mit.
+  Der Host sieht oben „… Personen warten auf Einlass“ und lässt sie einzeln oder zusammen ein. Nach „Alle einlassen“ greift der Schutz
+  15 Minuten lang erst beim Vierfachen. Große Veranstaltungen mit mehr als 200 Beitritten in einer Minute sehen den Einlass einmal.
+  Der Schalter **„Einlass bei Andrang“** beim Starten (Sitzung und Tabellen-Spiel, Standard: an) stellt das ab: Dann wartet niemand (`noGate`), Skripte ohne Verbindung bleiben trotzdem draußen.
+  Ist kein Host verbunden, kommt nach 30 Sekunden alle 2 Sekunden eine Person von selbst hinein.
+- **Je Person und Sitzung:** höchstens 8 offene Verbindungen je Person. Der Session-Server zählt Anfragen je Adresse *und* Sitzung, damit sich Klassen nicht gegenseitig bremsen.
+
+Adressen stehen dafür nur im Arbeitsspeicher, als HMAC-Wert mit wechselndem Schlüssel. Nicht abgedeckt sind einzelne Störende mit wenigen falschen Namen
+(Host: entfernen oder sperren) und Überlastungsangriffe auf die Leitung (Proxy oder Anbieter). Prüfen: `node test/joinguard.js`.
 
 ## Zugriff auf Schulnetze beschränken
 

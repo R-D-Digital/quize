@@ -58,6 +58,21 @@ module.exports = ({ scored, askText, solveText, matchOrder = (q) => q.pairs.map(
     return [...sum.values()].sort((a, b) => b.n - a.n || b.sure - a.sure);
   }
 
+  // ---- Kompetenzen: Fragen verweisen in goal auf eine Kompetenz ihrer Präsentation. Unsicher ist, wer höchstens die Hälfte der Fragen dazu richtig hat
+  const goalText = (survey, q) => (q.goal && survey.curriculum?.goals?.find((g) => g.id === q.goal)?.text) || '';
+  /** eine Person. answers: [[Kompetenz, richtig?]] → [{ t, ok, of, low? }], unsichere zuerst */
+  function goalsOne(answers) {
+    const sum = new Map();
+    for (const [t, right] of answers) if (t) { const e = sum.get(t) || { t, ok: 0, of: 0 }; e.of++; if (right) e.ok++; sum.set(t, e); }
+    return [...sum.values()].map((e) => ({ ...e, ...(e.ok * 2 <= e.of ? { low: true } : {}) })).sort((a, b) => a.ok / a.of - b.ok / b.of || b.of - a.of);
+  }
+  /** alle zusammen, ohne Namen: bei low von all Personen noch unsicher, ok von of Antworten richtig */
+  function goalsAll(people) {
+    const sum = new Map();
+    for (const answers of people) for (const g of goalsOne(answers)) { const e = sum.get(g.t) || { t: g.t, low: 0, all: 0, ok: 0, of: 0 }; e.all++; if (g.low) e.low++; e.ok += g.ok; e.of += g.of; sum.set(g.t, e); }
+    return [...sum.values()].sort((a, b) => b.low / b.all - a.low / a.all || a.ok / a.of - b.ok / b.of);
+  }
+
   /** Beleg der Fehlvorstellung aus der Sammlung der Präsentation dazu, für den Host */
   function sourced(slips, surveys) {
     const by = new Map(surveys.flatMap((v) => v.misconceptions || []).filter((x) => x.source).map((x) => [x.text, x.source]));
@@ -77,6 +92,8 @@ module.exports = ({ scored, askText, solveText, matchOrder = (q) => q.pairs.map(
   }
   const wrongOf = (s, p, done) => numbered(s.survey.questions).filter(({ q }) => done(q, p)).map(({ q }) => [q, s.answers.get(q.id)?.get(p.id)]).filter(([, a]) => a && !a.correct).map(([q, a]) => [q, picks(q, a)]);
   const personSlips = (s, p, done) => slipsOne(numbered(s.survey.questions).map(({ q }) => q).filter((q) => done(q, p) && s.answers.get(q.id)?.has(p.id)), wrongOf(s, p, done));
+  const goalsOf = (s, p, done) => numbered(s.survey.questions).filter(({ q }) => q.goal && done(q, p) && s.answers.get(q.id)?.has(p.id)).map(({ q }) => [goalText(s.survey, q), !!s.answers.get(q.id).get(p.id).correct]);
+  const personGoals = (s, p, done) => goalsOne(goalsOf(s, p, done));
   function session(s, done) {
     const rows = [], people = new Map([...s.participants.values()].map((p) => [p.id, { id: p.id, name: p.name, avatar: p.avatar || null, open: 0, fixed: 0 }]));
     for (const { q, no } of numbered(s.survey.questions)) {
@@ -94,7 +111,7 @@ module.exports = ({ scored, askText, solveText, matchOrder = (q) => q.pairs.map(
     }
     const ps = [...s.participants.values()], asked = numbered(s.survey.questions).map(({ q }) => q).filter((q) => ps.some((p) => done(q, p)));
     const active = ps.filter((p) => asked.some((q) => done(q, p) && s.answers.get(q.id)?.has(p.id))).length;
-    return { all: active, list: rank(rows), slips: sourced(slipsAll(asked, ps.map((p) => wrongOf(s, p, done)), active), [s.survey]), people: [...people.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, 'de')) };
+    return { all: active, goals: goalsAll(ps.map((p) => goalsOf(s, p, done))), ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}), list: rank(rows), slips: sourced(slipsAll(asked, ps.map((p) => wrongOf(s, p, done)), active), [s.survey]), people: [...people.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, 'de')) };
   }
-  return { counts, picks, numbered, item, row, rank, person, personSlips, session, slipsOne, slipsAll, sourced };
+  return { counts, picks, numbered, item, row, rank, person, personSlips, personGoals, session, goalText, goalsOne, goalsAll, slipsOne, slipsAll, sourced };
 };

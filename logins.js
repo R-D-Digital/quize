@@ -9,6 +9,9 @@
  *   bekommt dabei ein NEUES Geheimnis (Rotation). Taucht später ein altes Geheimnis wieder auf, wurde das
  *   Cookie kopiert → das Gerät wird sofort gesperrt. Abmelden beendet nur die Sitzung; das Gerät bleibt
  *   vertrauenswürdig (kein E-Mail-Code nötig), meldet sich aber nicht mehr von selbst an.
+ * - Bekannter Browser: Cookie „ms_seen“ (180 Tage, signiert) nach jeder Anmeldung. Er meldet nicht an und erspart keinen Code.
+ *   Er gibt dem Browser nur ein eigenes Kontingent an Fehlversuchen: Rät jemand anderes am Passwort, auch aus demselben
+ *   Schulnetz, sperrt das die Lehrkraft an ihrem Gerät nicht aus.
  * - E-Mail-Code (2. Faktor): Ist der E-Mail-Versand eingerichtet und hat schon einmal funktioniert,
  *   verlangt die Anmeldung auf einem nicht gemerkten Gerät zusätzlich einen 6-stelligen Code per E-Mail.
  * - Authenticator-App (2. Faktor, wählbar unter „Mein Konto“): statt des E-Mail-Codes ein 6-stelliger Code
@@ -24,9 +27,12 @@
  *   Mit Authenticator-App fragt QuizE danach noch nach dem App-Code.
  */
 const crypto = require('crypto');
+const { group } = require('./keyguard');
 
 const SESSION_MS = 12 * 3600e3;
 const DEVICE_MS = 365 * 864e5;
+const SEEN_MS = 180 * 864e5;
+const TRY_MS = 15 * 60e3; // Fehlversuche beim Passwort: je bekanntem Browser 10, sonst je E-Mail und Netz 10, je E-Mail aus allen Netzen 30
 const GRACE_MS = 60e3; // gleichzeitige Anfragen mit dem gerade ersetzten Geheimnis sind kein Diebstahl
 const CODE_MS = 10 * 60e3;
 const RESET_MS = 30 * 60e3;
@@ -95,6 +101,7 @@ module.exports = function logins(app) {
   function setSession(req, res, t, did = '0') {
     const exp = Date.now() + SESSION_MS;
     addCookie(res, `ms_auth=${t.id}.${exp}.${did}.${authSig(t, exp, did)}${attrs(req)}`);
+    setSeen(req, res, t);
     return exp;
   }
   function setDeviceCookie(req, res, did, secret, exp) {
@@ -102,6 +109,30 @@ module.exports = function logins(app) {
   }
   const clearSession = (req, res) => addCookie(res, `ms_auth=${attrs(req)}; Max-Age=0`);
   const clearDevice = (req, res) => addCookie(res, `ms_dev=${attrs(req)}; Max-Age=0`);
+
+  /** Bekannter Browser (siehe oben): Zufallswert und Signatur, an das Konto gebunden */
+  const seenSig = (t, n, exp) => sign(`seen.${t.id}.${n}.${exp}`);
+  function setSeen(req, res, t) {
+    const n = seenBy(req, t) || rnd(9), exp = Date.now() + SEEN_MS;
+    addCookie(res, `ms_seen=${n}.${exp}.${seenSig(t, n, exp)}${attrs(req)}; Max-Age=${SEEN_MS / 1000}`);
+  }
+  /** Zufallswert des Browsers, wenn sich dieses Konto hier schon angemeldet hat */
+  function seenBy(req, t) {
+    const [n, exp, sig] = (parseCookies(req).ms_seen || '').split('.');
+    return t && n && sig && Number(exp) > Date.now() && safeEqual(sig, seenSig(t, n, exp)) ? n : null;
+  }
+  /**
+   * Bremse gegen Durchprobieren des Passworts. Gezählt werden nur Fehlversuche (fail), Anmeldungen einer ganzen Schule
+   * hinter einer Adresse also nicht. stop: Kontingent verbraucht, das Passwort wird nicht mehr geprüft.
+   */
+  function guard(req, email, t) {
+    const ip = group(clientIp(req)), seen = seenBy(req, t);
+    const keys = seen ? [['login:seen:' + seen, 10]] : [[`login:${ip}:${email}`, 10], ['login:' + email, 30], ['loginip:' + ip, 200]];
+    return {
+      stop: limited('loginall:' + ip, 1500, TRY_MS) || keys.some(([k, n]) => app.reached(k, n, TRY_MS)), // loginall: Notbremse, das Prüfen kostet Rechenzeit
+      fail: () => { for (const [k, n] of keys) limited(k, n, TRY_MS); },
+    };
+  }
 
   /** gültige Sitzung → { t, did } */
   function readSession(req) {
@@ -182,7 +213,7 @@ module.exports = function logins(app) {
   /** Darf diese Person sich hier anmelden? Sonst Antwort 403 senden → true */
   function netDenied(req, res, t) {
     const why = app.netBlock(t, req);
-    if (why) send(res, 403, { error: why, code: 'NETWORK_DENIED' });
+    if (why) send(res, 403, { error: why, code: app.appOnly(t, req) ? 'APP_ONLY' : 'NETWORK_DENIED' });
     return !!why;
   }
   /** Gerade mit Passwort angemeldet (höchstens 10 Minuten her)? */
@@ -359,12 +390,11 @@ module.exports = function logins(app) {
   }
 
   route('POST', '/api/login', async (req, res, { body }) => {
-    const ip = clientIp(req);
     const email = str(body.email, 120).toLowerCase();
     app.syncTeachers();
-    if (limited('login:' + email, 10, 15 * 60e3) || limited('loginip:' + ip, 200, 15 * 60e3)) return send(res, 429, { error: 'Zu viele Versuche. Bitte in 15 Minuten erneut.' });
-    const t = Object.values(teachers()).find((x) => x.email === email);
-    if (!checkPassword(t, body.password)) return send(res, 401, { error: 'E-Mail oder Passwort falsch.' + (app.konten.locked.size ? ' Die Daten einer Organisation sind gerade nicht lesbar. Gehörst du dazu, wende dich bitte an die Administration.' : '') });
+    const t = Object.values(teachers()).find((x) => x.email === email), tries = guard(req, email, t);
+    if (tries.stop) return send(res, 429, { error: 'Zu viele Versuche. Bitte in 15 Minuten erneut.' });
+    if (!checkPassword(t, body.password)) { tries.fail(); return send(res, 401, { error: 'E-Mail oder Passwort falsch.' + (app.konten.locked.size ? ' Die Daten einer Organisation sind gerade nicht lesbar. Gehörst du dazu, wende dich bitte an die Administration.' : '') }); }
     if (netDenied(req, res, t)) return;
     const remember = !!body.remember;
     const need = needsCode(req, t);
@@ -482,7 +512,7 @@ module.exports = function logins(app) {
     }
     // der Link kam per E-Mail → zählt als zweiter Faktor, direkt anmelden – außer mit Authenticator-App:
     // dann ist die E-Mail nicht der zweite Faktor, also noch den App-Code (oder einen Notfall-Code) verlangen
-    if (app.netBlock(t, req)) { app.saveTeachers(); return send(res, 403, { error: 'Dein Passwort ist geändert. ' + app.netBlock(t, req), code: 'NETWORK_DENIED' }); }
+    if (app.netBlock(t, req)) { app.saveTeachers(); return send(res, 403, { error: 'Dein Passwort ist geändert. ' + app.netBlock(t, req), code: app.appOnly(t, req) ? 'APP_ONLY' : 'NETWORK_DENIED' }); }
     if (t.totp) { app.saveTeachers(); prune(); return send(res, 200, { ...appTicket(t, !!body.remember), passkeys: (t.passkeys || []).length }); }
     send(res, 200, { ...finishLogin(req, res, t, !!body.remember, { via: 'mail' }), passkeys: (t.passkeys || []).length });
   });
@@ -511,5 +541,5 @@ module.exports = function logins(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { authenticate, setSession, finishLogin, netDenied, isFresh, logoutOthers, currentDid, needsCode, uaLabel, checkPassword, totp: { hotp, b32, step: TOTP_STEP } };
+  return { authenticate, setSession, finishLogin, netDenied, isFresh, logoutOthers, currentDid, needsCode, uaLabel, checkPassword, guard, totp: { hotp, b32, step: TOTP_STEP } };
 };

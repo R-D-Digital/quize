@@ -41,7 +41,7 @@ const errGrow = (el, key, to, seen, i = 0) => {
 const errRoll = (el, key, to, seen, i = 0) => { const from = seen.get(key) ?? 0; seen.set(key, to); rollNumber(el, from, to, { delay: seen.first ? 150 + i * 90 : 0, ms: 800, fmt: (v) => `${v} %` }); };
 const errRise = (el, seen, i) => { if (seen.first && !prefersReducedMotion()) el.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 420, delay: i * 70, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }); return el; };
 /** „Noch behandeln“: das Wichtigste auf einen Blick – häufigste Fehlvorstellung (sonst häufigster Fehler), Anteil, für wen es sich lohnt und eine Frage zum Einstieg */
-function errNext(rows, slips, all, title, seen) {
+function errNext(rows, slips, all, title, seen, goals, cur) {
   const m = slips && slips[0], x = m ? rows.filter((q) => q.slips?.some((s) => s.m === m.m && s.n)).sort((a, b) => b.open - a.open)[0] : rows.find((q) => q.open);
   if (!m && !x) return null;
   const n = m ? m.n : x.open, of = Math.max(m ? m.all || 0 : x.of || all || 0, n), p = n / of, num = h('b'), ring = h('span.er-ring', { style: { '--ep': p } }, num);
@@ -50,7 +50,7 @@ function errNext(rows, slips, all, title, seen) {
   if (from !== p && !prefersReducedMotion()) ring.animate([{ '--ep': from }, { '--ep': p }], { duration: 900, delay: seen.first ? 150 : 0, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
   return errRise(h('section.lg-v.er-next', { 'data-tour': 'err.next' }, h('div.er-next-h', ring, h('div', h('b', icon('target'), ' Noch behandeln'), h('span.er-for', p >= .5 ? 'mit allen' : p >= .2 ? 'in einer Gruppe' : 'einzeln'))),
     m ? h('p.er-next-t', m.m) : rich('p.er-next-t', x.t || `Frage ${x.no}`),
-    m && x ? h('p.er-next-q', h('small', 'Frage zum Einstieg'), rich('span', x.t || `Frage ${x.no}`)) : null, errAi(rows, slips, title)), seen, 0);
+    m && x ? h('p.er-next-q', h('small', 'Frage zum Einstieg'), rich('span', x.t || `Frage ${x.no}`)) : null, errAi(rows, slips, title, goals, cur)), seen, 0);
 }
 /** Diagnose für alle, ohne Namen: kurze Balkenliste, häufigste zuerst. Kräftig = in mehreren Fragen gewählt (wahrscheinlich), blass = einzelner Treffer.
  *  Formen und Füllungen je Design wie in der Auswertung (.lg-v, .lg-mb). Quellen stehen zugeklappt darunter */
@@ -74,23 +74,39 @@ function errSlips(list, seen = new Map()) {
 }
 const noMarks = plain;
 /** Zusammenfassung für die KI: häufigste Fehlvorstellungen und Fehler, nur Zahlen und Texte der Fragen, keine Namen */
-function errBrief(rows, slips) {
+function errBrief(rows, slips, goals) {
   const plain = (v) => String(v || '').split(/(\$\$?[^$]+\$\$?)/).map((x, i) => (i % 2 ? x : noMarks(x))).join(''); // Formeln bleiben LaTeX
   const pick = (x) => (x.slips || []).filter((s) => s.n && s.o).slice(0, 2).map((s) => `„${plain(s.o)}“ (${s.n}×)`).join(', ');
-  return [(slips || []).length ? 'Mögliche Fehlvorstellungen, häufigste zuerst:' : '', ...(slips || []).slice(0, 8).map((e) => `- ${e.m} (${e.n} Personen, bei ${e.sure} in mehreren Fragen)${e.src ? ` – Quelle: ${e.src}` : ''}`),
+  return [(goals || []).length ? 'Kompetenzen, schwächste zuerst:' : '', ...(goals || []).slice(0, 8).map((g) => `- ${plain(g.t)} (${Math.round(g.ok / g.of * 100)} % richtig, bei ${g.low} von ${g.all} Personen unsicher)`),
+    (slips || []).length ? 'Mögliche Fehlvorstellungen, häufigste zuerst:' : '', ...(slips || []).slice(0, 8).map((e) => `- ${e.m} (${e.n} Personen, bei ${e.sure} in mehreren Fragen)${e.src ? ` – Quelle: ${e.src}` : ''}`),
     'Häufigste Fehler:', ...rows.filter((x) => x.open).slice(0, 10).map((x) => `- ${plain(x.t || '')}${x.gap ? ` ${plain(x.gap)}` : ''} – Lösung: ${(x.sol || []).map(plain).join('; ')}${pick(x) ? ` – oft gewählt: ${pick(x)}` : ''} (${x.open}${x.of ? ` von ${x.of}` : ''} falsch)`)].filter(Boolean).join('\n');
 }
+/** Einordnung für neue Aufgaben: nur Kompetenzen, die noch nicht sitzen (sind alle sicher, alle) */
+const errCur = (cur, goals) => { if (!cur) return null; const weak = (cur.goals || []).filter((g) => (goals || []).some((x) => x.t === g.text && (x.low || x.ok / x.of < .7))); return { ...cur, goals: weak.length ? weak : cur.goals }; };
+/** Kompetenzen, schwächste zuerst: Balken = Anteil richtiger Antworten */
+function errGoals(list, seen = new Map()) {
+  if (!list || !list.length) return null;
+  const rows = [...list].sort((a, b) => a.ok / a.of - b.ok / b.of), line = (g, i) => {
+    const pct = h('strong');
+    errRoll(pct, 'g' + g.t, Math.round(g.ok / g.of * 100), seen, i);
+    return errRise(h('li.lg-v.er-m.er-goal', h('b.er-no', String(i + 1)), rich('span.er-mt', g.t), pct, h('i.lg-mb', { 'aria-hidden': 'true' }, errGrow(h('i'), 'k' + g.t, g.ok / g.of, seen, i)),
+      h('small', g.low ? `${g.low} von ${g.all} unsicher` : 'sitzt')), seen, i);
+  };
+  return h('section.er-mis.er-goals', { 'data-tour': 'err.goals' }, h('div.er-hd', h('b', 'Kompetenzen'), h('small.er-key', 'Anteil richtiger Antworten')), h('ol', rows.slice(0, 5).map(line)),
+    rows.length > 5 ? h('details', { 'data-k': 'goals' }, h('summary', `${rows.length - 5} weitere`), h('ol', rows.slice(5).map((g, i) => line(g, i + 5)))) : null);
+}
 /** Aus den Fehlern neue Aufgaben mit der KI erstellen */
-const errAi = (rows, slips, title) => (user?.pupil || !rows.some((x) => x.open) ? null
-  : h('button.btn.primary.er-ai', { type: 'button', 'data-tour': 'err.ai', onclick: () => aiDialog({ focus: { title: plain(title || ''), text: errBrief(rows, slips) } }) }, icon('sparkle'), ' Neue Aufgaben mit KI'));
+const errAi = (rows, slips, title, goals, cur) => (user?.pupil || !rows.some((x) => x.open) ? null
+  : h('button.btn.primary.er-ai', { type: 'button', 'data-tour': 'err.ai', onclick: () => aiDialog({ focus: { title: plain(title || ''), text: errBrief(rows, slips, goals) }, cur: errCur(cur, goals) }) }, icon('sparkle'), ' Neue Aufgaben mit KI'));
 /** Übersicht: links, was noch dran ist, daneben die Fehlvorstellungen, darunter die Fehler je Frage */
-function errSum(rows, slips, all, title, seen = new Map()) {
+function errSum(rows, slips, all, title, seen = new Map(), goals = null, cur = null) {
   seen.first = !seen.size;
-  const has = slips && slips.length, out = [h('div.er-first', errNext(rows, slips, all, title, seen), has ? errSlips(slips, seen) : errRanking(rows, seen)), ...(has && rows.length ? [h('b.er-h2', 'Häufigste Fehler'), errRanking(rows, seen)] : [])];
-  return out;
+  const has = slips && slips.length, out = [h('div.er-first', errNext(rows, slips, all, title, seen, goals, cur), has ? errSlips(slips, seen) : errRanking(rows, seen)), errGoals(goals, seen), ...(has && rows.length ? [h('b.er-h2', 'Häufigste Fehler'), errRanking(rows, seen)] : [])];
+  return out.filter(Boolean);
 }
 /** Fehler einer Person mit gewählter Antwort, darüber die Diagnose über alle Fragen */
-const errPerson = ({ list, slips }, levels) => h('div.er-body', slips && slips.length ? h('section.er-top', h('b', 'Mögliche Fehlvorstellungen'),
+const errPerson = ({ list, slips, goals }, levels) => h('div.er-body', goals && goals.length ? h('section.er-top', h('b', 'Kompetenzen'),
+  h('ul.er-slips', [...goals].sort((a, b) => a.ok / a.of - b.ok / b.of).map((g) => h('li' + (g.low ? '.multi' : ''), rich('span', g.t), h('small', `${g.ok} von ${g.of} richtig`))))) : null, slips && slips.length ? h('section.er-top', h('b', 'Mögliche Fehlvorstellungen'),
   h('ul.er-slips', slips.map((e) => h('li' + (e.sure ? '.multi' : ''), h('span', e.m), h('small', e.of === 1 ? errOf(1) : `in ${e.hit} von ${e.of} Fragen dazu${e.sure ? ', wahrscheinlich' : ''}`), errSrc(e))))) : null,
 list.length ? errBook(list, { levels, fold: true, host: true, meta: (x) => (x.none ? 'nicht beantwortet' : x.n === 1 ? '1 Fehlversuch' : `${x.n} Fehlversuche`) }) : h('p.muted', 'Noch keine Fehler.'));
 
@@ -119,7 +135,7 @@ function errPanel(url, { levels = false, people = null, title = () => '' } = {})
     if (view === 'all') {
       const rows = data.list[0]?.items ? errFlat(data.list, levels) : data.list;
       hint.textContent = 'Alle zusammen, ohne Namen.';
-      body.replaceChildren(...errSum(rows, data.slips, data.all, title(), seen));
+      body.replaceChildren(...errSum(rows, data.slips, data.all, title(), seen, data.goals, data.curriculum));
       for (const d of body.querySelectorAll('details')) if (open.has(d.closest('[data-k]')?.dataset.k)) d.open = true;
       return;
     }
@@ -153,6 +169,6 @@ async function errResults(id) {
   let r;
   try { r = await api('/api/results/' + id); } catch (e) { toast(e.message, 'error'); return; }
   const rows = r.errors || [];
-  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, icon('clipboard-list'), h('span', 'Fehlerheft')), h('p.muted', `${plain(r.title)} · ${errPeople(r.participants)}, ohne Namen`), h('div.er-body', errSum(rows, r.errorSlips, r.participants, r.title)),
+  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, icon('clipboard-list'), h('span', 'Fehlerheft')), h('p.muted', `${plain(r.title)} · ${errPeople(r.participants)}, ohne Namen`), h('div.er-body', errSum(rows, r.errorSlips, r.participants, r.title, undefined, r.errorGoals, r.curriculum)),
     h('div.er-foot', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))].filter(Boolean), { wide: true, x: true, tour: 'errors' });
 }

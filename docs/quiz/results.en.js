@@ -1,4 +1,4 @@
-/* QuizE Demo, 2026-12-30 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2026-12-31 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 const scaleSide = (q, i) => h('div.sr-side' + (i ? '.r' : ''), h('b', String(i ? q.max : q.min)), q.labels[i] ? rich('span', q.labels[i]) : null);
 const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const REVEAL_HOLD = 850;
@@ -621,4 +621,10 @@ function gapViz(q, ctx) {
       });
     },
   };
+}
+function seg(options, value, onChange) {
+  const el = h('div.seg', { role: 'tablist' });
+  const draw = (v) => el.replaceChildren(...options.map(([k, label]) => h('button' + (k === v ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': k === v ? 'true' : 'false', onclick: () => { draw(k); onChange(k); } }, label)));
+  draw(value);
+  return el;
 }

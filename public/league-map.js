@@ -36,7 +36,9 @@ const LgMap = (() => {
 
   // ---------------------------------------------------------------- Karte
   /** Quizze auf Karten zu höchstens 12 verteilen, möglichst gleich viele je Karte */
-  const split = (n) => { const k = Math.max(1, Math.ceil(n / MAX)); return Array.from({ length: k }, (_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0)); };
+  const small = () => innerWidth < 900 || innerHeight < 560 || innerWidth < innerHeight * 1.2; // zu klein für die Karte (Handy, Tablet hochkant)
+  /** Quizze auf Karten verteilen; die Liste am Handy zeigt alle untereinander */
+  const split = (n) => { if (small()) return [n]; const k = Math.max(1, Math.ceil(n / MAX)); return Array.from({ length: k }, (_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0)); };
   const quizzes = () => state.lg.surveys.filter((s) => s.lv[lv]);
   /** Maßstab des Bildes und Größen der Hotspots; bis 3 Hotspots ein Fünftel größer */
   function measure(count) {
@@ -46,6 +48,7 @@ const LgMap = (() => {
   }
   /** m Hotspots auf den Weg setzen; neben jedem ist Platz für die Figur */
   function setRoute(m) {
+    m = Math.min(m, MAX); // nur die Liste hat mehr, dort läuft keine Figur
     R = MapRoutes.route(style(), land(lv), m);
     const M = measure(m);
     MapRoutes.place(R, m, M, (i) => beside(i, M).free);
@@ -66,13 +69,13 @@ const LgMap = (() => {
     const top = Math.min(...ys) * s - m / 2 - up, bottom = Math.max(...ys) * s + m / 2 - up + f * 2.36 + 12;
     const oy = Math.max(H - 1080 * s, Math.min(0, H - 10 - bottom, Math.max(64 * zoom() + 10 - top, (H - 1080 * s) / 2)));
     G = { s, ox: (W - 1920 * s) / 2, oy, m, a };
-    list = W < 900 || H < 560 || W < H * 1.2; // zu klein für die Karte (Handy, Tablet hochkant)
+    list = small();
     root.classList.toggle('list', list);
     root.style.setProperty('--zoom', zoom());
     Object.entries({ m, b, f, a, up }).forEach(([k, v]) => root.style.setProperty('--' + k, v + 'px'));
     bg.className = `gm-bg ${land(lv)}-${list ? 'klein' : R.far ? 'weit' : 'nah'}`;
     Object.assign(bg.style, list ? { width: '', height: '', transform: '' } : { width: 1920 * s + 'px', height: 1080 * s + 'px', transform: `translate(${G.ox}px,${G.oy}px)` });
-    spots.forEach((e) => put(e, R.spots[e.dataset.i]));
+    if (!list) spots.forEach((e) => put(e, R.spots[e.dataset.i]));
     setHero(rest(at()));
   }
   /** Platz der Figur an Hotspot i: auf dem Weg dicht am Kreis, ohne ein Schild oder einen anderen Hotspot zu verdecken. Bevorzugt rechts davon, am Ziel und in der rechten Hälfte der Weitansicht links */
@@ -86,7 +89,7 @@ const LgMap = (() => {
     }
     return best || { free: false, k: R.at[i] };
   }
-  const rest = (i) => R.dist[beside(i, measure(R.spots.length)).k];
+  const rest = (i) => R.dist[beside(Math.min(i, R.spots.length - 1), measure(R.spots.length)).k];
   const standKey = () => lv + ':' + page, at = () => stand[standKey()] ?? 0;
   /** PixelArt: die Figur rückt in ganzen Bildpunkten (4 px im Bild) weiter */
   function setHero(d) { pos = d; const p = along(d); put(hero, style() === 'pixel' ? p.map((v) => Math.round(v / 4) * 4) : p); }
@@ -117,17 +120,28 @@ const LgMap = (() => {
   }
   function showTotal(pts, tier) {
     const tb = state.lg.table;
+    tot.classList.toggle('none', tier == null);
     tot.lastChild.replaceChildren(h('span', h('strong', lgN(Math.round(pts))), h('small', ' Punkte')),
-      h('small', tier == null ? 'Noch kein Ergebnis' : [state.lg.levels ? [h('i.gm-dot', { style: { '--c': vars(tier)['--lf'] } }), lgTier(tier).name] : null, tb && tb.lv === tier ? [state.lg.levels ? ' · ' : '', `Platz ${tb.rank}`] : null]));
+      h('small', tier == null ? 'Noch kein Ergebnis' : [state.lg.levels ? [h('i.gm-dot', { style: { '--c': vars(tier)['--lf'] } }), h('span.gm-tn', lgTier(tier).name)] : null, tb && tb.lv === tier ? [state.lg.levels ? h('span.gm-tn', ' · ') : '', `Platz ${tb.rank}`] : null]));
   }
   const total = () => showTotal(state.lg.table?.score || 0, state.lg.tier);
+  let nav = null, pick = null;
+  function unfold(on) { if (!nav) return; nav.classList.toggle('open', on); pick.setAttribute('aria-expanded', String(on)); }
+  document.addEventListener('pointerdown', (e) => { if (nav?.classList.contains('open') && !nav.contains(e.target) && !pick.contains(e.target)) unfold(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && nav?.classList.contains('open')) { unfold(false); pick.focus(); } });
   function drawHead(parts) {
     const lg = state.lg, P = points();
+    // Zu klein für die Karte: Die Kopfzeile bleibt einzeilig, Stufen und Karten klappen aus einem Knopf auf
+    const own = lg.tiers.find((t) => t.lv === lv), many = parts.length > 1;
+    nav = lg.levels || many ? h('div.gm-nav', { id: 'gmNav' }) : null;
+    pick = nav && h('button.gm-lvb', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'gmNav', 'aria-label': lg.levels ? `Stufe wählen, jetzt: ${own.name}` : 'Karte wählen', onclick: () => unfold(!nav.classList.contains('open')) },
+      lg.levels ? h('i.gm-dot', { style: { '--c': vars(lv)['--lf'] } }) : null, h('span', lg.levels ? own.name : /*@map*/`Karte ${page + 1}`), many && lg.levels ? h('b.gm-pg', `${page + 1}/${parts.length}`) : null, icon('down'));
     const who = h('button.who-btn', { type: 'button', title: 'Optionen', 'aria-label': `${me.name}: Optionen`, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: (e) => toggleOptions(e.currentTarget) }, avatar(me.name, state.avatar), h('span', me.name), icon('down'));
     tot = h('button.gm-tot', { type: 'button', onclick: breakdown }, h('span.gm-cup', { 'aria-hidden': 'true' }, '🏆'), h('span'));
-    head.replaceChildren(...[who, tot, lgLeftEl(),
+    nav?.append(...[
       lg.levels ? h('div.gm-lvs', lg.tiers.map((t) => h('button', { type: 'button', 'data-lv': String(t.lv), 'aria-pressed': String(t.lv === lv), style: { '--c': vars(t.lv)['--lf'], '--t': vars(t.lv)['--lt'] }, onclick: () => { lgLv = t.lv; page = 0; vibrate(8); sync(); } }, h('span', t.name), h('b'), h('i', { 'aria-hidden': 'true' })))) : null,
       parts.length > 1 ? h('div.gm-pages', parts.map((_, i) => h('button', { type: 'button', 'aria-label': /*@map*/`Karte ${i + 1}`, 'aria-pressed': String(i === page), onclick: () => { page = i; vibrate(8); sync(); } }, String(i + 1)))) : null].filter(Boolean));
+    head.replaceChildren(...[who, tot, pick, lgLeftEl(), nav].filter(Boolean));
     lg.tiers.forEach((t) => showLevel(t.lv, P.per[t.lv]));
     total();
   }
@@ -158,7 +172,7 @@ const LgMap = (() => {
     if (standCode !== me.code) { stand = {}; standCode = me.code; back = null; }
     if (want !== lv) { lv = want; page = 0; }
     if (back) { const i = quizzes().findIndex((s) => s.sid === back.sid), parts = split(quizzes().length); let k = 0, n = parts[0]; while (i >= n && k < parts.length - 1) n += parts[++k]; page = k; }
-    const next = JSON.stringify([style(), lv, page, lg.surveys, lg.tiers, state.avatar, me.name]);
+    const next = JSON.stringify([style(), lv, page, small(), lg.surveys, lg.tiers, state.avatar, me.name]);
     if (next !== sig) { sig = next; draw(); } else if (!busy) total();
     const left = head.querySelector('.lg-left'); if (left && left.dataset.end !== String(lg.endsAt)) left.replaceWith(lgLeftEl());
     if (back) { const x = back; back = null; improve(x); }
@@ -173,7 +187,7 @@ const LgMap = (() => {
     });
     sync();
   }
-  addEventListener('resize', () => { if (root?.isConnected && map.querySelector('.gm-spot')) { stop(); layout(); } });
+  addEventListener('resize', () => { if (root?.isConnected && map.querySelector('.gm-spot')) { stop(); if (small() !== list) sync(); else layout(); } }); // Drehen wechselt zwischen Liste und Karten
 
   // ---------------------------------------------------------------- Fenster
   /** Läuft ms lang und ruft fn(0…1); kommt auch in verdeckten Fenstern an */
@@ -277,7 +291,7 @@ const LgMap = (() => {
     const old = pointsBefore(x), now = points(), up = old.tier !== now.tier, name = lgTier(lv).name;
     say(up && old.tier != null ? `⬆ Aufgestiegen in die Tabelle „${name}“! Leichtere Stufen zählen jetzt nur noch zum Teil.` : up && state.lg.levels ? `Du stehst jetzt in der Tabelle „${name}“.` : x.prev != null ? `Neuer Bestwert: ${lgN(best.pts)} Punkte!` : `Geschafft: ${lgN(best.pts)} Punkte!`);
     if (calm()) return;
-    const mine = run, live = () => mine === run && root.isConnected, md = spot.querySelector('.gm-medal'), tab = tabOf(lv), p0 = pct(x.prev || 0, x.max), p1 = pct(best.pts, x.max);
+    const mine = run, live = () => mine === run && root.isConnected, md = spot.querySelector('.gm-medal'), tab = list ? pick : tabOf(lv), p0 = pct(x.prev || 0, x.max), p1 = pct(best.pts, x.max);
     const ring = (p) => { md.style.setProperty('--p', p); md.firstChild.textContent = Math.round(p) + '%'; const k = kind(p); if (!md.classList.contains(k)) md.className = 'gm-medal ' + k + (p > p0 ? ' hop' : ''); };
     busy = true;
     ring(p0); showLevel(lv, old.per[lv]); showTotal(old.sum, old.tier);

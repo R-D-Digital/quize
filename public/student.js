@@ -68,6 +68,10 @@ function codeFromUrl() {
   const q = new URLSearchParams(location.search).get('c');
   return q && /^\d{6}$/.test(q.replace(/\s/g, '')) ? q.replace(/\s/g, '') : null;
 }
+/** Schlüssel aus dem QR-Code (?k=…), gilt nur für den Code in der Adresse */
+const scanKey = { code: codeFromUrl(), k: /^[\w-]{8}$/.exec(new URLSearchParams(location.search).get('k') || '')?.[0] || '' };
+const codePath = (code, sub = '') => `/api/s/${code}${sub}` + (scanKey.k && scanKey.code === code ? '?k=' + scanKey.k : '');
+const joinError = (e, gone) => (e.status === 404 ? gone : e.data?.code === 'CODE_LIMIT' ? e.message : 'Keine Verbindung. Bitte nochmal versuchen.');
 function setScreen(key, build) {
   if (key === screenKey) return false;
   screenKey = key;
@@ -350,7 +354,13 @@ function playerSoundControls() {
   }
   draw(); return box;
 }
-/** Ton an/aus mit einem Tipp: beim Beitreten und im Warteraum. In der Sitzung steht dort der Countdown, der Ton liegt dann im Menü am Namen */
+/** Vollbild im Menü am Namen: umschalten und das Menü schließen */
+function fullOption() {
+  const b = Full.btn('.wm-btn.wm-full');
+  b?.addEventListener('click', () => closeOptions());
+  return b;
+}
+/** Ton an/aus mit einem Tipp: beim Beitreten. In der Sitzung liegt der Ton im Menü am Namen */
 function soundButton(cls) {
   if (!(window.AudioContext || window.webkitAudioContext)) return null;
   const audio = playerAudio ||= createAudio(true);
@@ -380,10 +390,9 @@ function closeOptions(focus) {
 const optionBtn = (cls, name, label, onclick, on) => h('button.wm-btn' + cls, { type: 'button', title: label, 'aria-label': label, ...(on == null ? {} : { 'aria-pressed': String(on) }), onclick }, icon(name));
 /** Menü am Namen: senkrecht, nur Symbole. Ton und Verlassen öffnen statt des Menüs eine Leiste am unteren Rand */
 const optionList = (el) => [
-  playerAudio && optionBtn('.wm-sound', playerAudio.muted ? 'mute' : 'volume', 'Ton auf diesem Gerät', () => soundBar(el)),
-  document.fullscreenEnabled && optionBtn('.wm-full', 'fullscreen', 'Vollbild', () => { // schließt das Menü: Die Größe des Fensters ändert sich
-    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-  }, !!document.fullscreenElement),
+  (playerAudio ||= window.AudioContext || window.webkitAudioContext ? createAudio(true) : null) && optionBtn('.wm-sound', playerAudio.muted ? 'mute' : 'volume', 'Ton auf diesem Gerät', () => soundBar(el)),
+  fullOption(),
+  state?.world && wMode === 'hud' && helpOption(),
   !PREVIEW && (state?.lg?.attempt // im Tabellen-Spiel führt der Knopf aus dem Quiz zurück zur Auswahl, erst dort aus der Sitzung
     ? optionBtn('.wm-leave', 'log-out', 'Quiz abbrechen', () => { closeOptions(); lgQuit(); }) : optionBtn('.wm-leave', 'log-out', 'Sitzung verlassen', () => leaveBar(el))),
 ].filter(Boolean);
@@ -608,9 +617,7 @@ function topBar() {
     h('div.who', me && me.name ? [h('button.who-btn', { type: 'button', title: 'Optionen', 'aria-label': `${me.name}: Optionen`, 'aria-haspopup': 'dialog', 'aria-expanded': String(!!options), onclick: (e) => toggleOptions(e.currentTarget) }, who(), icon('down')), state && state.team != null && TEAMS[state.team] ? h('button.team-pill', { type: 'button', style: { '--c': TEAMS[state.team].color }, title: 'Dein Team – antippen und hochhalten', onclick: () => teamSheet() }, TEAMS[state.team].icon, h('span.lbl', ' ' + TEAMS[state.team].name)) : null] : h('a.logo', { href: '/' }, logoMark(), logoName())),
     h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
       state && (state.qa || state.qaMuted) && !qaInline ? h('button.pill.qa-btn', { type: 'button', onclick: qaSheet, 'aria-label': 'Frage an die ‹Lehrkraft› stellen' }, qaIcon(), ' Frage') : null,
-      state?.phase === 'lobby' ? soundButton('.pill') : null,
-      // Hell/Dunkel gibt es nur vor dem Beitreten (joinHead); in 3D stehen hier die Hilfen
-      state?.world && wMode === 'hud' ? helpButton() : null));
+      null)); // Ton, Vollbild und die Hilfen in 3D liegen im Menü am Namen, Hell/Dunkel gibt es nur vor dem Beitreten (joinHead)
 }
 
 async function requestWakeLock() {
@@ -710,7 +717,7 @@ function showJoin(prefill = '', err = '') {
   });
   // Nicht in der App (eigener Scanner auf ihrer Startseite) und nicht eingebettet (dort ohne Kamera)
   const scan = IN_APP || appPlayer || window.parent !== window ? null : h('button.btn.icon', { type: 'button', 'data-tour': 'join.scan', title: 'QR-Code scannen', 'aria-label': 'QR-Code scannen',
-    onclick: () => qrScanDialog((code) => { input.value = formatCode(code); errEl.textContent = ''; submit(); }) }, icon('qr'));
+    onclick: () => qrScanDialog(({ code, k }) => { Object.assign(scanKey, { code, k }); input.value = formatCode(code); errEl.textContent = ''; submit(); }) }, icon('qr'));
   async function submit(e) {
     if (e) e.preventDefault();
     const code = input.value.replace(/\D/g, '');
@@ -718,12 +725,12 @@ function showJoin(prefill = '', err = '') {
     btn.disabled = true;
     try {
       if (await lgKnown(code)) return;
-      const info = await api('/api/s/' + code);
+      const info = await api(codePath(code));
       if (!EMBED && Lang.session(info, '/?c=' + code)) return; // Sprache der Sitzung oder Organisation, dann geht es dort weiter
       if (Front.reload(info.front, '/?c=' + code)) return; // Seite von vor einem Update: neu laden, bevor ein Name eingegeben ist
       showName(code, info);
     } catch (er) {
-      errEl.textContent = er.status === 404 ? 'Diesen Code gibt es nicht.' : 'Keine Verbindung. Bitte nochmal versuchen.';
+      errEl.textContent = joinError(er, 'Diesen Code gibt es nicht.');
       input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
       vibrate(80);
     } finally { btn.disabled = false; }
@@ -812,12 +819,13 @@ function showName(code, info = {}, edit = false, guest = false) {
   if (!edit) setTimeout(() => (nick ? btn.focus({ preventScroll: true }) : input.focus()), 50);
 }
 async function joinAs(code, name, avatar, info) {
+  if (info.full && !EMBED) Full.set(true); // vom Host gewählt; muss vor dem ersten await stehen, sonst zählt der Tipp nicht mehr
   const key = info.league ? null : moderationKey(code, info.createdAt);
-  const r = await api(`/api/s/${code}/join`, { body: { name, avatar, api: PLAYER_API, ...(key ? { dev: sessionId(key) } : {}) } }).catch(async (e) => {
+  const r = await api(codePath(code, '/join'), { body: { name, avatar, api: PLAYER_API, ...(key ? { dev: sessionId(key) } : {}) } }).catch(async (e) => {
     if (e.status === 412 && Front.reload(e.data?.front, '/?c=' + code)) await new Promise(() => {}); // Update während der Namenseingabe
     throw e;
   });
-  const resume = { ...(appPlayer ? { since:appPlayer.since } : {}), code, pid: r.pid, token: r.token, key, origin: QZ.origin, until: Date.now() + (info.league ? LG_STORE : 2 * DAY_MS) };
+  const resume = { ...(appPlayer ? { since:appPlayer.since } : {}), code, pid: r.pid, token: r.token, key, ...(info.full ? { full: true } : {}), origin: QZ.origin, until: Date.now() + (info.league ? LG_STORE : 2 * DAY_MS) };
   me = { ...resume, name: r.name };
   store.set(SKEY, resume);
   if (!EMBED) lgKeep(me, info);
@@ -878,6 +886,16 @@ function connStatus(s) {
     }
   }, 1500);
 }
+/** Sitzung im Vollbild, Seite neu geladen: Der Browser hat es beendet, der erste Tipp startet es wieder. Danach entscheidet nur noch das Menü am Namen */
+function fullAgain() {
+  if (!me?.full || EMBED || !Full.can() || Full.on()) return;
+  const off = new AbortController(), pid = me.pid;
+  document.addEventListener('click', (e) => {
+    if (e.target.closest?.('.who-btn')) return; // erst das Menü öffnen lassen
+    off.abort();
+    if (me?.pid === pid && !e.target.closest?.('.who-menu')) Full.set(true);
+  }, { capture: true, signal: off.signal });
+}
 /** gone: Der Server kennt die Teilnahme nicht mehr oder sie soll weg, auch ein gemerktes Tabellen-Spiel (league.js) */
 function leave(msg, prefill = '', gone = false) {
   if (EMBED) return parent.postMessage({ type: 'quize-probe-exit' }, location.origin);
@@ -887,6 +905,7 @@ function leave(msg, prefill = '', gone = false) {
   if (stream) { stream.close(); stream = null; }
   if (banner) { banner.remove(); banner = null; }
   clearTimeout(offlineTimer);
+  if (me?.full) Full.set(false);
   me = null; state = null;
   syncScoreBadge(null);
   syncNoBadge(null);
@@ -976,6 +995,7 @@ function onState(st) {
   if (st.react) return reactionRain(st.react); // Emojis der anderen im Warteraum
   if (st.arcadeLive) { if (state?.arcade?.id === st.arcadeLive) app.querySelector('.arcade-pad')?.syncLive?.(st.live); return; } // Spiel mit Spielleitung
   if (st.kicked) return leave(st.banned ? 'Du wurdest aus dieser Sitzung ausgeschlossen.' : st.gone ? 'Diese Sitzung ist beendet.' : 'Du wurdest aus der Sitzung entfernt.', '', true);
+  if (st.waiting) return waitScreen(st);
   syncClock(st.now);
   if (state && state.seq > st.seq) return; // veraltet
   LearnMaps.use(st); // Vorschau und Spieler-Test: Stand kommt nicht über den Server
@@ -987,6 +1007,20 @@ function onState(st) {
   render();
   Splash.arrive(null, 0); // Neuladen mitten in der Sitzung: keine Zeit verlieren
   freshFront();
+}
+/** Es treten gerade ungewöhnlich viele bei: warten, bis der Host einlässt. Geht von selbst weiter */
+function waitScreen(st) {
+  if (state) { // war schon in der Sitzung und wartet jetzt mit
+    state = null;
+    worldOff(); updateTimer({}); launchCd.destroy(); clearDeck(); syncScoreBadge(null); syncNoBadge(null); closeOptions();
+  }
+  if (st.name && me) me.name = st.name;
+  document.body.classList.toggle('lg-skin', !!st.design);
+  applyAccent(document.body, st.theme || null, st.design || null);
+  skinStatusBar();
+  setScreen('waitroom', () => [joinHead(null), h('main.s-main', h('div.s-center', h('div.card.join-card.wb-card', { role: 'status' },
+    h('h1', 'Gleich geht’s los'), h('p.wb-kicker', 'Gerade kommen sehr viele dazu. Du bist angemeldet und wirst gleich eingelassen. Lass diese Seite offen.'), h('span.spinner'), h('b', st.name || ''))))]);
+  Splash.arrive(Promise.resolve(), 0); // der Kringel hier gehört zur Ansicht
 }
 /** Stört Neuladen gerade niemanden? Im Warteraum, im Menü des Tabellen-Spiels und zwischen zwei Fragen – nicht beim Tippen, mit offenem Fenster, im Minispiel oder in der 3D-Welt */
 function frontIdle(st = state) {
@@ -1613,6 +1647,35 @@ function errOwn() {
   };
   return h('button.btn.err-own', { type: 'button', onclick: open }, icon('clipboard-list'), n === 1 ? ' 1 Fehler ansehen' : ` ${n} Fehler ansehen`);
 }
+// ---- App: das eigene Ergebnis auf dem Gerät behalten. Es geht nur an die App, nie an den Server, und nur auf Knopfdruck.
+let ownKept = '';
+const OWN_APP = IN_APP && (() => { const v = (/QuizEApp\/(\d+)\.(\d+)\.(\d+)/.exec(navigator.userAgent) || []).slice(1).map(Number); return v.length === 3 && v[0] * 1e6 + v[1] * 1e3 + v[2] >= 1000156; })();
+function ownResult({ title, score = state.score, max, rank, players, errs = state.errs, group }) {
+  const cut = (t, n = 240) => { const s = String(t ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  let room = 40;
+  return { title: cut(title, 120), name: cut(me.name, 60), at: Date.now(), score, max, rank, players, group,
+    slips: (errs?.slips || []).slice(0, 8).map((e) => ({ m: cut(e.m), hit: e.hit, sure: !!e.sure })),
+    errs: (errs?.list || []).map((g) => ({ title: cut(g.title, 120), name: cut(g.name, 40), items: g.items.slice(0, room).map((x) => (room--, {
+      t: cut(x.t), no: x.no, open: !!x.open, none: !!x.none, gap: cut(x.gap), sol: (x.sol || []).slice(0, 6).map((s) => cut(s, 160)), mine: (x.mine || []).slice(0, 6).map((m) => ({ o: cut(m.o, 160), m: cut(m.m) })).filter((m) => m.o || m.m) })) })).filter((g) => g.items.length) };
+}
+/** Knopf „Mein Ergebnis behalten“, nur in der App */
+function keepOwn(data) {
+  if (!OWN_APP || EMBED || PREVIEW || !me?.pid) return null;
+  const key = me.code + ':' + me.pid, sig = key + JSON.stringify([data.score, data.rank, data.errs]);
+  const btn = h('button.btn.own-keep', { type: 'button', disabled: ownKept === sig, onclick: async () => {
+    btn.disabled = true;
+    const token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const ok = await new Promise((done) => {
+      const end = (v) => { clearTimeout(t); removeEventListener('quize-storage', got); done(v); }, got = (e) => { if (e.detail?.token === token) end(!!e.detail.ok); }, t = setTimeout(() => end(false), 5000);
+      addEventListener('quize-storage', got);
+      if (!appNotify('own-result', { token, key, item: data })) end(false);
+    });
+    if (ok) { ownKept = sig; label(true); } else { btn.disabled = false; toast('Speichern hat nicht geklappt. Bitte versuche es noch einmal.', 'error'); }
+  } });
+  const label = (kept) => btn.replaceChildren(icon(kept ? 'check' : 'download'), kept ? ' Auf dem Gerät gespeichert' : ' Mein Ergebnis behalten');
+  label(ownKept === sig);
+  return btn;
+}
 /** Alles bearbeitet – nur die eigene Punktzahl; Plätze und Tabelle zeigt der Host */
 function renderFinished() {
   const s = state.self;
@@ -1626,7 +1689,7 @@ function renderFinished() {
     [h('h2', 'Geschafft!'), quiz ? finScore(state.score) : h('p', 'Du hast alles bearbeitet.')],
     null,
     quiz ? null : h('p.fin-note', 'Das Ergebnis kommt, wenn die ‹Lehrkraft› beendet.'),
-    errOwn(),
+    errOwn(), quiz ? keepOwn(ownResult({ title: state.title })) : null,
     !forwardJourney() && s.back ? h('button.btn.ghost', { type: 'button', onclick: () => selfNav(-1) }, icon('prev'), ' Nochmal ansehen') : null, codeBtn('.primary'))));
 }
 
@@ -1910,7 +1973,7 @@ const selfVideo = (() => {
     if (!(to && player.state === 1 && player.now() >= to) && !player.ended) return;
     over = true;
     player.pause();
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement && !Full.on()) document.exitFullscreen().catch(() => {}); // nur das Video verkleinern, nicht die Sitzung
     if (state?.question?.next) announce(); else go();
   }
   function foot(st) {
@@ -2712,6 +2775,7 @@ function renderTeamsBoard(lb, final) {
     state.teamPace ? null : own],
     final && state.selfPace ? null : teamBoardEl(lb.teams, { mine }), // eigenes Tempo: Tabelle nur beim Host
     final ? errOwn() : null,
+    final ? keepOwn(ownResult({ title: state.title, group: state.teamPace ? '' : `Team ${tm.name}`, ...(state.teamPace ? {} : { rank: lb.rank, players: lb.players }) })) : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code') : null)));
 }
 
@@ -2733,6 +2797,7 @@ function renderTeamBoard(t, final) {
     !final && state.self?.back && !forwardJourney() ? h('button.btn.ghost', { onclick: () => selfNav(-1) }, icon('prev'), ' Nochmal ansehen') : null,
     !final && state.self && !state.teamPace ? codeBtn('.primary') : null,
     final || state.self ? errOwn() : null,
+    final ? keepOwn(ownResult({ title: state.title })) : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code') : null)));
   return setScreen(`team:${final ? 1 : 0}:${t.score}:${t.solved}`, () => shell(sceneEl(final ? '.winner' : '',
     emblemEl('.big-emoji', icon('class')),
@@ -2740,6 +2805,7 @@ function renderTeamBoard(t, final) {
     [classTotal(t, final, fmtNum),
     h('p', `‹Kurspunkte› · ${t.solved} von ${t.played} gemeinsam gelöst`)],
     final ? errOwn() : null,
+    final ? keepOwn(ownResult({ title: state.title })) : null,
     final ? h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code') : null)));
 }
 
@@ -2771,7 +2837,7 @@ function renderEnded() {
   }
   // Eigenes Tempo: wie auf „Geschafft!“ nur die eigene Punktzahl
   if (lb && state.selfPace) {
-    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Geschafft!'), finScore(state.score)], null, errOwn(), goneNote(),
+    if (setScreen('ended', () => shell(sceneEl('.s-end.fin', emblemEl('.big-emoji.good', icon('check')), [h('h2', 'Geschafft!'), finScore(state.score)], null, errOwn(), keepOwn(ownResult({ title: state.title })), goneNote(),
       h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'))))) {
       store.del(SKEY);
       if (wakeLock) wakeLock.release().catch(() => {});
@@ -2784,7 +2850,7 @@ function renderEnded() {
     emblemEl('.big-emoji' + (winner ? '.medal' : ''), winner ? medalIcon(lb.rank) : icon('sparkle')),
     h('h2', winner ? (lb.rank === 1 ? 'Gewonnen!' : `Platz ${lb.rank}!`) : 'Danke fürs Mitmachen!'),
     lb ? [h('div.sc-me', avatar(me.name, state.avatar), h('b', me.name)), h('p', ...(winner ? [icon('star'), ` ${state.score} Punkte · ${lb.players} Teilnehmende`] : [`Platz ${lb.rank} von ${lb.players} · `, icon('star'), ` ${state.score}`]))] : null,
-    errOwn(), goneNote(),
+    errOwn(), lb || state.errs?.list?.length ? keepOwn(ownResult({ title: state.title, ...(lb ? { rank: lb.rank, players: lb.players } : {}) })) : null, goneNote(),
     h('button.btn.primary', { onclick: () => leave('') }, 'Neuer Code'),
   )))) {
     if (winner) { confetti({ count: lb.rank === 1 ? 220 : 140 }); vibrate([40, 60, 40, 60, 80]); }
@@ -2924,7 +2990,7 @@ function waitForNet(saved) {
     while (!info) try {
       info = await api(`/api/s/${saved.code}?pid=${encodeURIComponent(saved.pid)}&token=${encodeURIComponent(saved.token)}`);
       if (Lang.session(info)) return;
-      if (info.member && !info.ended) { me = { ...saved, name: info.name }; connect(); requestWakeLock(); return; }
+      if (info.member && !info.ended) { me = { ...saved, name: info.name, ...(info.full ? { full: true } : {}) }; connect(); requestWakeLock(); fullAgain(); return; }
       if (info.ended && saved.key) moderationIds(saved.key);
     } catch (e) {
       if (info || (e.status && e.status < 500 && e.status !== 429)) { gone = e.status === 404; break; } // Der Server hat geantwortet: weiter zum Beitreten
@@ -2934,8 +3000,8 @@ function waitForNet(saved) {
     if (gone || (info && (!info.member || info.ended))) lgForget(saved);
   }
   if (urlCode) {
-    try { if (await lgKnown(urlCode)) return; const info = await api('/api/s/' + urlCode); if (Front.reload(info.front, '/?c=' + urlCode)) return; return showName(urlCode, info); }
-    catch (e) { return showJoin(urlCode, e.status === 404 ? 'Diesen Code gibt es nicht (mehr).' : 'Keine Verbindung.'); }
+    try { if (await lgKnown(urlCode)) return; const info = await api(codePath(urlCode)); if (Front.reload(info.front, '/?c=' + urlCode)) return; return showName(urlCode, info); }
+    catch (e) { return showJoin(urlCode, joinError(e, 'Diesen Code gibt es nicht (mehr).')); }
   }
   if (Lang.playing() && Lang.session(null)) return; // die Sitzung mit eigener Sprache ist vorbei
   showJoin();

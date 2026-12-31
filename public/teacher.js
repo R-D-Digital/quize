@@ -126,7 +126,7 @@ function logo() { return h('a.logo', { href: window.LocalWork ? '#/' : '/teacher
 
 /** Wohin Dialoge und Menüs kommen: während einer Präsentation in die Präsentation (fest über den ganzen Bildschirm),
  *  damit sie Farben, Schrift und Stil des gewählten Designs übernehmen – sonst wie immer in den body */
-const popHost = () => document.querySelector('.present') || document.body;
+const popHost = () => document.querySelector('.present, .lg-host, .pop-skin') || document.body;
 /** tour = Name des Tutorials (tutorials.js): Der Dialog bekommt oben rechts ein „?“ (Dialoge mit eigenem Kopf setzen tourBtn selbst)
  *  x = Kopfzeile mit „X“ aus der Überschrift: nur für Dialoge, die sonst keinen Knopf zum Schließen haben */
 /** firm: ein Klick neben den Dialog schließt ihn nicht
@@ -148,9 +148,46 @@ function modal(build, { onClose, wide, tour, x, firm, small } = {}) {
   else if (tour && !box.querySelector('.tour-help')) box.prepend(tourBtn(tour));
   bg.append(box);
   popHost().append(bg);
-  const f = box.querySelector('[autofocus], input:not([type=hidden]):not([readonly]):not([type=file]), textarea:not([readonly]), button.primary');
+  const f = box.querySelector('[autofocus]') || box.querySelector('input:not([type=hidden]):not([readonly]):not([type=file]), textarea:not([readonly]), button.primary');
   f && setTimeout(() => f.focus(), 30);
   return close;
+}
+/** Einlass: Bei auffällig vielen Beitritten warten Neue, bis der Host sie einlässt (joinguard.js). Knopf oben in der Mitte, nur solange jemand wartet.
+ *  Liefert update(Stand); ctl(Aktion, { pid }) steuert die Sitzung oder das Tabellen-Spiel */
+function waitChip(ctl) {
+  let room = null, redraw = null;
+  const label = h('span');
+  const chip = h('button.wait-chip', { type: 'button', 'aria-haspopup': 'dialog', onclick: waitDialog }, icon('people'), label);
+  function waitDialog() {
+    const list = h('div.wait-list'), more = h('p.muted'), title = h('h2');
+    let shut;
+    const act = (action, pid) => ctl(action, pid ? { pid } : {});
+    modal((close) => {
+      shut = close;
+      return [title,
+        h('p.muted', 'Gerade treten ungewöhnlich viele bei. Neue warten deshalb, bis du sie einlässt. Alle anderen machen normal weiter.'),
+        list, more,
+        h('div.row-between.wait-acts', h('button.btn', { type: 'button', onclick: () => { act('refuse'); close(); } }, icon('close'), ' Alle abweisen'),
+          h('button.btn.primary', { type: 'button', onclick: () => { act('admit'); close(); } }, icon('check'), ' Alle einlassen'))];
+    }, { x: true });
+    redraw = () => {
+      if (!list.isConnected) { redraw = null; return; }
+      if (!room) return shut();
+      title.textContent = `Einlass (${room.n})`;
+      list.replaceChildren(...room.list.map((p) => h('div.wait-row', avatar(p.name, p.avatar), h('b', p.name),
+        h('button.btn.icon.small', { type: 'button', title: 'Abweisen', 'aria-label': `${p.name} abweisen`, onclick: () => act('refuse', p.id) }, icon('close')),
+        h('button.btn.icon.small.primary', { type: 'button', title: 'Einlassen', 'aria-label': `${p.name} einlassen`, onclick: () => act('admit', p.id) }, icon('check')))));
+      more.textContent = room.n > room.list.length ? `und ${room.n - room.list.length} weitere` : '';
+    };
+    redraw();
+  }
+  return (st) => {
+    room = st.phase === 'ended' ? null : st.waitRoom || null;
+    if (!room) chip.remove();
+    else if (!chip.isConnected) { popHost().append(chip); cleanup.push(() => chip.remove()); }
+    if (room) label.textContent = room.n === 1 ? '1 Person wartet auf Einlass' : `${room.n} Personen warten auf Einlass`;
+    redraw?.();
+  };
 }
 /** QR-Code groß im Design der Präsentation oder des Tabellen-Spiels (root = .present oder .lg-host, von dort kommen Design und Farben) */
 function qrDialog(root, link, host, code) {
@@ -549,10 +586,17 @@ function authView(mode = 'login', note = '', invite = '', resetToken = '') {
         return await loggedIn();
       }
       const r = await api(m === 'login' ? '/api/login' : '/api/register', { body: d });
+      if (r.appOnly && !r.mailed) { // lokale Organisation: Das Konto steht, gearbeitet wird in der App
+        m = 'login'; prefillEmail = r.email; invite = '';
+        say('✓ Konto angelegt. Deine Organisation speichert Präsentationen und Ergebnisse nur auf den Geräten: Installiere die QuizE-App und melde dich dort an.');
+        history.replaceState(null, '', '/teacher');
+        draw();
+        return;
+      }
       if (r.mailed) {
         // Konto angelegt, Passwort ist per E-Mail unterwegs → weiter mit der Anmeldung
         m = 'login'; prefillEmail = r.email; invite = '';
-        say(`✓ Konto angelegt. Dein Passwort ist per E-Mail an ${r.email} unterwegs (auch im Spam-Ordner nachsehen).`);
+        say(`✓ Konto angelegt. Dein Passwort ist per E-Mail an ${r.email} unterwegs (auch im Spam-Ordner nachsehen).` + (r.appOnly ? ' Melde dich damit in der QuizE-App an, im Browser geht es bei deiner Organisation nicht.' : ''));
         history.replaceState(null, '', '/teacher');
         draw();
         return;
@@ -1432,7 +1476,7 @@ const matRow = (x, { sub, actions = [], note, locked = false } = {}) => h('div.m
   matTile(x),
   locked ? h('div.mat-main', { title: 'Gesperrt – das Hochladen und Teilen von Dateien ist ausgeschaltet (Einstellung der Admin)' },
     h('b', x.title), h('small', h('span.mat-lock', icon('lock'), ' Gesperrt'), ' · ', sub || matMeta(x)))
-    : h('a.mat-main', { href: matUrl(x), target: '_blank', rel: 'noopener', title: 'Öffnen' }, h('b', x.title), h('small', sub || matMeta(x), note ? h('span.mat-note', note) : null)),
+    : h('a.mat-main', { href: matUrl(x), target: '_blank', rel: 'noopener', title: 'Öffnen', onclick: (e) => { if (x.kind === 'file' && onDevice() && !location.hash.startsWith('#/present/')) { e.preventDefault(); toast('Die Datei liegt nur auf diesem Gerät. In einer Sitzung kannst du sie öffnen und teilen.'); } } }, h('b', x.title), h('small', sub || matMeta(x), note ? h('span.mat-note', note) : null)),
   h('div.mat-acts', actions));
 /** Symbolknöpfe einer Folie zum direkten Teilen (vorne, nur für die Präsentierende) */
 const matDock = (items, { shared = () => false, onShare, locked = () => false } = {}) => (items.length ? h('div.mat-dock', items.map((x) => {
@@ -1695,7 +1739,7 @@ function lobbyView(st, joinUrl, host, code, ctl) {
   // Oben Logo und Titel als Schilder, links die Beitrittstafel (QR-Code, darunter Adresse und Code), rechts das große Feld für alle, die beitreten
   const empty = h('div.lobby-empty', h('span.le-ic', icon('people')), h('span', 'Warte auf Teilnehmende …'));
   const el = h('div.lobby', h('div.lobby-brand', logoThemed('.lobby-logo')), h('div.lobby-head', { style: { '--tl': titleEl.textContent.length } }, titleEl),
-    h('div.lobby-join', h('div.lobby-qr', qrSvg(joinUrl, { ecc: 'M', margin: 1 })),
+    h('div.lobby-join', h('div.lobby-qr', qrSvg(st.joinKey ? joinLink(code, st.joinKey) : joinUrl, { ecc: 'M', margin: 1 })),
       h('div.lobby-addr', { style: { '--len': Math.max(12, String(host).length) } }, h('div.url', host), h('div.lobby-code', formatCode(code)))),
     h('div.lobby-info',
       h('div.lobby-board', selfInfo, teamsInfo, empty, people)), reactBtn); // Emoji-Knopf: unten rechts über der Zahl der Teilnehmenden
@@ -1824,7 +1868,7 @@ function lobbyView(st, joinUrl, host, code, ctl) {
           if (ctl) { // Host: Name antippen → Menü (neutraler Name, entfernen, sperren)
             n.classList.add('act');
             const dragged = dragTeam(n);
-            Object.assign(n, { tabIndex: 0, onclick: () => { if (!dragged()) personMenu(n, n._p, ctl, last); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); n.click(); } } });
+            Object.assign(n, { tabIndex: 0, onclick: () => { if (!dragged()) personMenu(n, n._p, ctl, last, code); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); n.click(); } } });
             n.setAttribute('role', 'button'); n.setAttribute('aria-haspopup', 'menu');
           }
           known.set(p.id, n);
@@ -1862,12 +1906,25 @@ function teamDialog(p, st, ctl) {
   ]);
   $('.team-pick button:not(:disabled)')?.focus();
 }
-/** Warteraum: Menü an einem Namen – Team wechseln, neutraler Name (bleibt auch beim erneuten Beitreten), entfernen, sperren */
-function personMenu(anchor, p, ctl, st) {
+function nameActions(current, taken, save, group = false) {
+  return [
+    [icon('shuffle'), group ? 'Neutralen Gruppennamen geben' : 'Neutralen Namen geben', () => save('neutralName')],
+    [icon('edit'), group ? 'Gruppennamen eingeben …' : 'Namen eingeben …', async () => {
+      const name = await nameDialog(group ? 'Gruppennamen ändern' : 'Namen ändern', {
+        label: group ? 'Neuer Gruppenname' : 'Neuer Name', value: current, maxlength: group ? 80 : 20,
+        check: (v) => taken.some((x) => x.toLowerCase() === v.toLowerCase()) ? 'Dieser Name ist schon vergeben.' : null,
+      });
+      if (name && name !== current) save('rename', name);
+    }],
+  ];
+}
+/** Gemeinsames Menü im Warteraum und in der Teilnehmerliste */
+function personMenu(anchor, p, ctl, st, code) {
   menuAt(anchor, [
     h('div.menu-head', h('b', p.name), h('small', 'Teilnehmer:in')),
+    ...nameActions(p.name, st.participants.filter((x) => x.id !== p.id).map((x) => x.name), (action, name) => ctl(action, { pid: p.id, name })),
     ...(canMoveTeam(st) ? [[icon('flag'), 'Team wechseln …', () => teamDialog(p, st, ctl)]] : []),
-    [icon('shuffle'), 'Neutralen Namen geben', () => ctl('neutralName', { pid: p.id })],
+    ...(st.errors ? [[icon('clipboard-list'), 'Fehlerheft', () => errDialog(code, p)]] : []),
     ...(st.qaEnabled ? [p.qaOff ? [icon('unlock'), 'Fragen wieder erlauben', () => ctl('qaAllow', { pid: p.id })] : [icon('mute'), 'Fragen verbieten (bleibt in der Sitzung)', () => ctl('qaMute', { pid: p.id })]] : []),
     null,
     [icon('log-out'), 'Entfernen (darf wieder beitreten)', () => ctl('kick', { pid: p.id })],
@@ -2807,7 +2864,7 @@ function popAt(anchor, m, host = popHost()) {
   m.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + scrollX + 'px';
   m.style.top = (below ? r.bottom + 6 : r.top - mh - 6) + scrollY + 'px';
   const onDoc = (e) => { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
-  const onKey = (e) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } };
   function close() { m.remove(); document.removeEventListener('pointerdown', onDoc, true); document.removeEventListener('keydown', onKey, true); removeEventListener('hashchange', close); }
   m._close = close;
   setTimeout(() => { document.addEventListener('pointerdown', onDoc, true); document.addEventListener('keydown', onKey, true); addEventListener('hashchange', close); });
@@ -2929,11 +2986,13 @@ function typeIcons(s) { return s.types.map((t) => icon(TYPE_INFO[t]?.icon || 'qa
 /** Listenansicht mit Details – Spaltenköpfe sortieren (auf- und absteigend, gemerkt) */
 // ---- KI-Freigabe: Die verbundene KI sieht und ändert nur Präsentationen, die hier für 2 Stunden freigegeben sind (Server: mcp.js)
 let kiLinked = false; // ist eine KI verbunden? Nur dann bieten die Menüs die Freigabe an
+let kiApps = []; // Namen der verbundenen KI-Apps
+const setKiApps = (list) => { kiApps = [...new Set(list.map((c) => c.app))]; kiLinked = kiApps.length > 0; };
 const canConnectAI = () => !!user && !user.pupil && !window.LocalWork && navigator.onLine && !window.lessonStore?.offline();
 async function loadKiLinked() {
-  if (!canConnectAI()) { kiLinked = false; return; }
-  try { kiLinked = (await api('/api/connector')).connections.length > 0; }
-  catch { kiLinked = false; }
+  if (!canConnectAI()) return setKiApps([]);
+  try { setKiApps((await api('/api/connector')).connections); }
+  catch { setKiApps([]); }
 }
 // in einem anderen Tab verbunden → beim Zurückkehren anbieten
 window.addEventListener('focus', () => { if (user && !user.pupil && !kiLinked) loadKiLinked(); });
@@ -3043,6 +3102,66 @@ function slideIn(el, dx) {
 }
 /** So viele Tage bleiben Ergebnisse nach dem Ende auf dem Server (je Organisation, 0 = gar nicht) */
 const keepDays = () => user?.keepDays ?? 2;
+/** Lokale Organisation (localorgs.js, app/local-org.js): Präsentationen und Ergebnisse dieses Kontos gibt es nur auf dem Gerät */
+const onDevice = () => user?.local?.state === 'on';
+/** Dort als Admin im Browser: nur verwalten, die Inhalte liegen in der App */
+const deviceElsewhere = () => onDevice() && !window.lessonStore;
+const localDate = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+/** „Jetzt sichern“: alles vom Server auf dieses Gerät holen. Der Server löscht erst, wenn die App alles gespeichert hat */
+function backupDialog(done) {
+  modal((close) => {
+    const err = h('div.error-msg', { role: 'alert' }), bar = h('progress', { max: 1, value: 0, 'aria-label': 'Fortschritt' }), state = h('p.muted', { role: 'status' });
+    const box = h('div.local-progress', { hidden: true }, bar, state);
+    const cancel = h('button.btn', { type: 'button', onclick: close }, 'Abbrechen');
+    const go1 = h('button.btn.primary', { type: 'button', 'data-tour': 'loc.go', onclick: async () => {
+      err.textContent = '';
+      go1.disabled = cancel.disabled = true;
+      box.hidden = false;
+      try {
+        const r = await window.lessonStore.backup((n, all) => { bar.max = Math.max(1, all); bar.value = n; state.textContent = `${n} von ${all} gesichert. Bitte lass die App geöffnet.`; });
+        user = await api('/api/me');
+        close();
+        toast(`Gesichert: ${nOf(r.decks, 'Präsentation', 'Präsentationen')} und ${nOf(r.results, 'Ergebnis', 'Ergebnisse')}. Sie liegen jetzt nur noch auf diesem Gerät.`, 'ok');
+        done();
+      } catch (e) {
+        err.textContent = e.message;
+        box.hidden = true;
+        go1.disabled = cancel.disabled = false;
+      }
+    } }, icon('download'), ' Jetzt sichern');
+    return [
+      h('h2', 'Auf diesem Gerät sichern'),
+      h('p', 'Deine Präsentationen, Ordner, Favoriten und Ergebnisse kommen auf dieses Gerät. Erst wenn alles da ist, löscht sie der Server.'),
+      h('ul.local-points', { 'data-tour': 'loc.points' },
+        h('li', h('b', 'Nimm das richtige Gerät. '), 'Danach liegen sie nur hier, auf anderen Geräten erscheinen sie nicht.'),
+        h('li', h('b', 'Lege Sicherungen an. '), 'Geht das Gerät verloren oder wird die App gelöscht, sind deine Daten weg. Unter ＋ findest du „Alle Präsentationen sichern“.'),
+        h('li', h('b', 'Das bleibt zurück: '), 'Kommentare, Chats und die Bilder-Ablage für die KI. Gruppenordner werden gewöhnliche Ordner, der Zugang der Gruppen endet. Wer bei dir mitarbeitet, behält eine Kopie.')),
+      box, err,
+      h('div.row-between', { style: { justifyContent: 'flex-end', gap: '8px' } }, cancel, go1),
+    ];
+  }, { tour: 'localmove', small: true, firm: true });
+}
+/** Hinweis über der Übersicht, solange beim Speicherort etwas zu tun ist (null = nichts) */
+function localNote(waiting, done) {
+  const st = user?.local?.state, app = !!window.lessonStore, warn = (...x) => h('div.adm-warn.dash-warn.local-note', { 'data-tour': 'dash.local', role: 'status' }, icon('warning'), ...x);
+  if (st === 'moving' || st === 'locked') {
+    return warn(h('span', h('b', st === 'moving' ? `Bitte sichere deine Präsentationen bis zum ${localDate(user.local.until)}. ` : 'Die Frist zum Sichern ist vorbei. '),
+      st === 'moving' ? 'Deine Organisation speichert Präsentationen und Ergebnisse künftig nur noch auf den Geräten. ' : 'Deine Daten sind noch auf dem Server. Sobald du sie gesichert hast, geht es weiter. ',
+      app ? '' : 'Installiere dafür die QuizE-App auf dem Gerät, mit dem du künftig arbeitest. Melde dich dort an und tippe auf „Jetzt sichern“.'),
+      app ? h('button.btn.primary', { type: 'button', onclick: () => backupDialog(done) }, 'Jetzt sichern') : null);
+  }
+  if (deviceElsewhere()) return warn(h('span', h('b', 'Hier kannst du nur verwalten. '), 'Deine Organisation speichert Präsentationen und Ergebnisse nur auf den Geräten. Zum Arbeiten melde dich in der QuizE-App an.'));
+  if (!st && waiting) {
+    const btn = h('button.btn.primary', { type: 'button', onclick: async () => {
+      btn.disabled = true;
+      try { const n = await window.lessonStore.upload((i, all) => { btn.textContent = `${i} von ${all}`; }); toast(`Hochgeladen: ${n}`, 'ok'); }
+      catch (e) { toast(e.message, 'error'); }
+      done();
+    } }, 'Jetzt hochladen');
+    return warn(h('span', h('b', waiting === 1 ? '1 Präsentation liegt nur auf diesem Gerät. ' : `${waiting} Präsentationen liegen nur auf diesem Gerät. `), 'Dein Konto speichert wieder auf dem Server. Lade sie hoch, damit du sie überall hast.'), btn);
+  }
+  return null;
+}
 const keepSpan = (d = keepDays()) => (d === 1 ? '24 Stunden' : `${d} Tage`);
 const endAsk = () => (keepDays() ? 'Sitzung für alle beenden?' : 'Sitzung für alle beenden? Die Ergebnisse werden nicht gespeichert. Du siehst sie, bis du diese Ansicht verlässt.');
 let endNext = ''; // Code, den die gleich geöffnete Ansicht sofort beenden soll: Ohne Speicherung gibt es die Ergebnisse nur dort
@@ -3284,6 +3403,7 @@ async function dashboard() {
   const addBtn = h('button.btn.primary.add-btn', { 'data-tour': 'dash.new', type: 'button', title: 'Neu, importieren oder sichern', 'aria-label': 'Neu, importieren oder sichern', 'aria-haspopup': 'menu' }, h('span.add-plus', { 'aria-hidden': 'true' }, icon('plus')));
   // gegliedert: Erstellen → Sofort spielen → Ordner → dieser Ordner → Sicherung (leise unten)
   addBtn.onclick = () => {
+    const offline = window.lessonStore?.offline();
     const quizzes = data ? data.surveys.filter((s) => !s.folder && (s.dir || null) === dir && s.quiz && s.count) : [];
     const choices = [
       h('div.menu-label', 'Erstellen'),
@@ -3294,6 +3414,7 @@ async function dashboard() {
       { ic: icon('gamepad'), label: 'Minispiel starten', tour: 'new.game', hint: 'Auswählen und ab in den Warteraum', tone: 'pink', fn: () => arcadeStartDialog(startMinigame) },
       h('div.menu-label', 'Ordner'),
       { ic: icon('folder'), label: 'Neuer Ordner', tour: 'new.dir', hint: 'Präsentationen sortieren', tone: 'blue', fn: newDir },
+      window.LocalWork || offline ? null : { ic: icon('book'), label: 'Ordner für ein Fach', tour: 'new.topics', hint: 'Fach, Stufe und Oberthemen mit KI', tone: 'ai', fn: newTopics },
       { ic: icon('people'), label: 'Neuer Gruppenordner', tour: 'new.group', hint: 'Für ‹Schülergruppen› mit eigenem Zugang', tone: 'teal', fn: () => newFolderDialog(dir) },
       h('div.menu-label', `In „${dirName(dir)}“`),
       // Einsammeln: QR-Code zeigen, Kopien kommen in einen Ordner (collect-host.js)
@@ -3306,16 +3427,20 @@ async function dashboard() {
       h('div.menu-foot', { 'data-tour': 'new.backup' }, h('button', { type: 'button', role: 'menuitem', onclick: () => { $('.menu-pop')._close(); backupAll(addBtn); } },
         icon('save'), 'Alle Präsentationen sichern', h('small', 'ohne Ergebnisse'))),
     ];
-    const offline = window.lessonStore?.offline();
-    if (!window.LocalWork && !offline) return menuAt(addBtn, choices);
-    const available = offline ? ['new.empty', 'new.import'] : ['new.empty', 'new.import', 'new.dir', 'new.game'];
-    menuAt(addBtn, choices.filter(x => available.includes(x.tour) || x.dataset?.tour === 'new.backup'));
+    const noServer = onDevice() ? ['new.group', 'new.collect', 'new.league'] : []; // brauchen Inhalte auf dem Server
+    if (!window.LocalWork && !offline) return menuAt(addBtn, choices.filter((x) => x && !noServer.includes(x.tour)));
+    const available = offline && onDevice() ? ['new.empty', 'new.import', 'new.dir'] : offline ? ['new.empty', 'new.import'] : ['new.empty', 'new.import', 'new.dir', 'new.game'];
+    menuAt(addBtn, choices.filter(x => x && (available.includes(x.tour) || x.dataset?.tour === 'new.backup')));
   };
-  const findBox = h('div.dash-find', search, viewSwitch('ms:view:own', () => drawFiles()));
+  // Fach und Jahrgang: zeigt nur Passendes, auch in Ordnern (curriculum-ui.js)
+  const filter = curFilter(() => drawFiles()), filtering = () => !window.LocalWork && filter.active();
+  curPreset = () => (window.LocalWork || !alive() ? null : filter.preset());
+  const curBox = h('div');
+  const findBox = h('div.dash-find', window.LocalWork ? null : filter.el, search, viewSwitch('ms:view:own', () => drawFiles()));
   const bar = h('div.dash-bar', crumbBox, findBox);
   // Ordnerstruktur links (wie ein Explorer-Baum): auf Wunsch ein-/ausklappbar, Zustand je Gerät gemerkt (auch in Gruppenordnern)
-  const filesMain = h('div.files-main', bar, status, dirBox, grid);
-  const tree = dirTree({ main: filesMain, data: () => data, cur: () => ({ dir }), onMove: (sel, to) => doMove(sel, to) });
+  const filesMain = h('div.files-main', bar, curBox, status, dirBox, grid);
+  const tree = dirTree({ main: filesMain, data: () => (data && filtering() ? shownData() : data), cur: () => ({ dir }), onMove: (sel, to) => doMove(sel, to) });
   const treeBtn = tree.btn, drawTree = tree.draw;
   const filesPane = h('section.dash-pane', { role: 'tabpanel', id: 'pane-files', 'aria-labelledby': 'tab-files' }, tree.layout);
   const histBody = h('div.hist-body', { 'data-tour': 'sess.done' });
@@ -3323,7 +3448,14 @@ async function dashboard() {
   const tabBar = h('div.top-tabs', { 'data-tour': 'dash.tabs', role: 'tablist', 'aria-label': 'Bereiche der Übersicht' });
   const adminWarn = user.admin && user.admins < (user.minAdmins || MIN_ADMINS)
     ? h('p.adm-warn.dash-warn', icon('warning'), ` Es braucht mindestens ${user.minAdmins || MIN_ADMINS} Admins (jetzt ${user.admins}).`, h('a', { href: '#/admin/konten' }, 'Zur Verwaltung ', icon('arrowRight'))) : null;
-  const wrap = h('main.t-wrap.dash-wrap.plastic', snack, adminWarn, filesPane, histPane);
+  const localBox = h('div', { 'aria-live': 'polite' });
+  const drawLocal = async () => {
+    const w = await window.lessonStore?.waiting?.().catch(() => null);
+    localBox.replaceChildren(...[localNote(w ? w.decks : 0, () => { dashCache = null; dashboard(); })].filter(Boolean));
+  };
+  drawLocal();
+  addBtn.hidden = deviceElsewhere();
+  const wrap = h('main.t-wrap.dash-wrap.plastic', snack, adminWarn, localBox, filesPane, histPane);
   const noteBtn = h('button.btn.icon.ghost.note-btn', { type: 'button', 'data-tour': 'dash.notes', 'aria-haspopup': 'menu', onclick: () => notesMenu(noteBtn, extra.invites || []) });
   const drawNotes = (n) => {
     const label = n ? `Benachrichtigungen (${n})` : 'Benachrichtigungen';
@@ -3348,6 +3480,16 @@ async function dashboard() {
       refreshFiles();
     });
   }
+  // Abgeholt: Ergebnis einer Sitzung oder Präsentation der KI (app/local-org.js). Oder: Speicherort hat sich geändert
+  const boxed = (e) => { if (e.detail.kind === 'result') loadResults().catch(() => {}); else if (e.detail.kind === 'folders') reload(); else reloadFiles(); };
+  const moved = (e) => { user = { ...user, ...e.detail, local: e.detail.local }; dashCache = null; if (!document.querySelector('.modal-bg')) dashboard(); };
+  window.addEventListener('lesson-box', boxed);
+  window.addEventListener('lesson-local', moved);
+  // Zurück aus dem Chat der verbundenen KI: Neues von dort gleich zeigen
+  let seen = Date.now();
+  const comeBack = () => { if (document.hidden || !kiLinked || !data || Date.now() - seen < 5000 || document.querySelector('.modal-bg, .menu-pop')) return; seen = Date.now(); if (!window.lessonStore?.offline()) reload(); };
+  document.addEventListener('visibilitychange', comeBack);
+  cleanup.push(() => { document.removeEventListener('visibilitychange', comeBack); window.removeEventListener('lesson-box', boxed); window.removeEventListener('lesson-local', moved); });
   onKey((e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && tab === 'files') { e.preventDefault(); search.focus(); } });
 
   // ---- Tabs: Präsentationen | Sitzungen (laufende und beendete)
@@ -3428,9 +3570,11 @@ async function dashboard() {
     if (alive()) refreshFiles();
   }
   async function newDir() {
-    const name = await nameDialog([icon('folder'), ' Neuer Ordner'], { tour: 'newdir', placeholder: 'z. B. Mathe 7b', ok: 'Anlegen', hint: dir ? h('p.muted', { style: { margin: '0 0 12px' } }, `in „${dirName(dir)}“`) : null });
+    const up = Curriculum.ofDir(dirs(), dir), F = window.LocalWork ? null : curFields(Curriculum.merge(curPreset(), up) || {}, ['subject', 'grade']);
+    if (F) F.el.dataset.tour = 'newdir.cur';
+    const name = await nameDialog([icon('folder'), ' Neuer Ordner'], { tour: 'newdir', extra: F && F.el, placeholder: 'z. B. Mathe 7b', ok: 'Anlegen', hint: dir ? h('p.muted', { style: { margin: '0 0 12px' } }, `in „${dirName(dir)}“`) : null });
     if (!name) return;
-    try { const d = await api('/api/dirs', { body: { name, parent: dir } }); data.dirs.push(d); drawFiles(); toast(`Ordner „${d.name}“ angelegt`, 'ok'); }
+    try { const d = await api('/api/dirs', { body: { name, parent: dir, curriculum: F ? Curriculum.own(F.get(), up) : null } }); data.dirs.push(d); drawFiles(); toast(`Ordner „${d.name}“ angelegt`, 'ok'); }
     catch (e) { toast(e.message, 'error'); }
   }
   async function renameDir(x) {
@@ -3455,6 +3599,54 @@ async function dashboard() {
       toast('Ordner gelöscht', 'ok');
       if (inner.has(dir)) go(dirHash(p)); else drawFiles();
     } catch (e) { toast(e.message, 'error'); }
+  }
+  // ---- Fach, Oberthema und Kompetenzen (curriculum-ui.js)
+  const curs = () => curOf(data);
+  const setDirCur = async (x, curriculum) => { const r = await api('/api/dirs/' + x.id, { method: 'PUT', body: { curriculum } }); delete x.curriculum; Object.assign(x, r); drawFiles(); };
+  const curDir = (x) => curDialog({ title: x.name, cur: x.curriculum, up: Curriculum.ofDir(dirs(), x.parent), save: (c) => setDirCur(x, c) });
+  const curGroup = (f) => curDialog({ title: f.name, cur: f.curriculum, up: Curriculum.ofDir(dirs(), f.parent), goals: false, save: async (curriculum) => { const r = await api('/api/folders/' + f.id, { method: 'PUT', body: { curriculum } }); delete f.curriculum; Object.assign(f, r); drawFiles(); } });
+  async function curSurvey(s) {
+    let full;
+    try { full = await api('/api/surveys/' + s.id); } catch (e) { return toast(e.message, 'error'); }
+    curDialog({ title: plain(s.title), cur: full.curriculum || Curriculum.ofDir(dirs(), s.dir), save: async (c) => {
+      await api('/api/surveys/' + s.id, { method: 'PUT', body: { ...full, curriculum: c, baseVersion: full.version || 0 } });
+      await reload();
+    } });
+  }
+  const curItem = (s) => [icon('book'), 'Fach und Kompetenzen', () => curSurvey(s)];
+  /** Struktur Fach > Stufe > Oberthema: Der Server nutzt passende Ordner weiter und ergänzt den Rest */
+  async function makeTopics(items, { topic, goals, ...c }, root) {
+    const r = await api('/api/dirs/structure', { body: { curriculum: c, topics: items.map((x) => ({ title: x.text })), gradeName: curGrade(c.grade), root } });
+    await reload();
+    toast(r.made === 1 ? 'Ordner angelegt' : `${r.made} Ordner angelegt`, 'ok');
+    return r;
+  }
+  const newTopics = () => curLoad({ what: 'topics', title: 'Ordner für ein Fach', cur: Curriculum.merge(curPreset(), Curriculum.ofDir(dirs(), dir)) || {}, onTake: async (items, c) => { const r = await makeTopics(items, c); if (alive()) go(dirHash(r.base)); } });
+  /** Oberthemen aus dem Lehrplan: jedes ausgewählte wird ein Unterordner */
+  function loadTopics(x, eff) {
+    curLoad({ what: 'topics', cur: eff, have: dirs().filter((d) => d.parent === x.id).map((d) => d.curriculum?.topic || d.name), onTake: async (items, c) => {
+      const { topic, goals, ...base } = c;
+      // Ordner eines Fachs ohne Stufe: Die Stufe bekommt eine eigene Ebene
+      if (eff.subject && Curriculum.same(eff.subject, base.subject) && !eff.grade && base.grade) return makeTopics(items, c, x.id);
+      if (['country', 'region', 'school', 'subject', 'grade'].some((k) => base[k] && !Curriculum.same(base[k], eff[k]))) await setDirCur(x, { ...x.curriculum, ...base });
+      try { for (const t of items) data.dirs.push(await api('/api/dirs', { body: { name: t.text.slice(0, 60), parent: x.id, curriculum: { ...base, topic: t.text } } })); }
+      finally { if (alive()) drawFiles(); }
+      toast(items.length === 1 ? 'Ordner angelegt' : `${items.length} Ordner angelegt`, 'ok');
+    } });
+  }
+  function loadGoals(x, eff) {
+    const own = x.curriculum?.goals || [];
+    curLoad({ what: 'goals', cur: eff, have: own.map((g) => g.text), onTake: async (items, { goals, ...c }) => { await setDirCur(x, { ...x.curriculum, ...c, goals: Curriculum.goals([...own, ...items]) }); toast('Kompetenzen übernommen', 'ok'); } });
+  }
+  function drawCur() {
+    const x = dir && !window.LocalWork && !query ? dirs().find((d) => d.id === dir) : null, eff = x && curs().dir(dir);
+    curBox.replaceChildren(...(x ? curPanel({ ...x, kids: dirs().some((d) => d.parent === x.id) }, eff, (id) => data.surveys.filter((s) => s.cur?.goals?.includes(id)).length,
+      { edit: () => curDir(x), topics: () => loadTopics(x, eff), goals: () => loadGoals(x, eff), make: (goals) => aiDialog({ mode: 'new', cur: { ...eff, goals } }) }) : []));
+  }
+  /** Nur Passendes zum Filter (für Liste und Ordnerstruktur) */
+  function shownData() {
+    const cur = curs(), show = filter.dirsShown(data, cur), surveys = data.surveys.filter((s) => filter.match(cur.survey(s)));
+    return { dirs: data.dirs.filter((d) => show.has(d.id) || d.id === dir), surveys, folders: data.folders.filter((f) => filter.match(cur.group(f)) || surveys.some((s) => s.folder === f.id)) };
   }
   async function delGroup(f) {
     if (!(await confirmBox(`Gruppenordner „${f.name}“ mit ${nOf(f.count, 'Präsentation', 'Präsentationen')} der Gruppen endgültig löschen?`, 'Endgültig löschen'))) return;
@@ -3487,6 +3679,7 @@ async function dashboard() {
   const dirMenu = (x) => [
     [icon('folder-open'), 'Öffnen', () => go(dirHash(x.id))],
     [icon('edit'), 'Umbenennen', () => renameDir(x)],
+    ...(window.LocalWork ? [] : [[icon('book'), 'Fach und Kompetenzen', () => curDir(x)]]),
     [icon('folder'), 'Verschieben …', () => moveTo({ dirs: [x.id] }, x.parent || null)],
     [icon('trash'), 'Ordner löschen', () => delDir(x), true],
   ];
@@ -3494,6 +3687,7 @@ async function dashboard() {
     [icon('people'), 'Öffnen', () => go('#/folder/' + f.id)],
     [icon('qr'), 'QR-Code für ‹Schüler›', () => folderQrDialog(f)],
     [icon('edit'), 'Umbenennen', () => renameGroup(f)],
+    [icon('book'), 'Fach und Oberthema', () => curGroup(f)],
     [icon('folder'), 'Verschieben …', () => moveTo({ folders: [f.id] }, f.parent || null)],
     [icon('trash'), 'Gruppenordner löschen', () => delGroup(f), true],
   ];
@@ -3520,11 +3714,19 @@ async function dashboard() {
     if (surveys) data = dashCache = { ...data, surveys };
     refreshFiles();
   }
-  const locals = () => (window.LocalWork ? [] : LocalImport.items(user).map((x) => ({ ...x, use: (why) => useLocal(x, why) })));
+  const locals = () => (window.LocalWork || onDevice() ? [] : LocalImport.items(user).map((x) => ({ ...x, use: (why) => useLocal(x, why) })));
   const start = (s) => (s.local ? s.use('start') : startDialog(s));
   const more = (s) => s.local ? [
     [icon('arrow-up'), 'Hochladen', () => s.use('up')],
     [icon('edit'), 'Bearbeiten', () => s.use('edit')],
+  ] : onDevice() ? [
+    [icon('edit'), 'Bearbeiten', () => go('#/edit/' + s.id)],
+    curItem(s),
+    exportItem(s),
+    kiItem(s, drawFiles),
+    [icon('folder'), 'Verschieben …', () => moveTo({ surveys: [s.id] }, s.dir || null)],
+    ['⧉', 'Duplizieren', async () => { const full = await api('/api/surveys/' + s.id); await api('/api/surveys', { body: { ...full, title: full.title + ' (Kopie)', dir: s.dir } }); toast('Kopie erstellt', 'ok'); reload(); }],
+    [icon('trash'), 'Löschen', async () => { if (await confirmBox('„' + plain(s.title) + '“ vom Gerät löschen? Eine Kopie auf dem Server gibt es nicht.')) { await api('/api/surveys/' + s.id, { method: 'DELETE' }); toast('Gelöscht'); reload(); } }, true],
   ] : window.lessonStore?.offline() ? [
     [icon('edit'), lessonStore.readOnly(s) ? 'Ansehen' : 'Bearbeiten', () => go('#/edit/' + s.id)],
     ...(!lessonStore.collaborative(s) ? [exportItem(s), [icon('tablet'), 'Separate Gerätekopie erstellen', () => LocalImport.copyToDevice(s.id)]] : []),
@@ -3541,11 +3743,13 @@ async function dashboard() {
     [icon('trash'), 'Löschen', async () => { if (await confirmBox(`Präsentation von „${s.group}“ löschen?`)) { await api('/api/surveys/' + s.id, { method: 'DELETE' }); toast('Gelöscht'); reload(); } }, true],
   ] : s.sharedBy ? [
     [icon('edit'), 'Bearbeiten', () => go('#/edit/' + s.id)],
+    curItem(s),
     [icon('folder'), 'Verschieben …', () => moveTo({ surveys: [s.id] }, s.dir || null)],
     ['⧉', 'Kopie in meine Präsentationen', async () => { if (await copyToMine(s.id)) reload(); }],
     [icon('log-out'), 'Zusammenarbeit verlassen', async () => { if (await leaveShared(s.id, s.title)) reload(); }, true],
   ] : [
     [icon('edit'), 'Bearbeiten', () => go('#/edit/' + s.id)],
+    curItem(s),
     exportItem(s),
     [icon('tablet'), window.lessonStore ? 'Separate Gerätekopie erstellen' : 'Auf dem Gerät kopieren', () => LocalImport.copyToDevice(s.id)],
     [icon('share-2'), 'Teilen', async () => shareDialog(await api('/api/surveys/' + s.id))],
@@ -3575,13 +3779,15 @@ async function dashboard() {
     const nd = dirs().filter((y) => y.parent === x.id).length + data.folders.filter((f) => f.parent === x.id).length;
     return [nd ? nOf(nd, 'Ordner', 'Ordner') : '', ns ? nOf(ns, 'Präsentation', 'Präsentationen') : ''].filter(Boolean).join(' · ') || 'leer';
   }
+  /** Angaben eines Ordners, die nicht schon aus dem Ordner darüber oder seinem Namen hervorgehen */
+  const curTile = (x) => { const c = Curriculum.own({ ...x.curriculum, goals: undefined }, x.parent ? Curriculum.ofDir(dirs(), x.parent) : null); if (c && Curriculum.same(c.topic, x.name)) delete c.topic; return curLine(c); };
   function tile(x, group, i, path) {
     const open = () => go(group ? '#/folder/' + x.id : dirHash(x.id));
     const meta = group ? `${nOf(x.count, 'Präsentation', 'Präsentationen')}${x.open ? '' : ' · geschlossen'}` : dirLabel(x);
     const el = h('div.dir-tile' + (group ? '.group' : '') + (group && !x.open ? '.closed' : ''), { 'data-tour': group ? 'dash.group' : 'dash.dir', style: { '--i': Math.min(i, 12) } },
       h('button.dir-open', { type: 'button', onclick: open, title: group ? 'Gruppenordner öffnen – ‹Schülergruppen› erstellen hier eigene Präsentationen' : 'Ordner öffnen' },
         folderIcon(group),
-        h('span.dir-txt', h('b', x.name), h('small', group ? h('span.dir-kind', 'Gruppenordner · ') : null, meta))),
+        h('span.dir-txt', h('b', x.name), h('small', group ? h('span.dir-kind', 'Gruppenordner · ') : null, meta), curTile(x))),
       path,
       h('button.btn.icon.ghost.more', { type: 'button', title: 'Mehr', 'aria-label': `„${x.name}“: weitere Aktionen`, 'aria-haspopup': 'menu', onclick: (e) => menuAt(e.currentTarget, group ? groupMenu(x) : dirMenu(x)) }, icon('ellipsis')));
     dragSrc(el, group ? { folders: [x.id] } : { dirs: [x.id] });
@@ -3603,6 +3809,7 @@ async function dashboard() {
       cover,
       h('h3', { onclick: open }, plain(s.title) || (s.local ? 'Ohne Titel' : '')),
       path,
+      curLine(s.cur),
       storageLabel(s),
       h('div.meta', s.folder ? [icon('people'), ` ${s.group} ·`] : '', lvDots(s.levels), `${contentLabel(s)} · ${relTime(s.updatedAt)}`),
       h('div.actions',
@@ -3613,6 +3820,7 @@ async function dashboard() {
     return el;
   }
   function emptyRoot() {
+    if (deviceElsewhere()) return h('div.card.empty', { style: { gridColumn: '1/-1' } }, h('div.big-emoji', icon('tablet')), h('h3', 'Deine Präsentationen liegen in der QuizE-App'));
     return h('div.card.empty', { 'data-tour': 'dash.first', style: { gridColumn: '1/-1' } },
       h('div.big-emoji', icon('sparkle')), h('h3', 'Los geht’s'),
       h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' } },
@@ -3620,7 +3828,7 @@ async function dashboard() {
         h('button.btn', { onclick: async () => { const s = await api('/api/surveys', { body: { ...demoSurvey(), dir: lastDir } }); go('#/edit/' + s.id); } }, icon('gift'), ' Beispiel: Alle Fragetypen')));
   }
   /** Woran man sieht, ob die Übersicht noch stimmt (die Minute wegen „vor 5 Min.“) */
-  const filesSig = () => JSON.stringify([data, window.LocalWork ? 0 : LocalImport.items(user), dir, query, store.get('ms:view:own', 'cards'), navigator.onLine, !!window.lessonStore?.offline(), Math.floor(Date.now() / 60e3)]);
+  const filesSig = () => JSON.stringify([data, window.LocalWork ? 0 : LocalImport.items(user), dir, query, filter.st, user.subjects, store.get('ms:view:own', 'cards'), navigator.onLine, !!window.lessonStore?.offline(), Math.floor(Date.now() / 60e3)]);
   let drawnSig = null;
   function drawFiles() {
     if (drawStorage) queueMicrotask(drawStorage);
@@ -3631,8 +3839,11 @@ async function dashboard() {
       setHome('#/');
       history.replaceState(null, '', '#/');
     }
+    if (!window.LocalWork) filter.draw(data);
     crumbs();
     drawTree();
+    drawCur();
+    const on = filtering(), seen = on ? shownData() : data;
     search.placeholder = dir ? `In „${dirName(dir)}“ suchen …` : 'Alle Präsentationen durchsuchen …';
     const byName = (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base', numeric: true });
     const asList = store.get('ms:view:own', 'cards') === 'list';
@@ -3644,23 +3855,23 @@ async function dashboard() {
       const inS = (p) => !inside || inside.has(p || null);
       const words = query.split(/\s+/).filter(Boolean);
       const hit = (...t) => { const s = t.map((x) => plain(x || '')).join(' ').toLowerCase(); return words.every((w) => s.includes(w)); };
-      ds = dirs().filter((x) => x.id !== dir && inS(x.parent) && hit(x.name));
-      fs = data.folders.filter((f) => inS(f.parent) && hit(f.name));
-      ss = data.surveys.filter((s) => {
+      ds = seen.dirs.filter((x) => x.id !== dir && inS(x.parent) && hit(x.name));
+      fs = seen.folders.filter((f) => inS(f.parent) && hit(f.name));
+      ss = seen.surveys.filter((s) => {
         if (!s.folder) return inS(s.dir) && hit(s.title);
         const f = folderById(s.folder);
         return f && inS(f.parent) && hit(s.title, s.group, f.name);
       });
-      if (!dir) ss = [...locals().filter((s) => hit(s.title)), ...ss];
+      if (!dir && !on) ss = [...locals().filter((s) => hit(s.title)), ...ss];
       const n = ds.length + fs.length + ss.length;
       status.replaceChildren(h('span', n ? `${nOf(n, 'Treffer', 'Treffer')} ` : 'Nichts gefunden ', dir ? `in „${dirName(dir)}“ und Unterordnern` : 'in allen Ordnern'),
         h('button.btn.ghost.small', { type: 'button', onclick: () => { search.value = ''; query = ''; drawFiles(); search.focus(); } }, icon('close'), ' Suche beenden'));
     } else {
       status.replaceChildren();
-      ds = dirs().filter((x) => (x.parent || null) === dir);
-      fs = data.folders.filter((f) => (f.parent || null) === dir);
-      ss = data.surveys.filter((s) => !s.folder && (s.dir || null) === dir);
-      if (!dir) ss = [...locals(), ...ss]; // nur auf dem Gerät: ohne Ordner, ganz oben
+      ds = seen.dirs.filter((x) => (x.parent || null) === dir);
+      fs = seen.folders.filter((f) => (f.parent || null) === dir);
+      ss = seen.surveys.filter((s) => !s.folder && (s.dir || null) === dir);
+      if (!dir && !on) ss = [...locals(), ...ss]; // nur auf dem Gerät: ohne Ordner, ganz oben
     }
     const folders = [...ds.map((x) => [x, false]), ...fs.map((f) => [f, true])].sort((a, b) => byName(a[0], b[0]));
     dirBox.replaceChildren(...folders.map(([x, g], i) => tile(x, g, i, query ? placeLink(x.parent) : null)));
@@ -3672,6 +3883,7 @@ async function dashboard() {
         if (s.local) return;
         const p = pathOfSurvey(s);
         if (p) row.querySelector('.st-title').append(p);
+        if (curText(s.cur)) row.querySelector('.st-sub').before(curLine(s.cur));
         const ki = kiBadge(s, drawFiles);
         if (ki) row.querySelector('.st-sub').before(ki);
         if (s.folder) row.querySelector('.st-sub').prepend(icon('people'), ' ' + s.group + ' · ');
@@ -3683,6 +3895,9 @@ async function dashboard() {
     }
     if (query) {
       if (!ss.length && !folders.length) grid.append(h('div.empty', { style: { gridColumn: '1/-1' } }, 'Nichts gefunden.'));
+    } else if (!ss.length && !folders.length && on) {
+      grid.append(h('div.card.empty', { style: { gridColumn: '1/-1' } }, h('div.big-emoji', icon('book')), h('h3', `Hier gibt es nichts zu „${filter.text()}“`),
+        h('button.btn', { type: 'button', onclick: () => filter.clear() }, 'Filter aufheben')));
     } else if (!ss.length && !folders.length) {
       if (!dir && !data.surveys.length) grid.append(emptyRoot());
       else {
@@ -3866,6 +4081,21 @@ async function dashboard() {
     return stat('time', 'clock', same ? `${hm(a)}–${hm(b)}` : `${short(a)}–${short(b)}`,
       (same ? (back === 0 ? 'Heute' : back === 1 ? 'Gestern' : short(a)) + ' · ' : '') + lasted(b - a), `${full(a)} – ${full(b)}`);
   }
+  let histMax = 30; // so viele beendete Sitzungen stehen da
+  /** App: Ergebnisse auf dem Gerät länger behalten, als Organisation und Server es tun */
+  function holdBar() {
+    if (!window.lessonStore?.setHold || !keepDays()) return null;
+    const now = window.lessonStore.hold(), sel = h('select.input', { name: 'hold', 'aria-label': 'Ergebnisse auf diesem Gerät behalten', onchange: async () => {
+      const v = Number(sel.value);
+      if (now && v < now && !(await confirmBox('Ältere Ergebnisse werden sofort von diesem Gerät gelöscht. Trotzdem kürzer behalten?', 'Kürzer behalten'))) { sel.value = String(now); return; }
+      sel.disabled = true;
+      try { await window.lessonStore.setHold(v); toast('Gespeichert', 'ok'); } catch (e) { toast(e.message, 'error'); }
+      results = await api('/api/results').catch(() => results);
+      if (alive()) { drawTabs(); drawHistory(); }
+    } }, [[0, `${keepSpan()} (Standard)`], [30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr']].map(([v, t]) => h('option', { value: String(v), selected: v === now }, t)));
+    return h('label.hold-bar', { 'data-tour': 'sess.hold' }, h('span', h('b', 'Auf diesem Gerät behalten'),
+      h('small', onDevice() ? 'Gilt für alle Ergebnisse deiner Sitzungen.' : `Gilt für alle Ergebnisse deiner Sitzungen. Auf dem Server bleiben sie ${keepSpan()}. Öffne die App in dieser Zeit, damit sie übernommen werden.`)), sel);
+  }
   function drawHistory() {
     if (window.LocalWork) {
       histBody.replaceChildren(h('p.muted', 'Der Session-Server verwirft alle Ergebnisse beim Beenden. Ohne verbundene Spielleitung endet die Sitzung nach rund zehn Minuten, spätestens nach sechs Stunden.'));
@@ -3873,7 +4103,7 @@ async function dashboard() {
     }
     if (!results) { histBody.replaceChildren(); return; }
     extra.results = results;
-    const shown = results.slice(0, 30), scored = shown.some((r) => r.classScore);
+    const shown = results.slice(0, histMax), scored = shown.some((r) => r.classScore);
     const row = (r) => {
       const keep = r.expiresAt || (r.endedAt || r.createdAt) + 24 * 3600e3, cs = r.classScore;
       return sessRow({
@@ -3896,10 +4126,11 @@ async function dashboard() {
       });
     };
     histBody.replaceChildren(...[
-      ...sessHead('done', 'Beendet', results.length, sum(results, 'participants'), ...(keepDays() ? [`Ergebnisse bleiben nach dem Ende ${keepSpan()} gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.`, `${keepSpan()} gespeichert`]
+      ...sessHead('done', 'Beendet', results.length, sum(results, 'participants'), ...(window.lessonStore?.hold?.() ? ['Ergebnisse bleiben so lange auf diesem Gerät, wie du es unten einstellst. Danach löscht die App sie.', 'Auf diesem Gerät'] : keepDays() ? [`Ergebnisse bleiben nach dem Ende ${keepSpan()} gespeichert – auch wenn die Sitzung vorher mehrere Tage lief. Bis dahin als PDF oder Excel herunterladen, danach werden sie automatisch gelöscht.`, `${keepSpan()} gespeichert`]
         : ['Deine Organisation speichert keine Ergebnisse. Du siehst sie direkt nach dem Ende einer Sitzung und kannst sie dort als PDF oder Excel herunterladen. Verlässt du die Ansicht, sind sie weg.', 'Nicht gespeichert'])),
+      holdBar(),
       results.length
-        ? h('div.hist-list', stagger(shown.map(row)))
+        ? h('div.hist-list', stagger(shown.map(row)), results.length > histMax ? h('button.btn.hist-more', { type: 'button', onclick: () => { histMax += 30; drawHistory(); } }, 'Mehr anzeigen') : null)
         : h('div.card.empty', h('div.big-emoji', icon('chart-no-axes-combined')), h('h3', 'Noch keine beendeten Sitzungen'), h('p.muted', keepDays() ? 'Nach dem Beenden einer Sitzung stehen die Ergebnisse hier.' : 'Ergebnisse werden nicht gespeichert. Du siehst sie direkt nach dem Ende einer Sitzung.')),
     ].filter(Boolean));
   }
@@ -3919,9 +4150,19 @@ async function dashboard() {
   dashNav = { alive, show, invites: loadInvites };
   if (!window.LocalWork) { // Geteiltes erscheint auch, während die Übersicht offen ist
     const look = () => { if (!document.hidden && !document.querySelector('.modal-bg, .menu-pop, .tour')) loadInvites().catch(() => {}); };
-    const t = setInterval(look, 60000);
-    document.addEventListener('visibilitychange', look);
-    cleanup.push(() => { clearInterval(t); document.removeEventListener('visibilitychange', look); });
+    // Was eine verbundene KI inzwischen angelegt oder geändert hat, erscheint beim Zurückkehren von selbst
+    const lookKi = async () => {
+      const busy = () => document.hidden || !alive() || !data || !!document.querySelector('.modal-bg, .menu-pop, .tour');
+      if (!kiLinked || busy()) return;
+      const surveys = await api('/api/surveys').catch(() => null);
+      if (!surveys || busy() || JSON.stringify(surveys) === JSON.stringify(data.surveys)) return;
+      data = dashCache = { ...data, surveys };
+      refreshFiles();
+    };
+    const lookAll = () => { look(); lookKi(); };
+    const t = setInterval(lookAll, 60000);
+    document.addEventListener('visibilitychange', lookAll);
+    cleanup.push(() => { clearInterval(t); document.removeEventListener('visibilitychange', lookAll); });
   }
   const back = arrivesFrom('edit');
   if (back) wrap.classList.add('calm'); // zurück aus dem Editor: Kacheln fliegen nicht einzeln ein
@@ -3940,7 +4181,7 @@ async function dashboard() {
     if (JSON.stringify(fresh) !== before) data = dashCache = fresh; // sonst bleiben die Objekte, mit denen die Kacheln arbeiten
     if (alive() && (data === fresh || filesSig() !== drawnSig)) { if (before) refreshFiles(); else drawFiles(); }
     // Mit dem Gerätespeicher abgleichen, ohne zu fragen (local-import.js)
-    if (!window.LocalWork) Splash.then(() => LocalImport.sync(user, alive, reloadFiles));
+    if (!window.LocalWork && !onDevice()) Splash.then(() => LocalImport.sync(user, alive, reloadFiles));
     else if (!surveys.length) Splash.then(() => { if (alive()) LocalWork.welcome(); }); // local.js
   } catch (e) {
     if (!data) grid.replaceChildren(h('div.card.empty', { style: { gridColumn: '1/-1' } }, 'Fehler beim Laden: ' + e.message));
@@ -4087,8 +4328,10 @@ function countLabel(count, slides) {
   if (qs || !slides) parts.push(`${qs} ${qs === 1 ? 'Frage' : 'Fragen'}`);
   return parts.join(' · ');
 }
+/** Angaben des Fachfilters der Übersicht für Neues (curFilter), gesetzt von dashboard() */
+let curPreset = () => null;
 async function createSurvey() {
-  const s = await api('/api/surveys', { body: { title: 'Neue Präsentation', questions: [{ type: 'content', layout: 'title', title: '' }], dir: lastDir } });
+  const s = await api('/api/surveys', { body: { curriculum: curPreset(), title: 'Neue Präsentation', questions: [{ type: 'content', layout: 'title', title: '' }], dir: lastDir } });
   go('#/edit/' + s.id);
 }
 /** Minispiel ohne Präsentation: Sitzung anlegen und den Warteraum öffnen */
@@ -4115,23 +4358,24 @@ function langChoice(value, onPick, tour) {
   draw();
   return btn;
 }
-async function startSession(surveyId, { title, mode, world, layout, control, teamPace, paceScore, coop, teams, events, secret, lockAnswers, level, shuffle, name, qa, qaAnon, hostImages, fullSlides, noSlides, answersOnly, boardEach, qrSmall, miniMode, lang, errors } = {}) {
+async function startSession(surveyId, { title, mode, world, layout, control, teamPace, paceScore, coop, teams, events, secret, lockAnswers, level, shuffle, name, qa, qaAnon, hostImages, fullSlides, noSlides, answersOnly, boardEach, qrSmall, miniMode, lang, errors, gate, full } = {}) {
   try {
-    const r = await api('/api/sessions', { body: { surveyId, words: Words.kind, ...(errors ? { errors: true } : {}), ...(mode === 'live' ? { arcadeWait: true } : {}), ...(lang ? { lang } : {}), ...(mode === 'live' && miniMode && miniMode !== 'off' ? { miniMode } : {}), ...(level != null ? { level } : {}), ...(mode === 'self' ? { mode } : {}), ...(teamPace ? { teamPace: true, ...(paceScore === 'avg' ? { paceScore: 'avg' } : {}) } : {}), ...(world ? { world: true, layout, ...(control === 'stick' ? { control } : {}), ...(events === false ? { events: false } : {}), ...(secret ? { secret: true } : {}) } : {}), ...(coop ? { classScoring: 'average' } : {}), ...(teams >= 2 ? { teams } : {}), ...(lockAnswers ? { lockAnswers: true } : {}), ...(qa === false ? { qa: false } : qaAnon ? { qaAnon: true } : {}), ...(hostImages && !world ? { hostImages: true } : {}), ...(fullSlides ? { fullSlides: true } : noSlides ? { noSlides: true } : {}), ...(answersOnly ? { answersOnly: true } : {}), ...(boardEach && !world && mode !== 'self' ? { boardEach: true } : {}), ...(shuffle === false ? { shuffle: false } : {}), ...(name ? { name } : {}) } });
+    const r = await api('/api/sessions', { body: { surveyId, words: Words.kind, ...(errors ? { errors: true } : {}), ...(gate === false ? { gate: false } : {}), ...(full ? { full: true } : {}), ...(mode === 'live' ? { arcadeWait: true } : {}), ...(lang ? { lang } : {}), ...(mode === 'live' && miniMode && miniMode !== 'off' ? { miniMode } : {}), ...(level != null ? { level } : {}), ...(mode === 'self' ? { mode } : {}), ...(teamPace ? { teamPace: true, ...(paceScore === 'avg' ? { paceScore: 'avg' } : {}) } : {}), ...(world ? { world: true, layout, ...(control === 'stick' ? { control } : {}), ...(events === false ? { events: false } : {}), ...(secret ? { secret: true } : {}) } : {}), ...(coop ? { classScoring: 'average' } : {}), ...(teams >= 2 ? { teams } : {}), ...(lockAnswers ? { lockAnswers: true } : {}), ...(qa === false ? { qa: false } : qaAnon ? { qaAnon: true } : {}), ...(hostImages && !world ? { hostImages: true } : {}), ...(fullSlides ? { fullSlides: true } : noSlides ? { noSlides: true } : {}), ...(answersOnly ? { answersOnly: true } : {}), ...(boardEach && !world && mode !== 'self' ? { boardEach: true } : {}), ...(shuffle === false ? { shuffle: false } : {}), ...(name ? { name } : {}) } });
     if (qrSmall) store.set(smallQrKey(r.code), true); // kleiner QR-Code oben links gleich ab der ersten Folie
     if (r.errorsOff) toast('Das Fehlerheft ist in deiner Organisation abgeschaltet. Die Sitzung läuft ohne.');
     go('#/present/' + r.code);
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { if (full) Full.set(false); toast(e.message, 'error'); }
 }
 /**
- * Sitzung starten in zwei Schritten: 1. Ablauf und Darstellung, 2. Spielweise und Optionen.
- * Die letzte Wahl wird gemerkt – „Sofort starten“ übernimmt sie direkt nach Schritt 1.
+ * Sitzung starten: Die erste Seite ist eine Übersicht mit Name und je Bereich einer Karte, auf der die aktuellen Werte stehen.
+ * „Ändern“ öffnet den Bereich, „Fertig“ führt zurück. Die letzte Wahl wird gemerkt, „Sitzung starten“ geht also sofort.
+ * Neue Einstellung: in areas() beim passenden Bereich ergänzen, und zwar in rows (Schalter) und in vals (Kurzform für die Übersicht).
  * sv = { id, title, types: [...], quiz, levels?: [Anzahl je Stufe], level?: vorgewählte Stufe }
  * Quiz mit Schwierigkeitsstufen: zuerst die Stufe wählen (Pflicht, wird je Präsentation gemerkt).
  */
 function startDialog(sv) {
   const offline = window.lessonStore?.offline() || (window.LocalWork && (window.QZ_APP || !LocalWork.live()) && !sv.connected);
-  const prefs = Object.assign({ mode: 'live', world: false, layout: 'round', control: 'tap', play: 'solo', teams: 2, paceScore: 'vote', events: true, secret: false, change: true, mix: true, qa: true, hostImages: false, fullSlides: false, noSlides: false, answersOnly: false, boardEach: false, miniMode: 'off', qrSmall: false, errors: false }, store.get('ms:startPrefs', {}), (user && user.startPrefs) || {}); // gilt auf allen Geräten der Lehrkraft
+  const prefs = Object.assign({ mode: 'live', world: false, layout: 'round', control: 'tap', play: 'solo', teams: 2, paceScore: 'vote', events: true, secret: false, change: true, mix: true, qa: true, hostImages: false, fullSlides: false, noSlides: false, answersOnly: false, boardEach: false, miniMode: 'off', qrSmall: false, errors: false, gate: true, full: false }, store.get('ms:startPrefs', {}), (user && user.startPrefs) || {}); // gilt auf allen Geräten der Lehrkraft
   if (prefs.miniMode === 'off' && prefs.randomArcade) prefs.miniMode = 'random'; // früher eine eigene Einstellung
   const types = new Set(sv.types || []);
   const hasScoring = sv.quiz != null ? !!sv.quiz : types.has('quiz') || ['estimate', 'gap', 'match', 'group'].some((t) => types.has(t));
@@ -4151,12 +4395,8 @@ function startDialog(sv) {
   }
   const needLevel = () => lvCounts && s.level == null;
   let lastMini = s.miniMode !== 'off' ? s.miniMode : 'random'; // Auswahlart beim Wiedereinschalten
-  let step = 1;
-  /** Schritte des Dialogs. „Spielweise“ entfällt, wenn es dort nichts zu wählen gibt (Umfrage im eigenen Tempo, klassisch) */
-  const steps = () => [[1, 'Ablauf', 'start.s1'], hasScoring || s.mode !== 'self' || s.world ? [2, 'Spielweise', 'start.s2'] : null, [3, 'Optionen', 'start.s3']].filter(Boolean);
-  /** Nachbar des aktuellen Schritts: d = 1 weiter, -1 zurück */
-  const near = (d) => { const l = steps(); return l[l.findIndex(([n]) => n === step) + d][0]; };
-  // „Testen“: eigene Ansicht statt der Schritte, läuft immer nur auf diesem Gerät; ohne Verbindung gibt es nur sie
+  let area = 0; // 0 = Übersicht, sonst Nummer des offenen Bereichs
+  // „Testen“: eigene Ansicht statt der Übersicht, läuft immer nur auf diesem Gerät; ohne Verbindung gibt es nur sie
   let testing = !!offline;
   s.testView = 'host';
   // optionaler Name (z. B. „Klasse 5e“) – hilft später beim Einordnen der Ergebnisse; leer = Titel der Präsentation
@@ -4198,41 +4438,166 @@ function startDialog(sv) {
     } finally { button.disabled = false; }
   }
 
-  function start(useSaved = false) {
-    const o = useSaved ? { ...prefs, qaNames: s.qaNames, mode: s.mode, world: s.world, layout: s.layout, control: s.control } : s;
+  function start() {
+    const o = s;
     const quiz = hasScoring;
     const teamPace = o.mode === 'pace'; // 2D und 3D
     const coop = quiz && o.play === 'class' && !teamPace;
     const teams = teamPace || (quiz && o.play === 'teams') ? o.teams : 0;
     const secret = !!o.secret && o.world && !coop && !teamPace;
-    if (needLevel()) { go2(1); toast('Bitte zuerst eine Stufe wählen', 'error'); return; }
-    const keep = { lang: s.lang, mode: o.mode, world: !!o.world, layout: o.layout, control: o.control === 'stick' ? 'stick' : 'tap', play: o.play, teams: o.teams, paceScore: o.paceScore === 'avg' ? 'avg' : 'vote', events: o.events !== false, secret: !!o.secret, change: o.change !== false, mix: o.mix !== false, qa: o.qa !== false, qaNames: o.qaNames !== false, hostImages: !!o.hostImages, fullSlides: !!o.fullSlides, noSlides: !!o.noSlides, answersOnly: !!o.answersOnly, boardEach: !!o.boardEach, miniMode: o.miniMode, qrSmall: !!o.qrSmall, errors: !!o.errors };
+    if (needLevel()) { openArea(0); toast('Bitte zuerst eine Stufe wählen', 'error'); return; }
+    const keep = { lang: s.lang, mode: o.mode, world: !!o.world, layout: o.layout, control: o.control === 'stick' ? 'stick' : 'tap', play: o.play, teams: o.teams, paceScore: o.paceScore === 'avg' ? 'avg' : 'vote', events: o.events !== false, secret: !!o.secret, change: o.change !== false, mix: o.mix !== false, qa: o.qa !== false, qaNames: o.qaNames !== false, hostImages: !!o.hostImages, fullSlides: !!o.fullSlides, noSlides: !!o.noSlides, answersOnly: !!o.answersOnly, boardEach: !!o.boardEach, miniMode: o.miniMode, qrSmall: !!o.qrSmall, errors: !!o.errors, gate: o.gate !== false, full: !!o.full };
     store.set('ms:startPrefs', keep);
     if (user && !user.pupil) { user.startPrefs = keep; api('/api/me/start-prefs', { method: 'PUT', body: keep }).catch(() => {}); } // nächste Sitzung – auch auf anderen Geräten – startet mit denselben Werten
     if (lvCounts) store.set('ms:lvl:' + sv.id, s.level);
+    if (o.full) Full.set(true); // gleich hier: Browser erlauben es nur direkt nach dem Klick
     closeDlg();
-    startSession(sv.id, { lang: s.lang, miniMode: o.mode === 'live' ? o.miniMode : 'off', mode: o.mode, world: o.world, layout: o.layout, control: o.control, teamPace, paceScore: teamPace && o.paceScore === 'avg' ? 'avg' : null, coop, teams, events: o.events !== false, secret, lockAnswers: changeable && o.change === false, level: lvCounts ? s.level : null, shuffle: !(mixable && o.mix === false), name: nameIn.value.trim(), qa: o.qa !== false, qaAnon: o.qaNames === false, hostImages: !o.world && !teamPace && !!o.hostImages, fullSlides: o.mode === 'live' && !!o.fullSlides, noSlides: o.mode === 'live' && !!o.noSlides, answersOnly: o.mode === 'live' && !o.world && !!o.answersOnly, boardEach: !!quiz && !o.world && o.mode !== 'self' && !!o.boardEach, qrSmall: !teamPace && !!o.qrSmall, errors: quiz && !!o.errors && !user?.errorsOff });
+    startSession(sv.id, { full: !!o.full, gate: o.gate, lang: s.lang, miniMode: o.mode === 'live' ? o.miniMode : 'off', mode: o.mode, world: o.world, layout: o.layout, control: o.control, teamPace, paceScore: teamPace && o.paceScore === 'avg' ? 'avg' : null, coop, teams, events: o.events !== false, secret, lockAnswers: changeable && o.change === false, level: lvCounts ? s.level : null, shuffle: !(mixable && o.mix === false), name: nameIn.value.trim(), qa: o.qa !== false, qaAnon: o.qaNames === false, hostImages: !o.world && !teamPace && !!o.hostImages, fullSlides: o.mode === 'live' && !!o.fullSlides, noSlides: o.mode === 'live' && !!o.noSlides, answersOnly: o.mode === 'live' && !o.world && !!o.answersOnly, boardEach: !!quiz && !o.world && o.mode !== 'self' && !!o.boardEach, qrSmall: !teamPace && !!o.qrSmall, errors: quiz && !!o.errors && !user?.errorsOff });
   }
-  function go2(n) {
-    if (step === n) return;
-    step = n;
+  /** Bereich öffnen, 0 = zurück zur Übersicht */
+  function openArea(n) {
+    const from = area;
+    area = n;
     draw();
     body.scrollTop = 0;
-    head.querySelector('.sd-step.on').focus({ preventScroll: true });
+    (n ? head.querySelector('.sd-back') : body.querySelector(`[data-tour="start.s${from}"]`))?.focus({ preventScroll: true });
     body.classList.remove('sd-in'); void body.offsetWidth; body.classList.add('sd-in');
   }
 
-  function draw(choice) {
-    const quiz = hasScoring;
+  /** Bereiche: n (Nummer, auch für die Tour), Titel, vals = Kurzform für die Übersicht, rows = Inhalt. Ohne Inhalt entfällt der Bereich */
+  function areas() {
+    const quiz = hasScoring, pace = s.mode === 'pace', live = s.mode === 'live', asClass = quiz && s.play === 'class' && coopOk();
     const count = sv.quizCounts?.[s.level ?? 0]; // Quizfragen der gewählten Stufe
     const short = count != null && count < 5; // zufällige Minispiele: höchstens eines je fünf Quizfragen
-    if (s.play === 'class' && !quiz) s.play = 'solo';
+    // Minispiele kommen immer zufällig (server.js planArcade). Hier wird nur eingestellt, wer das Spiel dann auswählt
+    const limit = count == null ? null : Math.floor(count / 5);
+    const mini = s.miniMode;
+    const setMini = (v, focus) => {
+      s.miniMode = v;
+      if (v !== 'off') lastMini = v;
+      draw();
+      body.querySelector('.sd-mini ' + focus)?.focus({ preventScroll: true });
+    };
+    const how = { random: 'QuizE lost das Spiel aus.', host: 'Es stehen vier zufällige Spiele zur Auswahl und du entscheidest.', vote: 'Es stehen vier zufällige Spiele zur Auswahl und alle stimmen 10 Sekunden lang ab.' };
+    const miniSetup = s.mode === 'live' ? h('section.sd-mini', { 'data-tour': 'start.mini' },
+      h('label.sd-mini-head', h('span', h('b', icon('gamepad'), ' Minispiele'), h('small',
+        mini === 'off' ? 'Aus: Es kommt kein Spiel von selbst. Selbst starten kannst du jederzeit eins.'
+          : short ? 'Kommen zufällig, aber erst ab 5 Quizfragen. In dieser Präsentation kommt deshalb keins von selbst.'
+          : ['Kommen zufällig, gegen Ende immer wahrscheinlicher. ', limit ? 'Höchstens ' + limit + (limit === 1 ? ' Spiel' : ' Spiele') + ' bei ' + count + ' Quizfragen.' : 'Höchstens eins je 5 Quizfragen.'])),
+        switchEl(mini !== 'off', (on) => setMini(on ? lastMini : 'off', 'input'))),
+      mini === 'off' ? null : [h('b.sd-mini-how', 'Wer wählt das Spiel aus?'),
+        seg([['random', 'Zufall'], ['host', 'Host wählt'], ['vote', 'Abstimmung']], mini, (v) => setMini(v, '.seg .on')),
+        h('small', how[mini])]) : null;
+    // „Namen bei Fragen anzeigen“ hängt an „Fragen zulassen“ (ohne Fragen gibt es nichts anzuzeigen)
+    const qaNamesRow = s.mode !== 'pace' ? opt('qaNames', icon('person'), 'Namen bei Fragen anzeigen', 'Ohne Namen bleiben Fragen anonym', { tip: 'Fragen, die die Teilnehmenden während der Sitzung an dich schicken, erscheinen in deiner Liste mit Namen. Ausgeschaltet bleiben sie anonym.' }) : null;
+    if (qaNamesRow) { qaNamesRow.hidden = !s.qa; qaNamesRow.classList.add('sd-sub-opt'); }
+    const group = (tour, title, ...items) => items.some(Boolean)
+      ? h('section.sd-group', { 'data-tour': tour }, h('h3', title), h('div.sd-opts', items)) : null;
+    // Folien live auf den Geräten: gar nicht, nur der Titel (Standard) oder ganz
+    const slideSub = { none: 'Folien laufen nur vorne, auf den Geräten erscheinen nur Fragen', title: 'Auf den Geräten steht nur der Titel', full: 'Mit Text und Bild, im selben Takt wie vorne' };
+    const slideNow = s.fullSlides ? 'full' : s.noSlides ? 'none' : 'title';
+    const slideHint = h('small', { 'aria-live': 'polite' }, slideSub[slideNow]);
+    const slidesRow = s.mode === 'live' && (!types.size || types.has('content') || types.has('video')) ? h('div.toggle-row.sd-opt.sd-slides', { title: 'Tablets zeigen Folien immer so aufgebaut wie vorne. Im eigenen Tempo sehen alle die ganze Folie.' },
+      h('span.sd-opt-t', h('span.sd-opt-ic', icon('file')), h('span', 'Folien auf den Geräten', slideHint)),
+      seg([['none', 'Keine'], ['title', 'Nur Titel'], ['full', 'Ganze Folie']], slideNow, (v) => { s.noSlides = v === 'none'; s.fullSlides = v === 'full'; slideHint.textContent = tx(slideSub[v]); })) : null;
+    const questions = group('start.qa', 'Fragen ‹aus dem Kurs›',
+      opt('qa', icon('hand'), 'Fragen zulassen', 'Teilnehmende können dir Fragen schicken', { tip: 'An: Auf den Handys gibt es einen Knopf „Frage“, die Fragen erscheinen bei dir in einer Liste. Aus: Es können keine Fragen gestellt werden.', set: (v) => { if (qaNamesRow) qaNamesRow.hidden = !v; } }),
+      qaNamesRow);
+    const joining = group('start.gate', 'Beitritt',
+      opt('gate', icon('people'), 'Einlass bei Andrang', 'Nur wenn ungewöhnlich viele auf einmal kommen', { tip: 'Schützt vor Störungen: Treten in kurzer Zeit sehr viele bei, warten Neue, bis du sie einlässt. Eine normale Gruppe merkt davon nichts. Ausgeschaltet kommen immer alle sofort hinein.' }),
+      s.mode !== 'pace' && opt('qrSmall', icon('qr'), 'QR-Code klein oben links', 'Nachzügler können jederzeit beitreten', { tip: 'Der QR-Code zum Beitreten bleibt ab der ersten Folie klein in der Ecke oben links stehen. Ausblenden geht jederzeit mit dem ✕, wieder einblenden über den Code-Knopf.' }),
+    );
+    const ground = group('start.w3', '3D-Spielwelt',
+      s.world && !(s.mode === 'pace' && s.paceScore === 'avg') ? opt('events', icon('dices'), 'Zufalls-Ereignisse', s.mode==='pace'?'Zweite Chance':'Zweite Chance, Erdbeben, Nebel …', { tip: 'Ab und zu passiert etwas in der Landschaft – Schilde schützen. Von Hand auslösen geht immer.' }) : null,
+      s.world && s.mode !== 'pace' ? opt('secret', icon('venetian-mask'), 'Geheimer Modus', 'Andere Figuren unsichtbar', s.play === 'class' && quiz && coopOk() ? { off: true, tip: 'Beim gemeinsamen Spiel ‹als Kurs› sieht man sich gegenseitig.' } : { tip: 'Auf den Handys sieht man die anderen Figuren nicht – nur du siehst vorne, wo alle sind.' }) : null,
+    );
+    const screen = group('start.full', 'Bildschirm',
+      opt('full', icon('fullscreen'), 'Im Vollbild starten', 'Bei dir und auf den Geräten', { tip: 'Die Teilnehmenden kommen beim Beitreten ins Vollbild. Alle können es jederzeit selbst verlassen und wieder starten. Manche Geräte, zum Beispiel iPhones, erlauben es im Browser nicht.' }));
+    const answers = [
+      mixable ? opt('mix', icon('shuffle'), 'Antworten mischen', s.mode === 'self' ? 'für jede:n anders' : 'zufällige Reihenfolge', { tip: 'Die Antworten von Quizfragen stehen nicht immer an derselben Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' }) : null,
+      changeable && s.mode !== 'pace' ? opt('change', icon('edit'), 'Antworten ändern erlauben', s.mode === 'self' ? 'Dafür geht es auch zurück' : 'Bis zum Ende der Abstimmung', { tip: 'Bis die Frage geschlossen wird, können alle ihre Antwort bei Abstimmungen, Skalen und Rankings anpassen. Im eigenen Tempo können sie dafür zurückgehen, sonst geht es nur vorwärts. Quizfragen sind immer endgültig.' }) : null,
+      quiz && !user?.errorsOff ? opt('errors', icon('clipboard-list'), 'Fehlerheft', 'Am Ende sehen alle ihre eigenen Fehler', { tip: 'Du siehst eine Rangliste der häufigsten Fehler und die Fehler jeder Person. Ist der Schalter aus, wird dazu nichts ausgewertet.', tour: 'start.errors' }) : null,
+      quiz && !s.world && s.mode !== 'self' ? opt('boardEach', icon('trophy'), s.play === 'class' && coopOk() ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage', 'Zwischenstand im Quiz zeigen', { tip: s.play === 'class' && coopOk() ? 'Nach der Auflösung erscheint vorne der gemeinsame Punktestand. Auf den Geräten bleibt die Auflösung stehen.' : 'Nach jeder aufgelösten Quizfrage kommt vorne die Rangliste, auf den Geräten bleibt „Richtig“ oder „Falsch“ stehen. Sie startet mit dem Stand von vorher, dann rücken alle animiert auf ihre neuen Plätze. Danach geht es mit „Weiter“ zur nächsten Frage. Auch nach einem Minispiel erscheint die Rangliste. Nach der letzten Frage kommt direkt die Siegerehrung.' }) : null,
+    ].filter(Boolean);
+    const devices = [
+      slidesRow,
+      s.mode === 'live' && !s.world && (!types.size || [...types].some((t) => t !== 'content' && t !== 'video')) ? opt('answersOnly', icon('hand'), 'Nur Antworten auf den Geräten', 'Frage und Bild stehen nur vorne', { tip: 'Auf den Geräten erscheinen nur die Antwortmöglichkeiten oder das Eingabefeld. Fragetext und Bild lesen alle vorne am Beamer. Aussagen, Lückentexte und Bilder in Antworten bleiben sichtbar, weil man sie zum Antworten braucht.' }) : null,
+      !s.world && s.mode !== 'pace' ? opt('hostImages', icon('image'), 'Bilder nur beim Host zeigen', 'Handys zeigen keine Bilder', { tip: 'Bilder, Folien-Hintergründe und Antwortbilder erscheinen nur auf dem Beamer. Die Teilnehmenden sehen Text und Antwortknöpfe – so schauen alle nach vorne.' }) : null,
+    ].filter(Boolean);
+    const onlySlides = types.size && [...types].every((t) => t === 'content' || t === 'video');
+    const list = (tour, items) => (items.length ? [h('div.sd-opts', { 'data-tour': tour }, items)] : []);
+    return [
+      { n: 1, tour: 'start.s1', title: 'Ablauf', icon: 'zap', vals: [
+        pace ? 'Team-Pace' : live ? 'Live' : 'Eigenes Tempo',
+        pace || (quiz && s.play === 'teams') ? s.teams + ' Teams' : asClass ? '‹Als Kurs›' : quiz ? 'Einzeln' : null,
+        pace ? (s.paceScore === 'avg' ? 'Durchschnitt' : /*@title*/'Votum') : null,
+      ], rows: [
+        h('div.sd-tiles.three', { 'data-tour': 'start.mode' },
+          tile('mode', 'live', icon('zap'), 'Live', 'Du gibst das Tempo vor'),
+          tile('mode', 'self', icon('pace'), 'Eigenes Tempo', 'Alle arbeiten unabhängig'),
+          tile('mode', 'pace', icon('compass'), 'Team-Pace', 'Jedes Team bestimmt sein Tempo')),
+        s.mode !== 'live' && types.has('video') ? h('p.sd-hint', icon('film'), ' Videos laufen auf den Geräten und halten an ihren Stopps an. Am besten mit Kopfhörern.') : null,
+        s.mode === 'pace' ? h('h3', 'Teamwertung') : quiz ? h('h3', 'Spielweise') : null,
+        s.mode === 'pace' ? h('div.sd-tiles', { 'data-tour': 'start.score' },
+          tile('paceScore', 'vote', icon('hand'), /*@title*/'Votum', 'Die meisten Stimmen zählen', { tip: 'Das Team stimmt gemeinsam ab: beim Quiz zählt die Mehrheit, bei Schätzfragen der Median. Antworten lassen sich zum Absprechen ändern.' }),
+          tile('paceScore', 'avg', icon('timer'), 'Durchschnitt', 'Jede:r punktet, Ø zählt', { tip: 'Alle antworten wie allein – wer schneller richtig liegt, bekommt mehr Punkte. Fürs Team zählt der Durchschnitt; weiter geht es, wenn alle geantwortet haben.' })) : null,
+        s.mode === 'pace' ? h('p.sd-hint', s.paceScore === 'avg' ? 'Jede:r antwortet selbst, schnelle richtige Antworten bringen mehr Punkte. Das Team geht gemeinsam weiter, sobald alle geantwortet haben.'
+          : 'Jedes Team stimmt gemeinsam ab und wechselt selbst zur nächsten Aufgabe. Beim Quiz zählt die Mehrheit, bei Schätzfragen der Median.') : null,
+        quiz && s.mode !== 'pace' ? h('div.sd-tiles.three', { 'data-tour': 'start.play' },
+          tile('play', 'solo', icon('trophy'), 'Einzeln', 'Jeder gegen jeden', { tip: 'Eigene Punkte, Bestenliste mit Podium' }),
+          tile('play', 'teams', icon('flag'), 'Teams', 'Der Teamdurchschnitt zählt', { tip: 'Zufällige, gleich große Teams – es zählt der Durchschnitt' }),
+          tile('play', 'class', icon('handshake'), '‹Kurs›', 'Gemeinsam Punkte sammeln', { tip: 'Für jede Aufgabe zählt der Durchschnitt der Einzelpunkte.' })) : null,
+        s.mode === 'pace' || (quiz && s.play === 'teams') ? h('div.sd-teams', { 'data-tour': 'start.teams' },
+          h('span.sd-teams-lbl', 'Teams'), // Anzahl 2–6 als Zahlen-Segment: passt auch auf schmale Handys in eine Zeile
+          h('div.seg.sd-teams-n', { role: 'group', 'aria-label': 'Anzahl Teams' }, TEAMS.slice(1).map((_, k) => k + 2).map((n) => h('button' + (s.teams === n ? '.on' : ''), { type: 'button', 'data-choice': 'teams', 'aria-pressed': String(s.teams === n), 'aria-label': `${n} Teams`, onclick: () => { s.teams = n; draw('teams'); } }, String(n)))),
+          h('div.sd-team-chips', TEAMS.slice(0, s.teams).map((t) => h('span.lt-chip', { style: { '--c': t.color } }, `${t.icon} ${t.name}`)))) : null,
+      ] },
+      { n: 2, tour: 'start.s2', title: 'Darstellung', icon: 'monitor', vals: s.world ? [
+        '3D-Abenteuer', s.layout === 'adventure' ? 'Abenteuerlevel' : 'Runde Level', s.control === 'stick' ? 'Joystick' : 'Antippen',
+        s.events && !(pace && s.paceScore === 'avg') ? 'Zufalls-Ereignisse' : null, s.secret && !pace && !asClass ? 'Geheimer Modus' : null, s.full ? 'Vollbild' : null,
+      ] : ['Klassisch', s.full ? 'Vollbild' : null], rows: [
+        h('div.sd-tiles', { 'data-tour': 'start.world' },
+          tile('world', false, icon('phone'), 'Klassisch', 'Folien mit Antwortfeldern'),
+          tile('world', true, icon('castle'), '3D-Abenteuer', 'Mit Figuren durch die Spielwelt', { beta: true })),
+        s.world && quiz ? h('p.sd-hint', icon('info'), ' ', 'Quizfragen in der Spielwelt haben mindestens 45 Sekunden Zeit, Aufgaben mit vielen Karten bis zu 110.') : null,
+        s.world && sv.w3big ? h('p.sd-hint', icon('info'), ' ', sv.w3big === 1 ? 'Eine Frage erscheint wegen der vielen Antworten als Karte über der Landschaft.' : `${sv.w3big} Fragen erscheinen wegen der vielen Antworten als Karten über der Landschaft.`) : null,
+        s.world ? h('h3', 'Levelaufbau') : null,
+        s.world ? h('div.sd-tiles', { 'data-tour': 'start.layout' },
+          tile('layout', 'round', icon('circle'), 'Runde Level', 'Bekannte Arena mit kurzen Wegen'),
+          tile('layout', 'adventure', icon('map'), 'Abenteuerlevel', 'Wechselnde Wege, Plätze und Ruinen')) : null,
+        s.world ? h('h3', 'Steuerung') : null,
+        s.world ? h('div.sd-tiles', { 'data-tour': 'start.control' },
+          tile('control', 'tap', icon('hand'), 'Antippen', 'Ziel antippen, die Figur läuft hin'),
+          tile('control', 'stick', icon('gamepad'), 'Joystick', 'Figur frei mit dem Daumen lenken')) : null,
+        ground,
+        screen,
+      ] },
+      { n: 3, tour: 'start.s3', title: 'Minispiele', icon: 'gamepad', vals: [mini === 'off' ? 'Aus' : short ? 'Erst ab 5 Quizfragen' : { random: 'Zufall', host: 'Host wählt', vote: 'Abstimmung' }[mini]], rows: [miniSetup] },
+      { n: 4, tour: 'start.s4', title: 'Antworten und Punkte', icon: 'shuffle', vals: [
+        mixable ? (s.mix ? 'Gemischt' : 'Feste Reihenfolge') : null,
+        changeable && !pace ? (s.change ? 'Änderbar' : 'Nicht änderbar') : null,
+        quiz && !user?.errorsOff && s.errors ? 'Fehlerheft' : null,
+        quiz && !s.world && s.mode !== 'self' && s.boardEach ? (asClass ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage') : null,
+      ], rows: list('start.answers', answers) },
+      { n: 5, tour: 'start.s5', title: 'Auf den Geräten', icon: 'phone', vals: [
+        slidesRow ? { none: 'Keine Folien', title: 'Folien nur mit Titel', full: 'Ganze Folien' }[slideNow] : null,
+        onlySlides ? null : live && !s.world && s.answersOnly ? 'Nur Antworten' : 'Ganze Fragen',
+        !s.world && s.hostImages ? 'Ohne Bilder' : onlySlides && !slidesRow ? 'Mit Bildern' : null,
+      ], rows: list('start.display', devices) },
+      { n: 6, tour: 'start.s6', title: 'Beitritt und Fragen', icon: 'people', vals: [
+        s.gate ? 'Einlass bei Andrang' : 'Ohne Einlass', !pace && s.qrSmall ? 'Kleiner QR-Code' : null,
+        !s.qa ? 'Keine Fragen' : pace ? 'Fragen erlaubt' : s.qaNames ? 'Fragen mit Namen' : 'Fragen ohne Namen',
+      ], rows: [h('div.sd-groups', joining, questions)] },
+    ].filter((a) => a.rows.some(Boolean));
+  }
+
+  function draw(choice) {
+    if (s.play === 'class' && !hasScoring) s.play = 'solo';
+    const open = !testing && areas().find((a) => a.n === area);
     head.replaceChildren(
-      h('div.sd-title', h('h2', 'Sitzung starten'), h('p.sd-sub', plain(sv.title || ''))),
-      h('div.sd-steps', { role: 'group', 'aria-label': 'Schritte' }, steps().map(([n, label, tour], i) =>
-        h('button.sd-step' + (step === n ? '.on' : '') + (step > n ? '.done' : ''), { type: 'button', 'data-tour': tour, 'aria-current': step === n ? 'step' : null, autofocus: step === n, disabled: n > 1 && needLevel(), onclick: () => go2(n) },
-          h('span.sd-num', step > n ? icon('check') : String(i + 1)), h('span', label)))),
-      ...(langBtn ? [langBtn] : []),
+      open ? h('button.btn.icon.sd-back', { type: 'button', 'data-tour': 'start.s0', 'data-tour-at': open.tour, title: 'Zurück zur Übersicht', 'aria-label': 'Zurück zur Übersicht', onclick: () => openArea(0) }, icon('arrowLeft')) : '',
+      h('div.sd-title', h('h2', { tabindex: -1, autofocus: true }, open ? open.title : testing ? 'Präsentation testen' : 'Sitzung starten'), h('p.sd-sub', plain(sv.title || ''))),
+      ...(langBtn && !open ? [langBtn] : []),
       tourBtn('start'),
       h('button.btn.icon.ghost.sd-x', { type: 'button', title: 'Schließen', 'aria-label': 'Schließen', onclick: () => closeDlg() }, icon('close')));
 
@@ -4248,8 +4613,6 @@ function startDialog(sv) {
       type: 'button', 'data-tour': 'start.test', disabled: needLevel(), onclick: () => { testing = true; draw(); body.scrollTop = 0; body.querySelector('.sd-tile.on')?.focus({ preventScroll: true }); }, title: 'Präsentation als Host oder Spieler ausprobieren'
     }, icon('eye'), ' Testen');
     if (testing) {
-      head.querySelector('.sd-steps').remove();
-      head.querySelector('h2').textContent = 'Präsentation testen';
       if (s.testView === 'host') langBtn?.remove(); // die Sprache gilt nur für die Teilnehmer-Seite, dieses Fenster bleibt, wie es ist
       body.replaceChildren(...(offline ? levels : []),
         h('h3', 'Ansicht'),
@@ -4265,121 +4628,18 @@ function startDialog(sv) {
         closeDlg();
         if (await LocalWork.connect()) startDialog({ ...sv, connected: true });
       } }, 'Mit Server starten'));
-    } else if (step === 1) {
-      body.replaceChildren(...levels,
-        h('h3', 'Ablauf'),
-        h('div.sd-tiles.three', { 'data-tour': 'start.mode' },
-          tile('mode', 'live', icon('zap'), 'Live', 'Du gibst das Tempo vor'),
-          tile('mode', 'self', icon('pace'), 'Eigenes Tempo', 'Alle arbeiten unabhängig'),
-          tile('mode', 'pace', icon('compass'), 'Team-Pace', 'Jedes Team bestimmt sein Tempo')),
-        s.mode !== 'live' && types.has('video') ? h('p.sd-hint', icon('film'), ' Videos laufen auf den Geräten und halten an ihren Stopps an. Am besten mit Kopfhörern.') : null,
-        h('h3', 'Darstellung'),
-        h('div.sd-tiles', { 'data-tour': 'start.world' },
-          tile('world', false, icon('phone'), 'Klassisch', 'Folien mit Antwortfeldern'),
-          tile('world', true, icon('castle'), '3D-Abenteuer', 'Mit Figuren durch die Spielwelt', { beta: true })),
-        s.world && quiz ? h('p.sd-hint', icon('info'), ' ', 'Quizfragen in der Spielwelt haben mindestens 45 Sekunden Zeit, Aufgaben mit vielen Karten bis zu 110.') : null,
-        s.world && sv.w3big ? h('p.sd-hint', icon('info'), ' ', sv.w3big === 1 ? 'Eine Frage erscheint wegen der vielen Antworten als Karte über der Landschaft.' : `${sv.w3big} Fragen erscheinen wegen der vielen Antworten als Karten über der Landschaft.`) : null,
-        nameBox);
-      const quickPlay = s.mode === 'pace' ? prefs.teams + ' Teams · ' + (prefs.paceScore === 'avg' ? 'Durchschnitt' : 'Votum')
-        : quiz && prefs.play === 'teams' ? prefs.teams + ' Teams'
-        : quiz ? (prefs.play === 'class' && coopOk() ? '‹Als Kurs›' : 'Einzeln') : '';
-      foot.replaceChildren(
-        h('div.sd-quick', { 'data-tour': 'start.quick' }, h('button.btn', { onclick: () => start(true), disabled: needLevel() }, playIcon(), ' Sofort starten'),
-          h('small', [quickPlay, s.mode === 'live' && !short && prefs.miniMode !== 'off' ? (prefs.miniMode === 'vote' ? 'Minispiele per Abstimmung' : prefs.miniMode === 'host' ? 'Minispiele nach Wahl' : 'Minispiele per Zufall') : 'Mit gespeicherten Optionen'].filter(Boolean).join(' · '))),
-        h('button.btn.primary', { onclick: () => go2(near(1)), disabled: needLevel() }, 'Weiter ', icon('arrowRight')));
-    } else if (step === 2) {
-      // Minispiele kommen immer zufällig (server.js planArcade). Hier wird nur eingestellt, wer das Spiel dann auswählt
-      const limit = count == null ? null : Math.floor(count / 5);
-      const mini = s.miniMode;
-      const setMini = (v, focus) => {
-        s.miniMode = v;
-        if (v !== 'off') lastMini = v;
-        draw();
-        body.querySelector('.sd-mini ' + focus)?.focus({ preventScroll: true });
-      };
-      const how = { random: 'QuizE lost das Spiel aus.', host: 'Es stehen vier zufällige Spiele zur Auswahl und du entscheidest.', vote: 'Es stehen vier zufällige Spiele zur Auswahl und alle stimmen 10 Sekunden lang ab.' };
-      const miniSetup = s.mode === 'live' ? h('section.sd-mini', { 'data-tour': 'start.mini' },
-        h('label.sd-mini-head', h('span', h('b', icon('gamepad'), ' Minispiele'), h('small',
-          mini === 'off' ? 'Aus: Es kommt kein Spiel von selbst. Selbst starten kannst du jederzeit eins.'
-            : short ? 'Kommen zufällig, aber erst ab 5 Quizfragen. In dieser Präsentation kommt deshalb keins von selbst.'
-            : ['Kommen zufällig, gegen Ende immer wahrscheinlicher. ', limit ? 'Höchstens ' + limit + (limit === 1 ? ' Spiel' : ' Spiele') + ' bei ' + count + ' Quizfragen.' : 'Höchstens eins je 5 Quizfragen.'])),
-          switchEl(mini !== 'off', (on) => setMini(on ? lastMini : 'off', 'input'))),
-        mini === 'off' ? null : [h('b.sd-mini-how', 'Wer wählt das Spiel aus?'),
-          seg([['random', 'Zufall'], ['host', 'Host wählt'], ['vote', 'Abstimmung']], mini, (v) => setMini(v, '.seg .on')),
-          h('small', how[mini])]) : null;
-      body.replaceChildren(...[
-        s.mode === 'pace' ? h('h3', 'Teamwertung') : quiz ? h('h3', 'Spielweise') : null,
-        s.mode === 'pace' ? h('div.sd-tiles', { 'data-tour': 'start.score' },
-          tile('paceScore', 'vote', icon('hand'), /*@title*/'Votum', 'Die meisten Stimmen zählen', { tip: 'Das Team stimmt gemeinsam ab: beim Quiz zählt die Mehrheit, bei Schätzfragen der Median. Antworten lassen sich zum Absprechen ändern.' }),
-          tile('paceScore', 'avg', icon('timer'), 'Durchschnitt', 'Jede:r punktet, Ø zählt', { tip: 'Alle antworten wie allein – wer schneller richtig liegt, bekommt mehr Punkte. Fürs Team zählt der Durchschnitt; weiter geht es, wenn alle geantwortet haben.' })) : null,
-        s.mode === 'pace' ? h('p.sd-hint', s.paceScore === 'avg' ? 'Jede:r antwortet selbst, schnelle richtige Antworten bringen mehr Punkte. Das Team geht gemeinsam weiter, sobald alle geantwortet haben.'
-          : 'Jedes Team stimmt gemeinsam ab und wechselt selbst zur nächsten Aufgabe. Beim Quiz zählt die Mehrheit, bei Schätzfragen der Median.') : null,
-        quiz && s.mode !== 'pace' ? h('div.sd-tiles.three', { 'data-tour': 'start.play' },
-          tile('play', 'solo', icon('trophy'), 'Einzeln', 'Jeder gegen jeden', { tip: 'Eigene Punkte, Bestenliste mit Podium' }),
-          tile('play', 'teams', icon('flag'), 'Teams', 'Der Teamdurchschnitt zählt', { tip: 'Zufällige, gleich große Teams – es zählt der Durchschnitt' }),
-          tile('play', 'class', icon('handshake'), '‹Kurs›', 'Gemeinsam Punkte sammeln', { tip: 'Für jede Aufgabe zählt der Durchschnitt der Einzelpunkte.' })) : null,
-        s.mode === 'pace' || (quiz && s.play === 'teams') ? h('div.sd-teams', { 'data-tour': 'start.teams' },
-          h('span.sd-teams-lbl', 'Teams'), // Anzahl 2–6 als Zahlen-Segment: passt auch auf schmale Handys in eine Zeile
-          h('div.seg.sd-teams-n', { role: 'group', 'aria-label': 'Anzahl Teams' }, TEAMS.slice(1).map((_, k) => k + 2).map((n) => h('button' + (s.teams === n ? '.on' : ''), { type: 'button', 'data-choice': 'teams', 'aria-pressed': String(s.teams === n), 'aria-label': `${n} Teams`, onclick: () => { s.teams = n; draw('teams'); } }, String(n)))),
-          h('div.sd-team-chips', TEAMS.slice(0, s.teams).map((t) => h('span.lt-chip', { style: { '--c': t.color } }, `${t.icon} ${t.name}`)))) : null,
-        s.world ? h('h3', 'Levelaufbau') : null,
-        s.world ? h('div.sd-tiles', { 'data-tour': 'start.layout' },
-          tile('layout', 'round', icon('circle'), 'Runde Level', 'Bekannte Arena mit kurzen Wegen'),
-          tile('layout', 'adventure', icon('map'), 'Abenteuerlevel', 'Wechselnde Wege, Plätze und Ruinen')) : null,
-        s.world ? h('h3', 'Steuerung') : null,
-        s.world ? h('div.sd-tiles', { 'data-tour': 'start.control' },
-          tile('control', 'tap', icon('hand'), 'Antippen', 'Ziel antippen, die Figur läuft hin'),
-          tile('control', 'stick', icon('gamepad'), 'Joystick', 'Figur frei mit dem Daumen lenken')) : null,
-        miniSetup].flat().filter(Boolean));
-      foot.replaceChildren(
-        h('button.btn', { type: 'button', onclick: () => go2(near(-1)) }, icon('arrowLeft'), ' Zurück'),
-        h('button.btn.primary', { type: 'button', onclick: () => go2(near(1)) }, 'Weiter ', icon('arrowRight')));
+    } else if (open) {
+      body.replaceChildren(...open.rows.flat().filter(Boolean));
+      foot.replaceChildren(h('button.btn.primary.sd-done', { type: 'button', onclick: () => openArea(0) }, icon('check'), ' Fertig'));
     } else {
-      const sum = h('button.sd-sum', { type: 'button', onclick: () => go2(1), title: 'Ablauf ändern' },
-        lvCounts && s.level != null ? [lvSig(s.level), ' ', LEVEL_LABELS[s.level], h('span.sd-dot', '·')] : null,
-        nameIn.value.trim() ? [icon('tag'), h('span.sd-session', nameIn.value.trim()), h('span.sd-dot', '·')] : null,
-        s.mode === 'pace' ? [icon('compass'), ' Team-Pace'] : s.mode === 'self' ? [icon('pace'), ' Eigenes Tempo'] : [icon('zap'), ' Live'], h('span.sd-dot', '·'), s.world ? (s.layout === 'adventure' ? [icon('map'), ' Abenteuerlevel'] : [icon('circle'), ' Runde Level']) : [icon('phone'), ' Klassisch'],
-        s.mode === 'pace' || (quiz && s.play === 'teams') ? [h('span.sd-dot', '·'), icon('flag'), ' ', s.teams + ' Teams'] : quiz ? [h('span.sd-dot', '·'), s.play === 'class' ? [icon('handshake'), ' ', '‹Als Kurs›'] : [icon('trophy'), ' ', 'Einzeln']] : null,
-        h('span.sd-edit', 'ändern'));
-      // „Namen bei Fragen anzeigen“ hängt an „Fragen zulassen“ (ohne Fragen gibt es nichts anzuzeigen)
-      const qaNamesRow = s.mode !== 'pace' ? opt('qaNames', icon('person'), 'Namen bei Fragen anzeigen', 'Ohne Namen bleiben Fragen anonym', { tip: 'Fragen, die die Teilnehmenden während der Sitzung an dich schicken, erscheinen in deiner Liste mit Namen. Ausgeschaltet bleiben sie anonym.' }) : null;
-      if (qaNamesRow) { qaNamesRow.hidden = !s.qa; qaNamesRow.classList.add('sd-sub-opt'); }
-      const group = (tour, title, ...items) => items.some(Boolean)
-        ? h('section.sd-group', { 'data-tour': tour }, h('h3', title), h('div.sd-opts', items)) : null;
-      const answers = group('start.answers', 'Antworten und Punkte',
-        mixable ? opt('mix', icon('shuffle'), 'Antworten mischen', s.mode === 'self' ? 'für jede:n anders' : 'zufällige Reihenfolge', { tip: 'Die Antworten von Quizfragen stehen nicht immer an derselben Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' }) : null,
-        changeable && s.mode !== 'pace' ? opt('change', icon('edit'), 'Antworten ändern erlauben', s.mode === 'self' ? 'Dafür geht es auch zurück' : 'Bis zum Ende der Abstimmung', { tip: 'Bis die Frage geschlossen wird, können alle ihre Antwort bei Abstimmungen, Skalen und Rankings anpassen. Im eigenen Tempo können sie dafür zurückgehen, sonst geht es nur vorwärts. Quizfragen sind immer endgültig.' }) : null,
-        quiz && !user?.errorsOff ? opt('errors', icon('clipboard-list'), 'Fehlerheft', 'Am Ende sehen alle ihre eigenen Fehler', { tip: 'Du siehst eine Rangliste der häufigsten Fehler und die Fehler jeder Person. Ist der Schalter aus, wird dazu nichts ausgewertet.', tour: 'start.errors' }) : null,
-        quiz && !s.world && s.mode !== 'self' ? opt('boardEach', icon('trophy'), s.play === 'class' && coopOk() ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage', 'Zwischenstand im Quiz zeigen', { tip: s.play === 'class' && coopOk() ? 'Nach der Auflösung erscheint vorne der gemeinsame Punktestand. Auf den Geräten bleibt die Auflösung stehen.' : 'Nach jeder aufgelösten Quizfrage kommt vorne die Rangliste, auf den Geräten bleibt „Richtig“ oder „Falsch“ stehen. Sie startet mit dem Stand von vorher, dann rücken alle animiert auf ihre neuen Plätze. Danach geht es mit „Weiter“ zur nächsten Frage. Auch nach einem Minispiel erscheint die Rangliste. Nach der letzten Frage kommt direkt die Siegerehrung.' }) : null,
-      );
-      // Folien live auf den Geräten: gar nicht, nur der Titel (Standard) oder ganz
-      const slideSub = { none: 'Folien laufen nur vorne, auf den Geräten erscheinen nur Fragen', title: 'Auf den Geräten steht nur der Titel', full: 'Mit Text und Bild, im selben Takt wie vorne' };
-      const slideNow = s.fullSlides ? 'full' : s.noSlides ? 'none' : 'title';
-      const slideHint = h('small', { 'aria-live': 'polite' }, slideSub[slideNow]);
-      const slidesRow = s.mode === 'live' && (!types.size || types.has('content') || types.has('video')) ? h('div.toggle-row.sd-opt.sd-slides', { title: 'Tablets zeigen Folien immer so aufgebaut wie vorne. Im eigenen Tempo sehen alle die ganze Folie.' },
-        h('span.sd-opt-t', h('span.sd-opt-ic', icon('file')), h('span', 'Folien auf den Geräten', slideHint)),
-        seg([['none', 'Keine'], ['title', 'Nur Titel'], ['full', 'Ganze Folie']], slideNow, (v) => { s.noSlides = v === 'none'; s.fullSlides = v === 'full'; slideHint.textContent = tx(slideSub[v]); })) : null;
-      const display = group('start.display', 'Anzeige',
-        slidesRow,
-        s.mode === 'live' && !s.world && (!types.size || [...types].some((t) => t !== 'content' && t !== 'video')) ? opt('answersOnly', icon('hand'), 'Nur Antworten auf den Geräten', 'Frage und Bild stehen nur vorne', { tip: 'Auf den Geräten erscheinen nur die Antwortmöglichkeiten oder das Eingabefeld. Fragetext und Bild lesen alle vorne am Beamer. Aussagen, Lückentexte und Bilder in Antworten bleiben sichtbar, weil man sie zum Antworten braucht.' }) : null,
-        !s.world && s.mode !== 'pace' ? opt('hostImages', icon('image'), 'Bilder nur beim Host zeigen', 'Handys zeigen keine Bilder', { tip: 'Bilder, Folien-Hintergründe und Antwortbilder erscheinen nur auf dem Beamer. Die Teilnehmenden sehen Text und Antwortknöpfe – so schauen alle nach vorne.' }) : null,
-        s.mode !== 'pace' && opt('qrSmall', icon('qr'), 'QR-Code klein oben links', 'Nachzügler können jederzeit beitreten', { tip: 'Der QR-Code zum Beitreten bleibt ab der ersten Folie klein in der Ecke oben links stehen. Ausblenden geht jederzeit mit dem ✕, wieder einblenden über den Code-Knopf.' }),
-      );
-      const questions = group('start.qa', 'Fragen ‹aus dem Kurs›',
-        opt('qa', icon('hand'), 'Fragen zulassen', 'Teilnehmende können dir Fragen schicken', { tip: 'An: Auf den Handys gibt es einen Knopf „Frage“, die Fragen erscheinen bei dir in einer Liste. Aus: Es können keine Fragen gestellt werden.', set: (v) => { if (qaNamesRow) qaNamesRow.hidden = !v; } }),
-        qaNamesRow);
-      const world = group('start.w3', '3D-Spielwelt',
-        s.world && !(s.mode === 'pace' && s.paceScore === 'avg') ? opt('events', icon('dices'), 'Zufalls-Ereignisse', s.mode==='pace'?'Zweite Chance':'Zweite Chance, Erdbeben, Nebel …', { tip: 'Ab und zu passiert etwas in der Landschaft – Schilde schützen. Von Hand auslösen geht immer.' }) : null,
-        s.world && s.mode !== 'pace' ? opt('secret', icon('venetian-mask'), 'Geheimer Modus', 'Andere Figuren unsichtbar', s.play === 'class' && quiz && coopOk() ? { off: true, tip: 'Beim gemeinsamen Spiel ‹als Kurs› sieht man sich gegenseitig.' } : { tip: 'Auf den Handys sieht man die anderen Figuren nicht – nur du siehst vorne, wo alle sind.' }) : null,
-      );
-      body.replaceChildren(
-        sum,
-        h('div.sd-groups', answers, display, questions, world));
-      foot.replaceChildren(
-        h('button.btn', { onclick: () => go2(near(-1)) }, icon('arrowLeft'), ' Zurück'),
-        h('button.btn.primary', { 'data-tour': 'start.go', onclick: () => start() }, playIcon(), ' Sitzung starten'));
+      body.replaceChildren(nameBox, ...levels,
+        h('h3', 'Einstellungen'),
+        h('div.sd-cards', { 'data-tour': 'start.areas' }, areas().map((a) => h('button.sd-card', { type: 'button', 'data-tour': a.tour, onclick: () => openArea(a.n) },
+          h('span.sd-ic', icon(a.icon)),
+          h('span.sd-card-t', h('b', a.title), h('span.sd-vals', a.vals.filter(Boolean).map((v) => h('span.sd-val', v)))),
+          h('span.sd-edit', 'Ändern')))));
+      foot.replaceChildren(test, h('button.btn.primary', { type: 'button', 'data-tour': 'start.go', disabled: needLevel(), onclick: () => start() }, playIcon(), ' Sitzung starten'));
     }
-    if (!testing) foot.insertBefore(test, foot.lastChild);
     if (choice) body.querySelector('[data-choice="' + choice + '"].on')?.focus({ preventScroll: true });
   }
   const box = h('div.sd.session-setup', head, body, foot);
@@ -4467,7 +4727,7 @@ function fillConverted(n, q, type) {
   if (q.image || q.optionImages) for (const k of ['credit', 'creditTitle']) if (q[k]) n[k] = q[k];
   if (q.notes) n.notes = q.notes;
   if (type !== 'content' && type !== 'video') {
-    for (const k of ['aim', 'insights']) if (q[k]) n[k] = q[k];
+    for (const k of ['aim', 'insights', 'goal']) if (q[k]) n[k] = q[k];
     const by = (t) => t === 'quiz' || t === 'choice'; // je Antwort eine; bei den übrigen Aufgaben eine freie Liste
     if (q.misconceptions && by(q.type) === by(type) && !n.tf === !q.tf) n.misconceptions = [...q.misconceptions];
     else if (q.misconceptions && !by(type)) n.misconceptions = q.misconceptions.filter(Boolean).slice(0, 1);
@@ -5464,7 +5724,7 @@ function mergeSurvey(base, local, server) {
   const byId = (arr) => new Map((arr || []).filter((q) => q && q.id).map((q) => [q.id, q]));
   const B = byId(base.questions), L = byId(local.questions), S = byId(server.questions);
   const out = {};
-  for (const k of ['title', 'theme', 'design', 'pinDefault', 'bgDefault', 'blurDefault', 'qa', 'levels', 'materials', 'outline', 'sources', 'misconceptions']) out[k] = J(local[k]) !== J(base[k]) ? local[k] : server[k];
+  for (const k of ['title', 'theme', 'design', 'pinDefault', 'bgDefault', 'blurDefault', 'qa', 'levels', 'materials', 'outline', 'sources', 'misconceptions', 'curriculum']) out[k] = J(local[k]) !== J(base[k]) ? local[k] : server[k];
   const pick = (id) => {
     const b = B.get(id), l = L.get(id), s = S.get(id);
     if (!l) return b ? null : s; // selbst gelöscht → weg; nur dort neu → übernehmen
@@ -5531,6 +5791,7 @@ async function editor(id) {
   const noTour = pupil && !window.LocalWork; // die Tutorials erklären den Editor für ‹Lehrkräfte› und den lokalen Modus, nicht den der Gruppen
   if (window.lessonStore?.readOnly(survey)) return sharedPreview(survey);
   const pi = pupil ? pupilItem(survey.id) : null; // Code und Gruppe dieser Präsentation (Schülergerät)
+  if (pi && survey.group) pi.group = survey.group;
   view(); // alte Ansicht aufräumen, bevor unten Tasten- und Einfüge-Handler registriert werden
   survey.theme = survey.theme || 'violett';
   for (const q of survey.questions || []) if (q.readTime && q.readTime < 5) q.readTime = 5; // früher gab es 3 s
@@ -5594,7 +5855,7 @@ async function editor(id) {
   let pvMode = store.get('ms:pvMode', 'beamer');
   let saveTimer = null, saving = false, dirty = false;
   const undo = [], redo = [];
-  const snap = () => JSON.stringify({ title: survey.title, theme: survey.theme, design: survey.design || null, pinDefault: survey.pinDefault || 0, bgDefault: survey.bgDefault || 0, blurDefault: survey.blurDefault || 0, qa: survey.qa, levels: !!survey.levels, materials: survey.materials || [], outline: survey.outline || [], sources: survey.sources || [], misconceptions: survey.misconceptions || [], questions: fullQ() });
+  const snap = () => JSON.stringify({ title: survey.title, theme: survey.theme, design: survey.design || null, pinDefault: survey.pinDefault || 0, bgDefault: survey.bgDefault || 0, blurDefault: survey.blurDefault || 0, qa: survey.qa, levels: !!survey.levels, materials: survey.materials || [], outline: survey.outline || [], sources: survey.sources || [], misconceptions: survey.misconceptions || [], curriculum: survey.curriculum || null, questions: fullQ() });
   let lastSnap = snap(), commitTimer = null;
 
   const saveState = h('span.save-state', survey.conflict ? 'Konflikt · auf Gerät' : survey.localOnly ? 'Auf Gerät ✓' : window.lessonStore?.offline() ? 'Offline' : 'Gespeichert ✓');
@@ -5654,13 +5915,15 @@ async function editor(id) {
     schedulePreview();
     if (redrawList) drawList(); else scheduleThumb();
   }
+  let rawItems = false; // gerade von der KI eingefügt: Bilder und Skizzen macht erst der Server daraus (app/local-org.js)
   async function save() {
     if (saving) { saveTimer = setTimeout(save, 300); return null; }
     saving = true;
     const sent = snap();
     let out = null, again = false;
     try {
-      const r = await api('/api/surveys/' + survey.id, { method: 'PUT', onlineOnly: pupil || access.shared || access.members, body: { ...survey, levels: !!survey.levels, questions: fullQ(), baseVersion: version, cid } });
+      const r = await api('/api/surveys/' + survey.id, { method: 'PUT', onlineOnly: pupil || access.shared || access.members, body: { ...survey, levels: !!survey.levels, questions: fullQ(), baseVersion: version, cid }, raw: rawItems });
+      rawItems = false;
       survey.updatedAt = r.updatedAt;
       if (r.version != null) survey.version = version = r.version;
       dirty = snap() !== sent; // zwischenzeitliche Eingaben erhalten
@@ -5709,7 +5972,7 @@ async function editor(id) {
 
   // ---- Gemeinsam bearbeiten (mehrere Geräte gleichzeitig)
   const cid = 'e' + uid() + uid(); // dieses Editor-Fenster
-  const pick = (s) => ({ title: s.title, theme: s.theme || 'violett', design: s.design || null, pinDefault: s.pinDefault || 0, bgDefault: s.bgDefault || 0, blurDefault: s.blurDefault || 0, qa: s.qa, levels: !!s.levels, materials: s.materials || [], outline: s.outline || [], sources: s.sources || [], misconceptions: s.misconceptions || [], questions: s.questions || [] });
+  const pick = (s) => ({ title: s.title, theme: s.theme || 'violett', design: s.design || null, pinDefault: s.pinDefault || 0, bgDefault: s.bgDefault || 0, blurDefault: s.blurDefault || 0, qa: s.qa, levels: !!s.levels, materials: s.materials || [], outline: s.outline || [], sources: s.sources || [], misconceptions: s.misconceptions || [], curriculum: s.curriculum || null, questions: s.questions || [] });
   let version = survey.version || 0;
   let base = JSON.parse(JSON.stringify(pick(survey))); // Server-Stand, auf dem die eigenen Änderungen beruhen
   let conflicts = 0, pulling = false, pullAgain = false;
@@ -5739,7 +6002,7 @@ async function editor(id) {
     survey.levels = !!m.levels;
     split(m.questions.map((q) => { const o = live.get(q.id); return o && JSON.stringify(o) === JSON.stringify(q) ? o : q; }));
     if (!Q().length) Q().push(blankQuestion('choice'));
-    survey.title = m.title; survey.theme = m.theme || 'violett'; survey.qa = m.qa; survey.materials = m.materials || []; survey.outline = m.outline || []; survey.sources = m.sources || []; survey.misconceptions = m.misconceptions || [];
+    survey.title = m.title; survey.theme = m.theme || 'violett'; survey.qa = m.qa; survey.materials = m.materials || []; survey.outline = m.outline || []; survey.sources = m.sources || []; survey.misconceptions = m.misconceptions || []; survey.curriculum = m.curriculum || null;
     if (m.design) survey.design = m.design; else delete survey.design;
     survey.pinDefault = m.pinDefault;
     survey.bgDefault = m.bgDefault;
@@ -5765,7 +6028,7 @@ async function editor(id) {
     } catch { /* beim nächsten Mal */ } finally { pulling = false; }
     if (pullAgain && !saving) { pullAgain = false; pullRemote(); }
   }
-  let editorName = '';
+  let editorName = '', editorNameFixed = false;
   if (pupil) store.del('ms:editorName');
   const myName = () => (pupil ? editorName || (pi && pi.group) || 'Gast' : firstName(user) || 'Ohne Namen');
   /** Zwei Buchstaben für den Kreis: Vor- und Nachname, bei Gruppen die ersten beiden Namen, sonst der Anfang des Namens */
@@ -5826,7 +6089,7 @@ async function editor(id) {
   function whoDialog() {
     modal((close) => {
       const inp = h('input.input', { value: editorName || '', maxlength: 24, placeholder: (pi && pi.group) || 'Dein Name' });
-      const done = () => { if (pupil) { editorName = inp.value.replace(/\s+/g, ' ').trim().slice(0, 24); announce(true); drawWho(); } close(); };
+      const done = () => { if (pupil && !editorNameFixed) { editorName = inp.value.replace(/\s+/g, ' ').trim().slice(0, 24); announce(true); drawWho(); } close(); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
       const row = (e, me) => {
         const i = Q().findIndex((q) => q.id === e.q), q = Q()[i], same = !me && q && e.q === curId();
@@ -5835,10 +6098,16 @@ async function editor(id) {
           h('span.who-txt', h('span.who-nm', h('b', e.name), me ? h('span.who-tag', 'Du') : same ? h('span.who-tag.same', 'Auf deiner Folie') : null),
             h('small', q ? `Folie ${slideNo(Q(), i)}` + ' · ' + itemCap(q) : 'Noch auf keiner Folie')),
           q ? h('span.who-pic', q.mini ? icon('gamepad') : thumbStage(q, { theme: survey.theme, design: survey.design || null, placeholder: true })) : null);
-        return el;
+        if (pupil || !survey.folder || !e.pupil || me) return el;
+        return h('div.who-person', el, h('button.btn.icon.person-more', { type: 'button', title: 'Optionen', 'aria-label': `${e.name}: Optionen`, 'aria-haspopup': 'menu',
+          onclick: (event) => menuAt(event.currentTarget, nameActions(e.name, [myName(), ...others.filter((x) => x.cid !== e.cid).map((x) => x.name)], async (action, name) => {
+            try { await api(`/api/surveys/${survey.id}/editor-name`, { body: { cid: e.cid, action, name } }); }
+            catch (err) { toast(err.message, 'error'); }
+          })) }, icon('ellipsis')));
       };
       const people = h('div.who-list'), count = h('span.who-count');
       whoList = () => {
+        if (editorNameFixed) { inp.value = editorName; inp.disabled = true; }
         const focus = [...people.children].indexOf(document.activeElement);
         count.textContent = others.length + 1;
         people.replaceChildren(row({ cid, name: myName(), ini: myIni(), q: curId() }, true), ...others.map((e) => row(e)),
@@ -6029,7 +6298,7 @@ async function editor(id) {
         out.push(h('div.type-sec', 'Import'));
         out.push(h('div', { 'data-tour': 'add.import', style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
           h('button.btn', { onclick: () => { close(); importSlidesDialog(); } }, icon('file'), ' PDF / Bilder als Folien'),
-          pupil ? null : h('button.btn', { onclick: () => { close(); aiDialog({ mode: 'append', slides: hasSlides(), onItems: appendItems }); } }, icon('sparkle'), ' Mit KI')));
+          pupil ? null : h('button.btn', { onclick: () => { close(); aiDialog({ mode: 'append', slides: hasSlides(), onItems: appendItems, cur: survey.curriculum }); } }, icon('sparkle'), ' Mit KI')));
       }
       keyH = (e) => { if (e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return; if (tab === 'slides' && keyMap[e.key]) { e.preventDefault(); pick(keyMap[e.key]); } };
       document.addEventListener('keydown', keyH);
@@ -6086,7 +6355,7 @@ async function editor(id) {
     if (!favs || fresh) { try { favs = await api('/api/favorites'); } catch { favs = favs || []; } }
     return favs;
   };
-  const favCopy = (q) => { const c = JSON.parse(JSON.stringify(q)); c.id = uid(); delete c.at; delete c.during; delete c.lvl; delete c.sec; delete c.srcPart; return c; };
+  const favCopy = (q) => { const c = JSON.parse(JSON.stringify(q)); c.id = uid(); delete c.at; delete c.during; delete c.lvl; delete c.sec; delete c.srcPart; delete c.goal; return c; };
   function insertFav(q) {
     const item = favCopy(q);
     placeItem(item, { during: false });
@@ -6160,7 +6429,8 @@ async function editor(id) {
   }
   /** unveränderte leere Startfrage (wird ersetzt, wenn die KI Fragen liefert) */
   const blankish = (q) => { const b = blankQuestion(q.type); return JSON.stringify({ ...b, id: 0, lvl: 0 }) === JSON.stringify({ ...q, id: 0, lvl: 0 }); };
-  async function appendItems(items, slips = []) {
+  async function appendItems(items, slips = [], cur = null) {
+    survey.curriculum = curJoin(survey.curriculum, cur, items);
     const known = survey.misconceptions || (survey.misconceptions = []);
     for (const x of slips || []) if (!known.some((y) => y.text === x.text)) known.push(x);
     items = items.filter((x) => x && typeof x === 'object').map((x) => ({ ...x, id: uid() }));
@@ -6181,8 +6451,9 @@ async function editor(id) {
     clearTimeout(saveTimer);
     dirty = true;
     while (saving) await new Promise((ok) => setTimeout(ok, 100)); // KI-Bilder (SVG, Weblinks) lädt erst der Server
+    rawItems = true;
     const r = await save();
-    if (r) { split(r.questions); if (r.misconceptions) survey.misconceptions = r.misconceptions; }
+    if (r) { split(r.questions); if (r.misconceptions) survey.misconceptions = r.misconceptions; survey.curriculum = r.curriculum || null; }
     if (r && r.warnings && r.warnings.length) imageWarnings(r.warnings);
     if (usesMath(fullQ())) loadKatex();
     sel = Math.min(at, Q().length - 1);
@@ -7053,6 +7324,7 @@ async function editor(id) {
     const kids = [
       area('Zweck der Frage', q.aim || '', { rows: 2, maxlength: 300, placeholder: 'z. B. Prüft, ob der Unterschied verstanden ist' }, (v) => put('aim', v.trim())),
       area('Was die Antworten zeigen', (q.insights || []).join('\n'), { rows: 2, maxlength: 660, placeholder: 'Ein Aspekt je Zeile, höchstens 4' }, (v) => put('insights', lines(v, 4)))];
+    if (!pupil && !window.LocalWork) kids.push(curGoalField(survey, q, () => save(), () => { drawInspector(); changed({ list: false }); }));
     const items = () => slipList().map((m) => [m.text, m.text]);
     if (q.type === 'quiz') {
       const box = h('div.did-wrong');
@@ -8192,10 +8464,11 @@ async function editor(id) {
     ];
   }
   function moreItems(btn) {
-    const own = !pupil && !access.shared;
+    const own = !pupil && !access.shared && !onDevice(); // lokale Organisation: Teilen geht nur als Datei
     const join = pupil ? null : sessionJoinItem(btn, flush), free = canKi ? kiItem(ki, drawKi) : null;
     return [
-      pupil ? null : { ic: icon('sparkle'), label: 'Mit KI ergänzen', hint: 'Folien oder Fragen entwerfen', tone: 'ai', tour: 'ed.ai', fn: () => aiDialog({ mode: 'append', slides: hasSlides(), onItems: appendItems }) },
+      pupil ? null : { ic: icon('sparkle'), label: 'Mit KI ergänzen', hint: 'Folien oder Fragen entwerfen', tone: 'ai', tour: 'ed.ai', fn: () => aiDialog({ mode: 'append', slides: hasSlides(), onItems: appendItems, cur: survey.curriculum }) },
+      pupil || window.LocalWork ? null : { ic: icon('book'), label: 'Fach und Kompetenzen', hint: curText(survey.curriculum) || 'Für Filter und Diagnose', tone: 'blue', tour: 'ed.cur', fn: () => curDialog({ title: plain(survey.title), cur: survey.curriculum, save: (c) => { survey.curriculum = c; Curriculum.link(c, fullQ()); drawInspector(); changed({ list: false }); } }) },
       own ? { ic: icon('share-2'), label: 'Teilen', hint: 'Gemeinsam bearbeiten oder Kopie', tone: 'blue', tour: 'ed.share', fn: async () => { await flush(); shareDialog({ ...survey, questions: fullQ() }); } } : null,
       (pupil && !user.local) || access.shared || survey.folder ? null : { ic: icon('download'), label: 'Als Datei sichern', hint: 'Präsentation herunterladen', tone: 'teal', tour: 'ed.export', fn: async () => {
         await flush();
@@ -8231,7 +8504,7 @@ async function editor(id) {
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); }
   });
 
-  if (typeof editorTalk === 'function' && !window.LocalWork) {
+  if (typeof editorTalk === 'function' && !window.LocalWork && !onDevice()) {
     talk = editorTalk({
       sid: () => survey.id, pupil, folder: !!survey.folder, mine: !pupil && !access.shared, team: () => !!(access.shared || access.members || others.length),
       style: () => [survey.theme, survey.design], cur: curId, ini: () => (editorName ? initials(editorName) : ''), host: () => app.querySelector('.ed2'),
@@ -8280,7 +8553,19 @@ async function editor(id) {
   // Live-Kanal: neue Versionen der anderen Geräte und wer gerade wo ist
   let reconnect = false;
   const connectEditor = () => liveStream(`/api/surveys/${survey.id}/live?cid=${cid}&name=${encodeURIComponent(myName())}&ini=${encodeURIComponent(myIni())}&q=${encodeURIComponent(curId())}`, (m) => {
-    if (m.type === 'presence') { others = (m.editors || []).filter((e) => e.cid !== cid); drawWho(); }
+    if (m.type === 'presence') {
+      const own = m.editors?.find((e) => e.cid === cid);
+      if (pupil && own?.fixed) { editorName = own.name; editorNameFixed = true; }
+      others = (m.editors || []).filter((e) => e.cid !== cid);
+      drawWho();
+    }
+    else if (m.type === 'groupName') {
+      survey.group = m.group;
+      if (pi) { pi.group = m.group; if (!editorName) announce(true); }
+      const chip = app.querySelector('.pupil-chip');
+      if (chip) chip.title = pi ? `Euer Code – damit kommt ihr wieder an diese Präsentation (${m.group})` : `Gruppe: ${m.group}`;
+      drawWho();
+    }
     else if (m.type === 'version' && m.by !== cid && m.version > version) pullRemote();
     else if (m.type === 'talk') talk?.on(m);
     else if (m.type === 'ki') { ki.aiUntil = m.aiUntil; drawKi(); } // in der Übersicht oder auf einem anderen Gerät geändert
@@ -8323,9 +8608,12 @@ async function editor(id) {
         saveState.textContent = 'Gespeichert ✓';
       }
     }
+    const boxed = (e) => { if (e.detail.id === survey.id) pullRemote(); }; // die KI hat diese Präsentation geändert
+    window.addEventListener('lesson-box', boxed);
     window.addEventListener('lesson-status', lockOffline);
     window.addEventListener('lesson-synced', synced);
     cleanup.push(() => {
+      window.removeEventListener('lesson-box', boxed);
       window.removeEventListener('lesson-status', lockOffline);
       window.removeEventListener('lesson-synced', synced);
     });
@@ -8502,7 +8790,7 @@ function previewDeck() {
 /** Stand für die Teilnehmer-Seite wie vom Server (studentState): Frage ohne Lösung/Notizen, bei Folien die Fragen dazu.
  *  full (Tablet): ganze Folie wie beim Host – sonst stünde dort wie live ohne „Ganze Folie“ nur der Titel */
 function studentPreviewState(list, i, survey, full = false) {
-  const pub = (x) => { const { correct, keptCorrect, notes, video, start, end, aim, insights, misconceptions, sign, ...rest } = publicTask(x); return rest; };
+  const pub = (x) => { const { correct, keptCorrect, notes, video, start, end, aim, insights, misconceptions, sign, goal, ...rest } = publicTask(x); return rest; };
   const q = list[i];
   const st = { role: 'student', mapsOn: LearnMaps.on, world: false, title: survey.title, theme: survey.theme, design: survey.design || null, qa: false, name: 'Max', ...(user?.answersFree ? { answersFree: true } : {}),
     ...(full ? { fullSlides: true, outline: sectionList(survey.outline, list) } : {}),
@@ -8514,7 +8802,7 @@ function studentPreviewState(list, i, survey, full = false) {
 
 // ===================================================== KI
 /** JSON aus einer KI-Antwort lesen – tolerant gegenüber Code-Blöcken, Text drumherum und LaTeX-Backslashes */
-function parseAiJson(text) {
+function aiJson(text) {
   // LaTeX in $…$: einfache Backslashes verdoppeln (sonst wird z. B. \frac zu einem Steuerzeichen)
   const fixTex = (t) => t.replace(/\$[^$"]*\$/g, (m) => m.replace(/(^|[^\\])\\(?=[A-Za-z{}(),;:!|[\]^_ ])/g, '$1\\\\'));
   const tryParse = (x) => { try { return JSON.parse(x); } catch { try { return JSON.parse(fixTex(x)); } catch { return undefined; } } };
@@ -8533,6 +8821,10 @@ function parseAiJson(text) {
     }
   }
   if (data === undefined || data === null || typeof data !== 'object') throw new Error('Kein gültiges JSON gefunden. Bitte die vollständige Antwort einfügen.');
+  return data;
+}
+function parseAiJson(text) {
+  let data = aiJson(text);
   let items = Array.isArray(data) ? data : data.questions || data.slides || data.items || data.folien || data.fragen;
   // vier Stufen auch gruppiert: { "levels": { "grundlegend": [...], "leicht": [...], ... } }
   if ((!Array.isArray(items) || !items.length) && !Array.isArray(data) && data.levels && typeof data.levels === 'object' && !Array.isArray(data.levels)) {
@@ -8659,6 +8951,26 @@ function copyButton(getText, label = 'Kopieren') {
   });
   return b;
 }
+/** Beispiel für einen Auftrag im Chat der verbundenen KI; ask = Anrede davor, z. B. „@QuizE “ */
+const chatExample = (ask, what = '') => what ? `„${ask}Erstelle mit QuizE ein Quiz oder eine Präsentation: ${what}“` : `„${ask}Erstelle mit QuizE eine Präsentation ${{ school: 'zum Satz des Pythagoras – Gymnasium Bayern, Jahrgang 9, Niveau mittel', uni: 'zur linearen Regression – Statistik, Studienbeginn, Vorlesung, Niveau mittel' }[Words.kind] || 'zum Thema Erste Hilfe.'}.“`;
+/** Neuer Chat je KI; app = woran der Name der verbundenen App zu erkennen ist */
+const AI_CHATS = [
+  { key: 'claude', name: 'Claude', url: 'https://claude.ai/new', app: /^claude(?!.*(code|cli))/i },
+  { key: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/', app: /chatgpt|openai/i },
+  { key: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', app: /gemini(?!.*cli)/i },
+];
+/** Hinweis in „Mit KI erstellen“: Ist eine KI verbunden, geht es direkt in ihrem Chat (leer, wenn keine verbunden ist) */
+function linkedHint(close, cur = null) {
+  if (!canConnectAI() || !kiLinked) return [];
+  const chats = AI_CHATS.filter((c) => kiApps.some((a) => c.app.test(a)));
+  return [h('div.ai-step.ai-linked', { 'data-tour': 'ai.linked' },
+    h('h3', icon('plug'), 'Deine KI ist verbunden'),
+    h('p', 'Wechsle in den Chat deiner KI und erstelle die Präsentation direkt dort. Das Ergebnis landet automatisch in deiner Übersicht, ganz ohne Kopieren.'),
+    h('p', h('b', 'Schreibe zum Beispiel: '), chatExample(chats.length === 1 ? AIS[chats[0].key].ask : '', curAsk(cur))),
+    chats.length ? h('div.ai-open', chats.map((c) => h('a.btn.primary', { href: c.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(close) }, `Zum Chat mit ${c.name}`, icon('arrow-up-right'))))
+      : h('p.muted', `Verbunden: ${kiApps.join(', ')}`),
+    h('p.muted', 'Kann deine KI in QuizE nichts anlegen, geht es unten mit Kopieren und Einfügen.'))];
+}
 async function connectDialog() {
   const hint = 'Für „KI verbinden“ bitte an einer erreichbaren Plattform anmelden.';
   if (!canConnectAI()) return toast(hint, 'error');
@@ -8687,8 +8999,8 @@ async function connectDialog() {
         a.open ? h('a.btn', { href: a.open, target: '_blank', rel: 'noopener noreferrer' }, a.openLabel, icon('arrow-up-right')) : null);
       example.replaceChildren(
         h('h3', h('i', '3'), 'Im Chat loslegen'),
-        h('p', `„${a.ask}Erstelle mit QuizE eine Präsentation ${{ school: 'zum Satz des Pythagoras – Gymnasium Bayern, Jahrgang 9, Niveau mittel', uni: 'zur linearen Regression – Statistik, Studienbeginn, Vorlesung, Niveau mittel' }[Words.kind] || 'zum Thema Erste Hilfe.'}.“`),
-        h('p.muted', 'Sie erscheint danach in deiner Übersicht. Vor dem Einsatz bitte prüfen.'));
+        h('p', chatExample(a.ask)),
+        h('p.muted', onDevice() ? 'Öffne danach die App innerhalb von 24 Stunden, sie holt die Präsentation auf dein Gerät. Vor dem Einsatz bitte prüfen.' : 'Sie erscheint danach in deiner Übersicht. Vor dem Einsatz bitte prüfen.'));
     }
     draw();
     const list = h('div.conn-list', { 'data-tour': 'con.list' }, h('div.spinner'));
@@ -8697,7 +9009,7 @@ async function connectDialog() {
       try {
         const r = data || await api('/api/connector');
         urlInput.value = r.url;
-        kiLinked = r.connections.length > 0;
+        setKiApps(r.connections);
         draw();
         list.replaceChildren(...(r.connections.length ? r.connections.map((c) => h('div.conn',
           h('div', h('b', c.app), h('small.muted', `verbunden am ${day(c.createdAt)}` + (c.lastUsedAt ? ` · zuletzt genutzt ${day(c.lastUsedAt)}` : ''))),
@@ -8708,6 +9020,10 @@ async function connectDialog() {
           } }, 'Trennen'))) : [h('p.muted', 'Noch keine KI verbunden.')]));
       } catch (e) { list.replaceChildren(h('p.ai-err', e.message)); }
     }
+    const codeBox = h('div', h('button.btn', { type: 'button', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      try { const r = await api('/api/local/ai-code', { body: {} }); codeBox.replaceChildren(h('b.local-code', r.code.replace(/(.{5})(?=.)/g, '$1 ')), copyButton(() => r.code)); } catch (x) { toast(x.message, 'error'); codeBox.firstChild.disabled = false; }
+    } }, 'Code anzeigen'));
     load(initial);
     return [
       h('h2', icon('plug'), ' QuizE mit deiner KI verbinden'),
@@ -8716,7 +9032,11 @@ async function connectDialog() {
       h('div.ai-pick', { 'data-tour': 'con.pick' }, h('span.muted', 'Deine KI'), seg(Object.entries(AIS).map(([k, a]) => [k, a.name]), ai, (k) => { ai = k; store.set('ms:ai', k); draw(); })),
       h('div.ai-steps',
         h('div.ai-step', { 'data-tour': 'con.url' }, h('h3', h('i', '1'), 'Adresse kopieren'), h('div.share-link', urlInput, copy)),
-        howTo, example),
+        howTo,
+        onDevice() ? h('div.ai-step', { 'data-tour': 'con.code' }, h('h3', icon('key-round'), ' Zustimmen mit Code'),
+          h('p', 'Beim Verbinden fragt dich eine QuizE-Seite im Browser um Zustimmung. Gib dort statt deines Passworts diesen Code ein. Er gilt 10 Minuten und nur einmal.'),
+          codeBox) : null,
+        example),
       h('div.ai-step.kiimg-teaser', { 'data-tour': 'con.images' }, h('h3', icon('image'), ' Eigene Bilder verwenden'),
         h('p', 'Die KI kann deine Bilder einbauen und zuschneiden. In ChatGPT einfach in den Chat laden; für Claude, Gemini und andere hier in die Bilder-Ablage legen.'),
         h('button.btn', { type: 'button', onclick: () => { close(); kiImagesDialog(); } }, 'Bilder-Ablage öffnen')),
@@ -8854,13 +9174,28 @@ const FAECHER = ['Mathematik', 'Deutsch', 'Englisch', 'Französisch', 'Latein', 
 const STUDIENFAECHER = ['Architektur', 'Betriebswirtschaftslehre', 'Biologie', 'Chemie', 'Elektrotechnik', 'Erziehungswissenschaft', 'Geographie', 'Germanistik', 'Geschichte', 'Informatik', 'Jura', 'Linguistik', 'Maschinenbau', 'Mathematik', 'Medizin', 'Philosophie', 'Physik', 'Politikwissenschaft', 'Psychologie', 'Soziale Arbeit', 'Soziologie', 'Statistik', 'Volkswirtschaftslehre'];
 let aiMeta = null;
 /** focus: { title, text } – Fehler und Fehlvorstellungen aus dem Fehlerheft, zu denen neue Aufgaben entstehen sollen */
-function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
-  const last = store.get('ai-form', {});
+function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = null } = {}) {
+  // Bekannt aus Präsentation, Fehlerheft oder offenem Ordner: Fach, Jahrgang, Land und Kompetenzen
+  if (!cur && mode === 'new') cur = Curriculum.merge(curPreset(), dashCache && lastDir ? Curriculum.ofDir(dashCache.dirs, lastDir) : null);
+  const last = { ...store.get('ai-form', {}) }, saved = { ...last };
+  if (cur) { if (cur.subject) last.fach = cur.subject; if (cur.grade) last.klasse = cur.grade; if (cur.school) last.schulart = cur.school; if (cur.region || cur.country) { last.staat = cur.country || /*@staat*/'Deutschland'; last.land = cur.region || ''; } }
+  const goalPick = (cur?.goals || []).map((g) => ({ ...g, on: true }));
   const f = { art: mode === 'append' ? (slides ? 'presentation' : 'quiz') : focus ? 'quiz' : last.art || 'presentation', niveau: last.niveau || 'mittel' };
   if (Words.kind === 'other') f.niveau = last.niveau || 'auto'; else if (f.niveau === 'auto') f.niveau = 'mittel';
   modal((close) => {
     const sel = (label, opts, value) => h('select.input', { 'aria-label': label }, h('option', { value: '' }, label), opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
-    const land = sel('Bundesland', [], last.land);
+    // Land wählen: danach richten sich die Regionen, ohne Liste ein freies Feld
+    const staat = h('select.input', { 'aria-label': 'Land' }), landBox = h('span.ai-land');
+    let land = h('select.input', { 'aria-label': 'Bundesland' });
+    const drawLand = (value) => {
+      const list = aiMeta?.regionen?.[staat.value], name = staat.value === /*@staat*/'Schweiz' ? 'Kanton' : list ? 'Bundesland' : 'Region (optional)';
+      land = list ? sel(name, list.map((x) => [x, (aiMeta.labels || {})[x] || x]), value) : h('input.input', { placeholder: name, 'aria-label': name, maxlength: 60, value: value || '' });
+      for (const ev of ['input', 'change']) land.addEventListener(ev, () => later());
+      landBox.replaceChildren(land);
+    };
+    staat.addEventListener('change', () => { drawLand(''); later(); });
+    const oberthema = h('input.input', { placeholder: 'Oberthema (optional), z. B. Bruchrechnung', 'aria-label': 'Oberthema', 'data-tour': 'ai.cur', maxlength: 120, value: cur?.topic || '' });
+    const goalBox = goalPick.length ? h('details.ai-goals', { open: goalPick.length < 9 }, h('summary', 'Kompetenzen'), goalPick.map((g) => { const c = h('input', { type: 'checkbox', checked: true, onchange: () => { g.on = c.checked; later(); } }); return h('label.check', c, h('span', g.text)); })) : null;
     const schulart = sel('Schulart (optional)', [], last.schulart);
     const klasse = sel('Jahrgangsstufe', Array.from({ length: 13 }, (_, i) => [i + 1, `Jahrgang ${i + 1}`]), last.klasse);
     // Universität: Studienphase, Veranstaltung und Studiengang statt Bundesland, Schulart und Jahrgang.
@@ -8873,7 +9208,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
     // Sprache des Materials: anfangs die Sprache der Oberfläche
     const lang = h('select.input', { 'aria-label': 'Sprache des Materials' });
     const faecher = school || uni ? h('datalist#ai-faecher', (school ? FAECHER : STUDIENFAECHER).map((x) => h('option', { value: x }))) : null;
-    const topic = h('input.input', { 'data-tour': 'ai.topic', placeholder: school ? 'Thema, z. B. Satz des Pythagoras' : uni ? 'Thema, z. B. Lineare Regression' : 'Thema, z. B. Erste Hilfe', 'aria-label': 'Thema', autofocus: true, value: focus ? focus.title : '' });
+    const topic = h('input.input', { 'data-tour': 'ai.topic', placeholder: school ? 'Thema, z. B. Satz des Pythagoras' : uni ? 'Thema, z. B. Lineare Regression' : 'Thema, z. B. Erste Hilfe', 'aria-label': 'Thema', autofocus: true, value: focus ? focus.title : goalPick.length === 1 && mode === 'new' ? goalPick[0].text : mode === 'new' && cur?.topic || '' });
     const count = h('select.input', { 'aria-label': 'Anzahl' }, [...(school || uni ? [] : [0]), 6, 8, 10, 12, 15, 20].map((n) => h('option', { value: n, selected: n === (last.anzahl ?? (school || uni ? 12 : 0)) }, n ? `${n} Elemente` : 'Umfang: Automatisch')));
     // Video-Quiz: Link statt Anzahl (die Zahl der Stopps folgt aus dem Video), das Thema ist freiwillig
     const video = h('input.input', { type: 'url', placeholder: 'Link zum Video (YouTube, Vimeo oder Videodatei)', 'aria-label': 'Link zum Video', maxlength: 500 });
@@ -8881,7 +9216,8 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
     const wishes = h('input.input', { placeholder: 'Besondere Wünsche (optional), z. B. „Alltagsbezug Fußball“', 'aria-label': 'Besondere Wünsche' });
     const fillMeta = (m) => {
       const fill = (el, list, old) => el.append(...list.map((x) => h('option', { value: x, selected: x === old }, (m.labels || {})[x] || x)));
-      fill(land, m.laender, last.land); fill(schulart, m.schularten, last.schulart); fill(phase, m.phasen, last.phase); fill(event, m.veranstaltungen, last.veranstaltung);
+      staat.replaceChildren(...m.staaten.map((x) => h('option', { value: x, selected: x === (last.staat || /*@staat*/'Deutschland') }, (m.labels || {})[x] || x)));
+      drawLand(last.land); fill(schulart, m.schularten, last.schulart); fill(phase, m.phasen, last.phase); fill(event, m.veranstaltungen, last.veranstaltung);
       lang.append(...m.sprachen.map((c) => h('option', { value: c, selected: c === (last.sprache || Lang.now) }, `Material: ${Lang.name(c, Lang.now)}`)));
     };
     if (aiMeta && aiMeta.kind === kind) fillMeta(aiMeta); else api('/api/ai/meta').then((m) => { aiMeta = { ...m, kind }; fillMeta(m); }).catch(() => {});
@@ -8897,7 +9233,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
     };
     const lvlSeg = lvlWrap;
     drawLvl();
-    const params = () => ({ ...(focus ? { diagnose: focus.text } : {}), art: f.art, niveau: f.niveau, ...(school ? { land: land.value, schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
+    const params = () => ({ ...(focus ? { diagnose: focus.text } : {}), art: f.art, niveau: f.niveau, ...(school ? { staat: staat.value, land: land.value.trim(), schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), oberthema: oberthema.value.trim(), kompetenzen: goalPick.filter((g) => g.on).map(({ id, text, note }) => ({ id, text, note })), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
     // Prompt schon beim Ausfüllen holen, damit "Kopieren" sofort klappt (Safari erlaubt das Kopieren nur direkt nach dem Klick)
     let promptText = '', version = 0, rt = null;
     const refresh = () => {
@@ -8905,7 +9241,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
       return api('/api/ai/prompt', { body: params() }).then((r) => { if (v === version) promptText = r.prompt; }).catch(() => {});
     };
     const later = () => { promptText = ''; clearTimeout(rt); rt = setTimeout(refresh, 250); };
-    for (const el of [land, schulart, klasse, phase, event, group, lang, fach, topic, video, count, wishes]) { el.addEventListener('input', later); el.addEventListener('change', later); }
+    for (const el of [oberthema, schulart, klasse, phase, event, group, lang, fach, topic, video, count, wishes]) { el.addEventListener('input', later); el.addEventListener('change', later); }
     refresh();
 
     const promptBox = h('textarea.input', { readonly: true, hidden: true, rows: 6, 'aria-label': 'Prompt' });
@@ -8913,10 +9249,10 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
     const copyBtn = h('button.btn.primary', { 'data-tour': 'ai.copy', type: 'button' }, icon('clipboard-list'), ' Prompt kopieren');
     copyBtn.addEventListener('click', async () => {
       const p = params();
-      const missing = [f.art === 'video' && !videoSource(p.video) && 'gültiger Video-Link', f.art !== 'video' && !p.thema && 'Thema', (school || uni) && !p.fach && 'Fach', school && !p.klasse && 'Jahrgangsstufe', school && !p.land && 'Bundesland', uni && !p.phase && 'Studienphase'].filter(Boolean);
+      const missing = [f.art === 'video' && !videoSource(p.video) && 'gültiger Video-Link', f.art !== 'video' && !p.thema && 'Thema', (school || uni) && !p.fach && 'Fach', school && !p.klasse && 'Jahrgangsstufe', school && !p.land && aiMeta?.regionen?.[p.staat] && land.getAttribute('aria-label'), uni && !p.phase && 'Studienphase'].filter(Boolean);
       formErr.textContent = missing.length ? `Bitte noch angeben: ${missing.join(', ')}` : '';
       if (missing.length) return;
-      store.set('ai-form', { ...last, art: f.art, niveau: f.niveau, ...(school ? { land: p.land, schulart: p.schulart, klasse: p.klasse } : { zielgruppe: p.zielgruppe, ...(uni ? { phase: p.phase, veranstaltung: p.veranstaltung } : {}) }), sprache: p.sprache, fach: p.fach, anzahl: Number(count.value) });
+      store.set('ai-form', { ...saved, art: f.art, niveau: f.niveau, ...(school ? { staat: p.staat, land: p.land, schulart: p.schulart, klasse: p.klasse } : { zielgruppe: p.zielgruppe, ...(uni ? { phase: p.phase, veranstaltung: p.veranstaltung } : {}) }), sprache: p.sprache, fach: p.fach, anzahl: Number(count.value) });
       if (!promptText) { clearTimeout(rt); await refresh(); }
       promptBox.value = promptText;
       try { await navigator.clipboard.writeText(promptText); copyBtn.replaceChildren(icon('check'), ' Kopiert'); setTimeout(() => { copyBtn.replaceChildren(icon('clipboard-list'), ' Prompt kopieren'); }, 2000); }
@@ -8948,8 +9284,12 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
       applyBtn.disabled = true;
       applyBtn.replaceChildren(icon('hourglass'), ' Wird übernommen …');
       try {
-        if (mode === 'append') { await onItems(parsed.items, parsed.data.misconceptions); close(); return; }
-        const body = { ...parsed.data };
+        // Angaben aus dem Formular gelten vor denen der KI, ihre Kompetenzen behalten unsere Erklärungen
+        const p = params(), ai = parsed.data.curriculum || {}, form = Object.entries({ subject: p.fach, topic: p.oberthema, grade: school ? p.klasse : '', country: p.staat, region: p.land, school: p.schulart }).filter(([, v]) => v);
+        const mine = goalPick.filter((g) => g.on), named = Array.isArray(ai.goals) && ai.goals.length ? ai.goals.map((g) => { const k = mine.find((x) => x.id === g?.id || Curriculum.same(x.text, g?.text ?? g)); return k ? { id: k.id, text: k.text, note: k.note } : g; }) : mine.map(({ id, text, note }) => ({ id, text, note }));
+        const curriculum = { ...ai, ...Object.fromEntries(form), goals: named };
+        if (mode === 'append') { await onItems(parsed.items, parsed.data.misconceptions, curriculum); close(); return; }
+        const body = { ...parsed.data, curriculum };
         if (!body.title) body.title = topic.value.trim() || 'KI-Entwurf';
         const s = await api('/api/surveys', { body: { ...body, dir: lastDir } });
         close();
@@ -8957,14 +9297,25 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
         go('#/edit/' + s.id);
       } catch (e) { info.textContent = e.message; info.style.color = 'var(--red)'; applyBtn.disabled = false; applyBtn.textContent = 'Übernehmen'; }
     });
+    // Verbundene KI: Hinweis auf den direkten Weg. Aus dem Fehlerheft und im Editor nicht, dort kennt der Chat die Grundlage nicht
+    const linked = h('div'), more = h('p.muted');
+    const drawLinked = () => {
+      linked.replaceChildren(...(mode === 'new' && !focus ? linkedHint(close, cur) : []));
+      more.hidden = kiLinked || !canConnectAI();
+    };
+    more.append('Noch bequemer: ', h('button.linklike', { type: 'button', onclick: () => { close(); connectDialog(); } }, 'QuizE direkt mit deiner KI verbinden'), ' – dann entfällt das Kopieren.');
+    drawLinked();
+    const known = kiApps.join();
+    loadKiLinked().then(() => { if (kiApps.join() !== known) drawLinked(); });
     return [
       h('h2', icon('sparkle'), ' Mit KI erstellen'),
+      linked,
       focus ? h('details.ai-focus', h('summary', 'Grundlage: Fehler und Fehlvorstellungen aus dem Fehlerheft, ohne Namen'), h('pre', focus.text)) : null,
       h('div.ai-steps',
         h('div.ai-step', h('h3', h('i', '1'), 'Was soll entstehen?'),
           mode === 'append' ? null : tourMark('ai.kind', seg([['presentation', 'Folien + Quiz'], ['slides', 'Nur Folien'], ['quiz', 'Nur Quiz'], ['survey', 'Nur Abstimmung'], ['video', 'Video-Quiz']], f.art, (v) => { f.art = v; drawLvl(); later(); })),
-          h('div.ai-grid', { 'data-tour': 'ai.school' }, ...(school ? [land, schulart, klasse] : uni ? [phase, event, group] : [group]), school || uni ? fach : null, faecher),
-          video, topic,
+          h('div.ai-grid', { 'data-tour': 'ai.school' }, ...(school ? [staat, landBox, schulart, klasse] : uni ? [phase, event, group] : [group]), school || uni ? fach : null, faecher),
+          video, topic, oberthema, goalBox,
           h('div.ai-grid', { 'data-tour': 'ai.level' }, h('div.ai-lvl', h('span.muted', 'Niveau'), lvlSeg), count, lang),
           lvlHint, videoHint,
           wishes, formErr, copyBtn, promptBox),
@@ -8972,10 +9323,8 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null } = {}) {
           h('p.muted', `Die Websuche muss eingeschaltet sein: Die KI recherchiert zuerst ${school ? 'Lehrplan und typische Fehler' : uni ? 'Fachquellen und typische Fehler' : 'das Thema'} (dauert 1–3 Minuten).`),
           h('p.adm-hint', '🔒 Datenschutz: Keine Namen, Noten, Fotos oder andere persönlichen Daten von ‹Schülerinnen und Schülern› in den Auftrag oder die Wünsche schreiben – der KI-Anbieter (oft in den USA) bekommt alles, was du einfügst. Bitte nur KI-Dienste nutzen, die die ‹Schule› zulässt.'),
           h('div.ai-open',
-            h('a.btn', { href: 'https://claude.ai/new', target: '_blank', rel: 'noopener noreferrer' }, 'Claude ', icon('arrow-up-right')),
-            h('a.btn', { href: 'https://chatgpt.com/', target: '_blank', rel: 'noopener noreferrer' }, 'ChatGPT ', icon('arrow-up-right')),
-            h('a.btn', { href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener noreferrer' }, 'Gemini ', icon('arrow-up-right'))),
-          canConnectAI() && h('p.muted', 'Noch bequemer: ', h('button.linklike', { type: 'button', onclick: () => { close(); connectDialog(); } }, 'QuizE direkt mit deiner KI verbinden'), ' – dann entfällt das Kopieren.')),
+            AI_CHATS.map((c) => h('a.btn', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.name + ' ', icon('arrow-up-right')))),
+          more),
         h('div.ai-step', { 'data-tour': 'ai.answer' }, h('h3', h('i', '3'), 'Antwort einfügen'), answer, info, hintBox, applyBtn,
           h('p.muted', 'Vor dem Einsatz bitte prüfen – auch eine KI macht Fehler.'))),
     ];
@@ -9026,7 +9375,7 @@ async function exportable(s) {
     if (Array.isArray(optionImages)) q.optionImages = await Promise.all(optionImages.map((x) => (x ? dataUrl(x) : '')));
     return q;
   }));
-  return { format: 'quize', version: 2, title: s.title, theme: s.theme, ...(s.design ? { design: s.design } : {}), ...(s.pinDefault ? { pinDefault: s.pinDefault } : {}), ...(s.bgDefault ? { bgDefault: s.bgDefault } : {}), ...(s.blurDefault ? { blurDefault: s.blurDefault } : {}), qa: s.qa, ...(s.levels ? { levels: true } : {}), ...((s.outline || []).length ? { outline: s.outline } : {}), ...((s.sources || []).length ? { sources: s.sources } : {}), ...((s.misconceptions || []).length ? { misconceptions: s.misconceptions } : {}), questions };
+  return { format: 'quize', version: 2, title: s.title, theme: s.theme, ...(s.design ? { design: s.design } : {}), ...(s.pinDefault ? { pinDefault: s.pinDefault } : {}), ...(s.bgDefault ? { bgDefault: s.bgDefault } : {}), ...(s.blurDefault ? { blurDefault: s.blurDefault } : {}), qa: s.qa, ...(s.levels ? { levels: true } : {}), ...((s.outline || []).length ? { outline: s.outline } : {}), ...((s.sources || []).length ? { sources: s.sources } : {}), ...((s.misconceptions || []).length ? { misconceptions: s.misconceptions } : {}), ...(s.curriculum ? { curriculum: s.curriculum } : {}), questions };
 }
 /**
  * Sicherung: alle Präsentationen der Übersicht in einer Datei (Fragen, Folien, Einstellungen, Bilder eingebettet) –
@@ -9050,14 +9399,37 @@ async function backupAll(btn) {
         const full = await api('/api/surveys/' + row.id);
         const where = row.folder ? { folder: row.folder, group: full.group || row.group, pupilCode: full.pupilCode } : row.dir ? { dir: row.dir } : {};
         const packed = window.LocalWork ? await LocalStore.pack(full, LocalStore.localBlob, true)
-          : offline ? await LocalImport.portable(full) : await exportable(full);
+          : offline || onDevice() ? await LocalImport.portable(full) : await exportable(full);
         surveys.push({ ...packed, ...where });
       } catch (e) { throw new Error('Sicherung abgebrochen bei „' + plain(row.title) + '“. ' + e.message); }
     }
-    const dirs = dl.map((d) => ({ id: d.id, name: d.name, parent: d.parent || null }));
-    const folders = fl.map((f) => ({ id: f.id, name: f.name, parent: f.parent || null, open: !!f.open }));
+    const dirs = dl.map((d) => ({ id: d.id, name: d.name, parent: d.parent || null, ...(d.curriculum ? { curriculum: d.curriculum } : {}) }));
+    const folders = fl.map((f) => ({ id: f.id, name: f.name, parent: f.parent || null, open: !!f.open, ...(f.curriculum ? { curriculum: f.curriculum } : {}) }));
     const day = new Date().toISOString().slice(0, 10);
-    await writeQuize(`QuizE-Sicherung-${day}.quize`, JSON.stringify({ format: 'quize-backup', version: 2, createdAt: new Date().toISOString(), count: surveys.length, dirs, folders, surveys }, null, 1));
+    const native = !!window.Capacitor?.Plugins?.QuizeView || (IN_APP && !!window.lessonStore);
+    // Die App reicht höchstens 25 MB je Datei weiter: Größeres in Teilen, jeder lässt sich für sich importieren
+    const parts = [[]];
+    if (native) {
+      let size = 0;
+      for (const s of surveys) {
+        const n = new Blob([JSON.stringify(s)]).size;
+        if (size && size + n > 22 * 1024 * 1024) { parts.push([]); size = 0; }
+        parts[parts.length - 1].push(s);
+        size += n;
+      }
+    } else parts[0] = surveys;
+    const write = (list, i) => writeQuize(`QuizE-Sicherung-${day}${parts.length > 1 ? '-' + (i + 1) : ''}.quize`, JSON.stringify({ format: 'quize-backup', version: 2, createdAt: new Date().toISOString(), ...(parts.length > 1 ? { part: i + 1 } : {}), count: list.length, dirs, folders, surveys: list }, null, native ? 0 : 1));
+    if (parts.length > 1) {
+      return modal((close) => [h('h2', 'Sicherung in mehreren Dateien'), h('p', 'Alles zusammen ist für eine Datei zu groß. Sichere bitte jeden Teil.'),
+        h('div.local-parts', parts.map((list, i) => h('button.btn', { type: 'button', onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          try { await write(list, i); b.classList.add('primary'); } catch (x) { toast(x.message, 'error'); }
+          b.disabled = false;
+        } }, icon('download'), ` Teil ${i + 1} von ${parts.length}`))),
+        h('div.row-between', { style: { justifyContent: 'flex-end' } }, h('button.btn', { type: 'button', onclick: close }, 'Fertig'))], { small: true });
+    }
+    await write(parts[0], 0);
     if (window.Capacitor?.Plugins?.QuizeView || (IN_APP && window.lessonStore)) return;
     const extra = [dirs.length ? nOf(dirs.length, 'Ordner', 'Ordner') : '', folders.length ? nOf(folders.length, 'Gruppenordner', 'Gruppenordner') : ''].filter(Boolean).join(', ');
     toast(`${nOf(surveys.length, 'Präsentation', 'Präsentationen')}${extra ? ' und ' + extra : ''} gesichert (ohne Ergebnisse)`, 'ok');
@@ -9317,7 +9689,7 @@ function importDialog(pick = false) {
           const parent = await ensure(d.parent);
           let x = haveDirs.find((y) => y.name === d.name && (y.parent || null) === parent);
           if (!x) {
-            try { x = await api('/api/dirs', { body: { name: d.name, parent } }); haveDirs.push(x); } catch (e) { failed.push(`Ordner „${d.name}“: ${e.message}`); }
+            try { x = await api('/api/dirs', { body: { name: d.name, parent, curriculum: d.curriculum } }); haveDirs.push(x); } catch (e) { failed.push(`Ordner „${d.name}“: ${e.message}`); }
           }
           dMap.set(old, x ? x.id : parent);
           return dMap.get(old);
@@ -9328,7 +9700,7 @@ function importDialog(pick = false) {
           let x = haveFolders.find((y) => y.name === f.name && (y.parent || null) === parent);
           if (!x) {
             try {
-              x = await api('/api/folders', { body: { name: f.name, parent } });
+              x = await api('/api/folders', { body: { name: f.name, parent, curriculum: f.curriculum } });
               if (f.open === false) await api('/api/folders/' + x.id, { method: 'PUT', body: { open: false } }); // war geschlossen → bleibt zu
               haveFolders.push(x);
             } catch (e) { failed.push(`Gruppenordner „${f.name}“: ${e.message}`); }
@@ -9459,7 +9831,7 @@ function renderPace(st, root, ctl, code, bigQr, sourcesBtn) {
   });
   const join = !ended && bigQr ? h('button.pace-join', {
     type: 'button', onclick: bigQr, 'aria-label': 'QR-Code zum Beitreten vergrößern', title: 'Zum Beitreten scannen'
-  }, qrSvg(QZ.link('/' + code), { margin: 4 }), h('b', formatCode(code))) : null;
+  }, qrSvg(joinLink(code, st.joinKey), { margin: 4 }), h('b', formatCode(code))) : null;
   const board = h('main.pace-screen', h('div.pace-panel',
     h('header', join, h('div', h('small', ended ? 'Endstand' : 'Team-Pace' + (st.paceAvg ? ' · Durchschnitt' : '') + ' · ' + online + ' online'),
       h('h1', plain(st.title)))),
@@ -9565,13 +9937,25 @@ async function present(code, deck = null) {
     if (thanks) {
       if (!thanks.contains(finalPdf)) {
         thanks.append(finalPdf);
-        if (window.LocalWork || st.gone) thanks.append(h('p.final-note', 'Nur bis zum Verlassen dieser Ansicht verfügbar.'));
+        if (onDevice() && keepDays()) thanks.append(h('p.final-note', 'Die Ergebnisse kommen gleich auf dieses Gerät. Du findest sie unter „Sitzungen“.'));
+        else if (window.LocalWork || st.gone) thanks.append(h('p.final-note', 'Nur bis zum Verlassen dieser Ansicht verfügbar.'));
       }
     } else actions.append(finalPdf);
     if (!window.LocalWork) actions.append(exportButtons(report)[1]);
   }
-  const joinUrl = QZ.link(`/${code}`);
+  let joinUrl = joinLink(code), joinK = '';
   const host = QZ.host;
+  const waiting = deck ? () => {} : waitChip((...a) => ctl(...a));
+  /** Schlüssel für die QR-Codes kommt mit dem ersten Stand */
+  function setJoinKey(k) {
+    if (!k || k === joinK) return;
+    joinK = k; joinUrl = joinLink(code, k);
+    for (const old of [joinHint.querySelector('svg'), qrFloat.querySelector('.qf-code svg')]) {
+      const svg = qrSvg(joinUrl, { ecc: 'M', margin: 1 });
+      if (old.closest('.join-hint')) svg.addEventListener('click', bigQr);
+      old.replaceWith(svg);
+    }
+  }
   const setTheme = (t) => { document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); };
   const ctl = deck ? rehearsal(deck, st => {
     P.prev = P.st;
@@ -9972,25 +10356,25 @@ async function present(code, deck = null) {
     if (st.arcade) {
       const button = ['Enter', ' '].includes(e.key) && e.target?.closest?.('button, a, .drawer, .p-bottom');
       if ((st.arcade.done || st.arcade.wait) && ['ArrowRight', 'PageDown', 'Enter', ' '].includes(e.key) && !button) { e.preventDefault(); if (!e.repeat) nav.next(); }
-      else if (/^[fF]$/.test(e.key)) toggleFs();
+      else if (/^[fF]$/.test(e.key)) Full.toggle();
       else if (/^[mM]$/.test(e.key)) toggleSound(st);
       return;
     }
     const k = e.key;
-    if ((k === ' ' || k === 'Enter') && e.target && e.target.closest && e.target.closest('.drawer, .p-bottom, .mg-break, .yt-host')) return;
+    if ((k === ' ' || k === 'Enter') && e.target && e.target.closest && e.target.closest('.drawer, .menu-pop, .person.act, .p-bottom, .mg-break, .yt-host')) return;
     if (deck && /^[lLqQpPrR]$/.test(k)) return;
     if (deck && k === 'Escape' && !st.taskBig && !drawerKind) return route();
     const mini = miniKey(st, k);
     if (mini) { e.preventDefault(); return ctl('miniPick', { qid: st.questions[st.index].id, game: mini }); }
     if (srcKey) return showSources();
-    if (st.teamPace && st.world) { if (/^[fF]$/.test(k)) toggleFs(); return; }
+    if (st.teamPace && st.world) { if (/^[fF]$/.test(k)) Full.toggle(); return; }
     // 2D-Team-Pace: kein Blättern, keine Ergebnisse/Bestenliste/Folienliste – die Teams gehen selbst weiter
     if (st.teamPace && (['ArrowRight', 'PageDown', ' ', 'Enter', 'ArrowLeft', 'PageUp', 'Backspace'].includes(k) || /^[hHlLgGiI]$/.test(k))) return;
     const curQ = st.questions[st.index];
     if (curQ && curQ.type === 'video' && P.video && (k === ' ' || /^[kK]$/.test(k))) { e.preventDefault(); P.video().player.toggle(); }
     else if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); nav.next(); }
     else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); nav.prev(); }
-    else if (/^[fF]$/.test(k)) toggleFs();
+    else if (/^[fF]$/.test(k)) Full.toggle();
     else if (/^[hH]$/.test(k)) ctl('results');
     else if (/^[lL]$/.test(k)) { if (st.hasQuiz) ctl('leaderboard'); }
     else if (/^[qQ]$/.test(k)) bigQr();
@@ -10010,10 +10394,8 @@ async function present(code, deck = null) {
     else if (k === 'Escape' && st.qaShown) ctl('qaShow', { id: st.qaShown.id });
     wake();
   });
-  function toggleFs() {
-    if (!document.fullscreenElement) (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || (() => {})).call(document.documentElement);
-    else (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  }
+
+  const fsBtn = () => Full.btn('.btn.icon.p-full', ' (F)');
 
   let drawerKind = null;
   const veil = h('div.drawer-veil', { onclick: () => closeDrawer() }); // dunkelt die Bühne hinter Fragen und Teilnehmenden ab
@@ -10080,10 +10462,9 @@ async function present(code, deck = null) {
         d.replaceChildren(head(icon('people'), ` ${ps.length}`), ...ps.map((p) => h('div.p-row', avatar(p.name, p.avatar), h('span', p.team != null && TEAMS[p.team] ? TEAMS[p.team].icon + ' ' : '', p.name, p.online ? '' : ' (offline)'),
           self ? h('span.p-step' + (p.done ? '.done' : ''), p.done ? [icon('check'), ' fertig'] : `${p.step}/${st.progress.steps}`) : null,
           st.hasQuiz ? h('b', String(p.score)) : null,
-          st.errors ? h('button.btn.icon', { type: 'button', title: 'Fehlerheft', 'aria-label': `${p.name}: Fehlerheft`, onclick: () => errDialog(code, p) }, icon('clipboard-list')) : null,
-          canMoveTeam(st) ? h('button.btn.icon', { title: 'Team wechseln', 'aria-label': `${p.name}: Team wechseln`, onclick: () => teamDialog(p, st, ctl) }, icon('flag')) : null,
           st.qaEnabled ? qaToggle(p, ctl) : null,
-          h('button.btn.icon.danger', { title: 'Entfernen', 'aria-label': `${p.name} entfernen`, onclick: () => ctl('kick', { pid: p.id }) }, icon('close')))));
+          h('button.btn.icon.person-more', { type: 'button', title: 'Optionen', 'aria-label': `${p.name}: Optionen`, 'aria-haspopup': 'menu',
+            onclick: (e) => personMenu(e.currentTarget, p, ctl, st, code) }, icon('ellipsis')))));
       } else {
         const key = JSON.stringify([st.qa, st.qaMuted, st.qaShown?.id, st.qaHere, st.qaAnon, (st.questions || []).map((q) => [q.id, q.title])]);
         if (key === slideKey || qaLeave(d, st, () => { if (d.isConnected) d._draw(); })) return; // nichts Neues: Stelle in der Liste und offenes Menü bleiben
@@ -10526,7 +10907,7 @@ async function present(code, deck = null) {
     if (isQ && !isScored(q) && q.type !== 'content' && q.type !== 'video') {
       mid.append(h('button.btn', { onclick: () => ctl('results'), title: 'Ergebnisse ein-/ausblenden (H)' }, icon(st.showResults ? 'eyeOff' : 'eye'), h('span.lbl-wide', st.showResults ? ' Verbergen' : ' Ergebnisse')));
     }
-    right.append(sourcesBtn(st), toolsBtn, moreButton(st, { lock: isQ && !isScored(q) && q.type !== 'content' && !self }));
+    right.append(sourcesBtn(st), toolsBtn, fsBtn() || '', moreButton(st, { lock: isQ && !isScored(q) && q.type !== 'content' && !self }));
     if (st.test) right.append(testEnd(st, ctl));
     bottom.replaceChildren(left, mid, right);
   }
@@ -10551,7 +10932,7 @@ async function present(code, deck = null) {
       ...(ended ? [] : !qrFloat.hidden || st.teamPace || (st.index < 0 && !st.leaderboard) ? [[icon('qr'), 'QR-Code groß (Q)', bigQr]] : [[icon('qr'), 'QR-Code klein oben links', () => setSmallQr(true)]]),
       [icon('phone'), 'Fernbedienung (R)', remoteDialog],
       [icon(audio.muted ? 'mute' : 'volume'), 'Musik & Töne (M = stumm)', () => audioPanel(more)],
-      [icon('fullscreen'), 'Vollbild (F)', toggleFs],
+      ...(Full.can() && innerWidth <= 700 ? [[icon(Full.on() ? 'fullscreen-exit' : 'fullscreen'), Full.on() ? 'Vollbild verlassen' : 'Vollbild starten', Full.toggle]] : []), // sonst eigener Knopf daneben
       ...(isQ && q.type !== 'content' && q.type !== 'video' ? [null, [icon('reset'), 'Antworten zurücksetzen', async () => { if (await confirmBox('Antworten dieser Frage löschen?', 'Zurücksetzen')) ctl('reset'); }]] : []),
       ...(ended ? [] : [null, [icon('stop'), 'Sitzung beenden', async () => { if (await confirmBox(endAsk(), 'Beenden')) ctl('end'); }, true]]),
     ]);
@@ -10571,7 +10952,7 @@ async function present(code, deck = null) {
     if (ended) showReport(st, right);
     else if (st.phase !== 'ended') right.append(toolsBtn, codeChip);
     right.prepend(sourcesBtn(st));
-    right.append(moreButton(st));
+    right.append(fsBtn() || '', moreButton(st));
     if (st.test) right.append(testEnd(st, ctl));
     bottom.replaceChildren(left, mid, right);
     root.classList.toggle('bar-pin', lobby || ended || !!st.test);
@@ -10586,9 +10967,9 @@ async function present(code, deck = null) {
       g.wait ? h('button.btn.primary', { onclick: nav.next, title: 'Countdown starten (→)' }, 'Spiel starten ', icon('play')) : null, go,
       st.index >= 0 ? h('span.slide-no', `${slideNo(st.questions, st.index)} / ${slideCount(st.questions)}`) : null);
     const right = h('div.grp', h('button.btn.icon', { title: 'Musik und Töne', 'aria-label': 'Musik und Töne', onclick: (e) => audioPanel(e.currentTarget) }, icon(audio.muted ? 'mute' : 'volume')));
-    if (deck) right.append(h('button.btn.icon', { title: 'Vollbild (F)', onclick: toggleFs }, icon('fullscreen')),
+    if (deck) right.append(Full.btn('.btn.icon', ' (F)') || '',
       h('button.btn.exit-test', { title: 'Lokalen Test beenden (Esc)', onclick: () => route() }, icon('close'), h('span.lbl-wide', ' Test beenden')));
-    else { right.append(codeChip); if (st.test) right.append(testEnd(st, ctl)); right.append(moreButton(st)); }
+    else { right.append(codeChip); if (st.test) right.append(testEnd(st, ctl)); right.append(fsBtn() || '', moreButton(st)); }
     bottom.replaceChildren(left, h('div.grp'), right);
     root.classList.remove('bar-pin');
     requestAnimationFrame(() => root.style.setProperty('--bar-h', bottom.offsetHeight + 'px'));
@@ -10636,13 +11017,13 @@ async function present(code, deck = null) {
     if (deck) {
       right.append(
         h('button.btn.icon', { title: 'Musik und Töne', onclick: e => audioPanel(e.currentTarget) }, icon(audio.muted ? 'mute' : 'volume')),
-        h('button.btn.icon', { title: 'Vollbild (F)', onclick: toggleFs }, icon('fullscreen')),
+        Full.btn('.btn.icon', ' (F)') || '',
         h('button.btn.exit-test', { title: 'Lokalen Test beenden (Esc)', onclick: () => route() }, icon('close'), h('span.lbl-wide', ' Test beenden')));
     } else if (st.phase === 'ended') showReport(st, right);
     else if (st.phase !== 'ended') right.append(toolsBtn, codeChip);
     right.prepend(sourcesBtn(st));
     if (!deck && st.test) right.append(testEnd(st, ctl));
-    if (!deck) right.append(moreButton(st));
+    if (!deck) right.append(fsBtn() || '', moreButton(st));
     if (qaPill.parentNode !== stage) stage.append(qaPill); // 2D: Fragen-Knopf unten links auf der Bühne
     bottom.replaceChildren(left, mid, right);
     // Nach dem Ende bleibt die Leiste stehen, sonst erscheint sie nur unten auf Abruf – auch im Warteraum.
@@ -10857,7 +11238,7 @@ async function present(code, deck = null) {
   if (deck) {
     cleanup.push(() => {
       ctl.destroy();
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      Full.set(false);
     });
     return ctl('goto', { index: 0 });
   }
@@ -10865,6 +11246,8 @@ async function present(code, deck = null) {
     if (st.arcadeFrame) return arena.frame(st);
     if (st.w || st.w2) { W3.players = worldMerge(W3.players, st); if (W3.world) W3.world.setPlayers(W3.players); return; }
     if (st.react) { if (P.st && P.st.index < 0 && P.st.phase === 'lobby') floatReactions(stage, st.react, audio, S.countEl); return; }
+    setJoinKey(st.joinKey);
+    waiting(st);
     syncClock(st.now);
     P.prev = P.st;
     P.st = st;
@@ -10872,7 +11255,8 @@ async function present(code, deck = null) {
     if (st.gone) { // Organisation ohne Speicherung: Dieser Stand ist der letzte
       stream.close(); holdPage();
       errKeep(`/api/sessions/${code}/errors`, st.finalErrors);
-      if (!st.game) toast('Auf dem Server ist nichts mehr gespeichert. Lade die Ergebnisse herunter, bevor du diese Ansicht verlässt.', 'ok');
+      if (!st.game && onDevice() && keepDays()) toast('Die Ergebnisse kommen gleich auf dieses Gerät. Du findest sie unter „Sitzungen“.', 'ok');
+      else if (!st.game) toast('Auf dem Server ist nichts mehr gespeichert. Lade die Ergebnisse herunter, bevor du diese Ansicht verlässt.', 'ok');
     } else if (endNext === code) { endNext = ''; ctl('end'); }
     if (navMoved(P.prev, st)) P.pend = 0; // Antwort des Servers auf Vor/Zurück ist da
     if (P.nav === st.index) P.nav = null;
@@ -10886,7 +11270,7 @@ async function present(code, deck = null) {
       if (e.status === 401 && !connT401) { connT401 = true; toast('Du bist abgemeldet – bitte neu anmelden, die Sitzung läuft weiter.', 'error'); }
     });
   }, 2);
-  cleanup.push(() => { stream.close(); clearTimeout(connT); if (connBanner) connBanner.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); });
+  cleanup.push(() => { stream.close(); clearTimeout(connT); if (connBanner) connBanner.remove(); Full.set(false); });
 }
 
 // ===================================================== Referentenansicht / Fernbedienung (auch fürs Handy)
@@ -10894,6 +11278,7 @@ async function remote(code, key) {
   const P = { st: null, nav: null, navAt: 0 };
   const ctl = makeCtl(code, key);
   const nav = makeNav(P, ctl);
+  const waiting = waitChip(ctl);
   const clock = h('span.rm-clock', '0:00');
   const nowStage = h('div.stage');
   const S = createStageController(nowStage, { ctl, live: false, joinUrl: QZ.link(`/${code}`), host: QZ.host, code });
@@ -10905,7 +11290,8 @@ async function remote(code, key) {
   const nextBtn = h('button.btn.primary', { onclick: () => nav.next() }, 'Weiter ', icon('next'));
   const prevBtn = h('button.btn', { onclick: () => nav.prev() }, icon('prev'));
   const extra = h('div.rm-extra');
-  view(h('div.remote',
+  const popSkin = h('div.pop-skin.lg-skin'); // Fenster und Menüs im Design der Präsentation (popHost)
+  view(h('div.remote', popSkin,
     h('header.rm-top', h('div', titleEl, ' · ', formatCode(code)), clock, key ? null : h('a.btn', { href: '#/present/' + code, title: 'Beamer-Ansicht auf diesem Gerät' }, icon('monitor'))),
     h('div.rm-body',
       h('div.rm-now', h('div.rm-label', 'Jetzt'), h('div.pv-frame', nowStage), stats, h('div.rm-label', icon('notes'), ' Notizen'), notes),
@@ -10974,6 +11360,8 @@ async function remote(code, key) {
   const stream = liveStream(`/api/sessions/${code}/stream${key ? '?key=' + encodeURIComponent(key) : ''}`, (st) => {
     if (st.react || st.w || st.w2 || st.arcadeFrame) return;
     if (st.gone) stream.close();
+    applyAccent(popSkin, st.theme, st.design || null);
+    waiting(st);
     syncClock(st.now);
     P.prev = P.st;
     P.st = st;
@@ -11036,6 +11424,7 @@ function deleteOwnAccount(done) {
 // Nur eine ausdrückliche Auswahl meldet ab. Escape, Zurück und ein Tipp neben
 // den Dialog lassen sowohl die Anmeldung als auch den lokalen Bestand bestehen.
 function logoutChoice(appAccount, pending) {
+  const only = onDevice();
   return new Promise(resolve => {
     modal(close => {
       const choose = value => { resolve(value); close(); };
@@ -11044,9 +11433,10 @@ function logoutChoice(appAccount, pending) {
         h('p', h('b', user.name), ' · ', QZ.host),
         h('p', appAccount ? 'Was soll mit den lokalen Präsentationen dieses Kontos passieren?'
           : 'Was soll mit allen Präsentationen unter „Auf dem Gerät“ in diesem Browser passieren?'),
-        h('p.muted', 'Wenn du sie behältst, können andere Personen auf diesem Gerät sie öffnen. Auf einem geteilten Gerät empfehlen wir, sie zu löschen.'),
-        pending ? h('p', { role: 'alert', 'data-tour': 'out.pending' }, h('b', 'Nur lokal gespeichert: ' + pending + ' ' + (pending === 1 ? 'Fassung' : 'Fassungen') + '. '), 'Beim Löschen gehen diese Änderungen verloren.') : null,
-        h('p.muted', 'Auf dem Server bleibt alles erhalten.' + (appAccount ? ' Unabhängige Gerätekopien bleiben sichtbar.' : ' Die Löschoption betrifft auch lokale Präsentationen anderer Personen in diesem Browser.')),
+        only ? h('p.muted', 'Wenn du sie behältst, sind sie nach dem nächsten Anmelden wieder da.') : h('p.muted', 'Wenn du sie behältst, können andere Personen auf diesem Gerät sie öffnen. Auf einem geteilten Gerät empfehlen wir, sie zu löschen.'),
+        only ? h('p', { role: 'alert', 'data-tour': 'out.pending' }, h('b', 'Es gibt sie nur auf diesem Gerät. '), 'Beim Löschen gehen Präsentationen und Ergebnisse endgültig verloren.')
+          : pending ? h('p', { role: 'alert', 'data-tour': 'out.pending' }, h('b', 'Nur lokal gespeichert: ' + pending + ' ' + (pending === 1 ? 'Fassung' : 'Fassungen') + '. '), 'Beim Löschen gehen diese Änderungen verloren.') : null,
+        only ? null : h('p.muted', 'Auf dem Server bleibt alles erhalten.' + (appAccount ? ' Unabhängige Gerätekopien bleiben sichtbar.' : ' Die Löschoption betrifft auch lokale Präsentationen anderer Personen in diesem Browser.')),
         h('div', { style: { display: 'grid', gap: '10px', marginTop: '18px' } },
           h('button.btn.primary.block', { type: 'button', 'data-tour': 'out.keep', onclick: () => choose('keep') }, icon('tablet'), 'Abmelden und behalten'),
           h('button.btn.danger.block', { type: 'button', 'data-tour': 'out.delete', onclick: () => choose('delete') }, icon('trash'), 'Abmelden und löschen'),
@@ -11070,7 +11460,9 @@ async function signOut(closeParent, deleteOnly = false) {
     if (!choice || user?.id !== id) return;
     const erase = choice === 'delete';
     if (erase && (deleteOnly || pending || browserData)) {
-      const question = appAccount
+      const question = appAccount && onDevice()
+        ? 'Alle Präsentationen, Ordner und Ergebnisse dieses Kontos endgültig von diesem Gerät löschen? Es gibt sie nirgendwo sonst.'
+        : appAccount
         ? 'Lokale Präsentationen dieses Kontos samt Bildern und Anhängen endgültig löschen? Nicht übertragene Änderungen gehen verloren. Auf dem Server bleibt alles erhalten.'
         : 'Alle Präsentationen, Ordner und Anhänge unter „Auf dem Gerät“ in diesem Browser endgültig löschen? Auch nicht übertragene Änderungen gehen verloren.';
       if (!await confirmBox(question, 'Abmelden und löschen') || user?.id !== id) return;
@@ -12256,7 +12648,8 @@ async function orgPanel(box, oid, opts = {}) {
       h('div.adm-who',
         h('div.adm-name', h('b', m.name, m.me ? ' (du)' : ''), m.lead ? h('span.adm-badge', 'Leitung') : null, m.admin ? h('span.adm-badge.soft', 'Admin') : null),
         h('div.muted', m.email),
-        h('small.muted', `zuletzt angemeldet ${dayDE(m.lastLoginAt)} · ${m.surveys} ${m.surveys === 1 ? 'Präsentation' : 'Präsentationen'}`)),
+        h('small.muted', `zuletzt angemeldet ${dayDE(m.lastLoginAt)} · ${m.surveys} ${m.surveys === 1 ? 'Präsentation' : 'Präsentationen'}`),
+        m.local ? h('small.org-local.' + m.local, { 'data-tour': 'org.localstate' }, icon(m.local === 'on' ? 'tablet' : 'warning'), m.local === 'on' ? ' Speichert auf dem Gerät' : m.local === 'moving' ? ` Noch nicht gesichert, Frist bis ${localDate(m.localUntil)}` : ' Noch nicht gesichert, Frist vorbei') : null),
       items && items.length ? h('button.btn.icon', { type: 'button', title: 'Aktionen für ' + m.name, 'aria-label': 'Aktionen für ' + m.name, 'aria-haspopup': 'menu', onclick: (e) => menuAt(e.currentTarget, items) }, icon('ellipsis')) : null);
   }
   /** Gast-Sitzungen dieser Organisation: Schlüssel, Grenzen und erlaubte Adressen */
@@ -12379,12 +12772,35 @@ async function orgPanel(box, oid, opts = {}) {
         try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
       } catch (x) { el.value = String(o.keep); err.textContent = x.message; }
     };
+    const setLocal = async (e) => {
+      const el = e.target, on = el.checked, n = o.members.length;
+      err.textContent = '';
+      const ask = on ? (n ? `Präsentationen und Ergebnisse von „${o.name}“ nur noch auf den Geräten speichern? Betroffen: ${nOf(n, 'Mitglied', 'Mitglieder')}. Alle haben 14 Tage, um ihre Daten mit der QuizE-App zu sichern${o.mail ? ', und bekommen dazu eine E-Mail' : ''}. Danach melden sie sich nur noch in der App an. Teilen, gemeinsames Bearbeiten, Gruppenordner, Einsammeln und Tabellen-Spiele gibt es dann nicht mehr.`
+        : `Präsentationen und Ergebnisse von „${o.name}“ nur auf den Geräten speichern? Neue Mitglieder melden sich dann nur in der QuizE-App an. Teilen, gemeinsames Bearbeiten, Gruppenordner, Einsammeln und Tabellen-Spiele gibt es nicht.`)
+        : `„${o.name}“ wieder auf dem Server speichern? Was schon auf den Geräten liegt, bleibt dort, bis die Mitglieder es in der App hochladen.`;
+      if (!await confirmBox(ask, on ? 'Umstellen' : 'Zurückstellen', { safe: true })) { el.checked = !on; return; }
+      try {
+        const r = await api('/api/orgs/' + o.id, { method: 'PUT', body: { local: on } });
+        changed(r);
+        toast((on ? 'Umgestellt.' : 'Zurückgestellt.') + (r.mailed ? ' ' + (r.mailed === 1 ? '1 Mitglied bekommt eine E-Mail.' : `${r.mailed} Mitglieder bekommen eine E-Mail.`) : ''), 'ok');
+        try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
+      } catch (x) { el.checked = !on; err.textContent = x.message; }
+    };
+    const open = o.members.filter((m) => m.local === 'moving' || m.local === 'locked').length;
     return h('div.org-net',
+      h('label.org-switch.first', { 'data-tour': 'org.local' },
+        h('input', { type: 'checkbox', name: 'orgLocal', checked: !!o.localOnly, disabled: !admin, onchange: setLocal }),
+        h('span', h('b', 'Nur auf den Geräten speichern'), h('small', 'Präsentationen und Ergebnisse liegen dann nur auf den Geräten der Mitglieder, auf dem Server bleiben die Kontodaten. Angemeldet wird nur in der QuizE-App. Sitzungen und KI funktionieren weiter: Dafür hält der Server Inhalte kurz im Arbeitsspeicher.'),
+          o.localOnly ? h('small.org-local.' + (open ? 'moving' : 'on'), open ? `${open} von ${nOf(o.members.length, 'Mitglied', 'Mitgliedern')} ${open === 1 ? 'hat' : 'haben'} noch nicht gesichert.` : 'Alle Mitglieder speichern auf ihren Geräten.') : null,
+          o.localOnly && open && !o.mail ? h('small', 'Der E-Mail-Versand ist nicht eingerichtet. Bitte sag den Mitgliedern selbst Bescheid.') : null,
+          admin ? null : h('small', 'Ändern können das nur Admins.'))),
       h('div.org-keep',
         h('label', { 'data-tour': 'org.keep' }, h('b', 'Ergebnisse speichern'), h('select.input', { name: 'orgKeep', disabled: !admin, onchange: setKeep },
           o.keepChoices.map((v, i, all) => h('option', { value: String(v), selected: v === o.keep }, (v ? keepSpan(v) : 'Nicht speichern') + (i === all.length - 1 ? ' (Standard)' : ''))))),
-        h('small', 'So lange bleiben Ergebnisse von Sitzungen und Tabellen-Spielen nach dem Ende auf dem Server. Danach werden sie automatisch gelöscht. Länger als der Standard geht nicht, den legt der Server fest.'),
-        h('small', 'Bei „Nicht speichern“ löscht der Server alles sofort beim Ende. Nur wer die Sitzung oder das Tabellen-Spiel dann offen hat, sieht die Ergebnisse noch, bis die Seite geschlossen wird. Während der Sitzung liegen die Antworten weiterhin auf dem Server.'),
+        o.localOnly ? h('small', 'So lange bleiben Ergebnisse von Sitzungen nach dem Ende auf den Geräten. Danach löscht die App sie. Länger als der Standard geht hier nicht, den legt der Server fest.')
+          : h('small', 'So lange bleiben Ergebnisse von Sitzungen und Tabellen-Spielen nach dem Ende auf dem Server. Danach werden sie automatisch gelöscht. Länger als der Standard geht nicht, den legt der Server fest.'),
+        o.localOnly ? null : h('small', 'Bei „Nicht speichern“ löscht der Server alles sofort beim Ende. Nur wer die Sitzung oder das Tabellen-Spiel dann offen hat, sieht die Ergebnisse noch, bis die Seite geschlossen wird. Während der Sitzung liegen die Antworten weiterhin auf dem Server.'),
+        o.keep ? h('small', 'In der QuizE-App kann jeder Host seine Ergebnisse auf dem eigenen Gerät länger behalten, höchstens ein Jahr. Namen von Teilnehmenden stehen nicht darin.') : null,
         admin ? null : h('small', 'Ändern können das nur Admins.')),
       h('label.org-switch', { 'data-tour': 'org.errors' },
         h('input', { type: 'checkbox', name: 'orgErrors', checked: o.errors, disabled: !admin, onchange: set }),
@@ -13447,7 +13863,7 @@ function newFolderDialog(parent = null) {
       const name = form.name.value.trim();
       if (!name) { err.textContent = 'Bitte einen Namen angeben.'; return; }
       try {
-        const f = await api('/api/folders', { body: { name, parent } });
+        const f = await api('/api/folders', { body: { name, parent, curriculum: curPreset() } });
         close();
         showQrFor = f.id;
         go('#/folder/' + f.id);
@@ -13538,6 +13954,15 @@ async function folderView(fid) {
         h('button.btn.icon.more', { 'data-tour': 'card.more', title: 'Mehr', 'aria-label': 'Weitere Aktionen', 'aria-haspopup': 'menu', onclick: (e) => menuAt(e.currentTarget, more(s)) }, icon('ellipsis'))));
   }
   const more = (s) => [
+    ...nameActions(s.group, f.surveys.filter((x) => x.id !== s.id).map((x) => x.group), async (action, name) => {
+      try {
+        const { group } = await api(`/api/folders/${fid}/groups/${s.id}`, { body: { action, name } });
+        const cached = dashCache?.surveys.find((x) => x.id === s.id);
+        if (cached) cached.group = group;
+        await load();
+      } catch (e) { toast(e.message, 'error'); }
+    }, true),
+    null,
     [icon('eye'), 'Ansehen und bearbeiten', () => go('#/edit/' + s.id)],
     ['⧉', 'Kopie in meine Präsentationen', async () => { const full = await api('/api/surveys/' + s.id); await api('/api/surveys', { body: { ...full, title: `${full.title} (${s.group})`, dir: f.parent } }); toast(`Kopie in „${f.parent ? (dl.find((x) => x.id === f.parent) || {}).name || ROOT_NAME : ROOT_NAME}“ abgelegt.`, 'ok'); }],
     [icon('trash'), 'Löschen', async () => { if (await confirmBox(`Präsentation von „${s.group}“ löschen?`)) { await api('/api/surveys/' + s.id, { method: 'DELETE' }); toast('Gelöscht'); load(); } }, true],

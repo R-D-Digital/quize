@@ -59,3 +59,11 @@
 /* Name und Bild oben braucht die Demo nicht („Demo“ steht in der Fußzeile): mehr Platz für die Aufgaben */
 #app>.s-top{display:none}
 #app>.self-nav{margin-top:8px}
+/* Fehlerheft am Ende: Inhalt und Formen aus der Plattform (.eb, .er-…), hier nur die Fläche */
+.demo-book{display:grid;gap:14px;box-sizing:border-box;width:min(100%,980px);margin:24px auto;padding:clamp(12px,2.4vw,22px);border-radius:min(var(--rr,18px),28px);background:var(--surface);color:var(--text);box-shadow:var(--shadow);text-align:left}
+.demo-book,.demo-book :is(.er-body,.er,.er-d,.er-mis,.er-slips,.eb,.eb-g>ul){grid-template-columns:minmax(0,1fr)}
+.demo-book :is(p,li,small,span){overflow-wrap:anywhere}
+.demo-book>.seg{justify-self:center}
+.demo-clean{margin:0;padding:18px 8px;text-align:center;font-weight:750}
+.demo-book .er details{min-width:0}
+.demo-book .er summary{width:auto}

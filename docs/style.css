@@ -34,6 +34,27 @@ em svg{position:absolute;width:100%;height:28%;left:0;top:96%;stroke:#ffce32;str
 @keyframes draw{from{stroke-dashoffset:730}}
 .copy p,.block>p{font-size:clamp(18px,1.48vw,21px);line-height:1.53;max-width:535px;color:#433f53}
 .actions{gap:18px;margin-top:34px;flex-wrap:wrap}
+#filme{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:570px;margin:24px auto 0 0;scroll-margin-top:110px}
+#filme button{display:flex;align-items:center;text-align:left;gap:12px;padding:8px;background:#fff;border:var(--line);border-radius:16px;box-shadow:3px 4px var(--ink);font-size:clamp(15px,1.22vw,17px);line-height:1.2}
+#filme button:is(:hover,:focus-visible){background:#fff1b8;transform:translateY(-2px)}
+#filme span{display:grid;place-items:center;position:relative;flex:0 0 36%;overflow:hidden;border-radius:9px;background:var(--ink)}
+#filme img{width:100%;height:auto;opacity:.78}
+#filme span:after{content:'';position:absolute;width:30px;height:30px;border-radius:50%;background:#ffdf60;box-shadow:0 0 0 2px var(--ink)}
+#filme span:before{content:'';position:absolute;z-index:1;border:7px solid transparent;border-left:11px solid var(--ink);translate:5px 0}
+#filme small{display:block;color:#575164;font-size:13px;font-weight:normal;margin-top:5px}
+dialog.spot{width:min(94vw,1150px,calc((100dvh - 92px)*16/9));padding:0;overflow:hidden;background:var(--ink);color:white;margin:auto}
+.spot form{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 8px 20px}
+.spot form h2{margin:0;font-size:clamp(17px,2vw,24px);letter-spacing:-.02em}
+.spot form button{order:1;width:42px;height:42px;border-radius:50%;background:white;color:var(--ink);flex:none}
+body:has(.spot[open]){overflow:hidden}
+@media(min-width:921px){.hero .intro{padding-block:52px 85px}}
+@media(max-width:920px){#filme{margin-inline:auto}}
+@media(max-width:560px){
+  #filme{gap:10px;max-width:390px}
+  #filme button{flex-direction:column;justify-content:flex-start;gap:8px;text-align:center;padding:7px 7px 10px;font-size:15px}
+  #filme span{width:100%;flex:auto;flex-grow:0}
+  #filme small{font-size:12px}
+}
 .demo{position:relative;transform:rotate(3deg);animation:pop .65s cubic-bezier(.2,.8,.4,1.26)}
 @keyframes pop{from{opacity:0;transform:rotate(-5deg) scale(.8)}}
 .card{background:white;border:3px solid;border-radius:26px;padding:5%;box-shadow:8px 9px var(--ink);position:relative}

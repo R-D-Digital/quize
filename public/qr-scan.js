@@ -88,7 +88,7 @@ function qrSessionCode(raw) {
   const parsed = QuizeQR.parseScan(raw, { dev: true });
   if (parsed.kind === 'join' && parsed.server !== QZ.origin) return { error: 'Dieser QR-Code gehört zu einer anderen Plattform.' };
   if (!['code', 'join'].includes(parsed.kind)) return { error: 'Bitte einen sechsstelligen Sitzungscode oder einen QuizE-QR-Code verwenden.' };
-  return { value: parsed.code };
+  return { value: { code: parsed.code, k: parsed.key || '' } };
 }
 /** Eigenes Fenster mit Kamera: check(Text) prüft jeden gelesenen Code, done(Wert) nach dem ersten passenden */
 function qrScanDialog(done, check = qrSessionCode) {

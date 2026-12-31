@@ -210,5 +210,14 @@ module.exports = function teamShare(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { collabOwner, sharedWith, memberCounts, accessInfo, removeSurvey, removeTeacher, join, fullName };
+  /** Offene Einladungen an tid mit ihrem Inhalt (localorgs.js) */
+  const pending = (tid) => live().filter((e) => e.to === tid && !e.accepted)
+    .map((e) => ({ id: e.id, survey: e.kind === 'copy' ? e.survey : teacher(e.from) && loadSurveys(e.from)[e.sid] })).filter((x) => x.survey);
+  /** Wer arbeitet an den Präsentationen von tid mit? → Map(sid → [Konten]) */
+  function membersOf(tid) {
+    const m = new Map();
+    for (const e of live()) if (e.kind === 'collab' && e.accepted && e.from === tid) m.set(e.sid, [...(m.get(e.sid) || []), e.to]);
+    return m;
+  }
+  return { pending, membersOf, collabOwner, sharedWith, memberCounts, accessInfo, removeSurvey, removeTeacher, join, fullName };
 };

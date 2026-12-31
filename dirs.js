@@ -10,6 +10,7 @@
  * - Ordner löschen: Unterordner, Gruppenordner und Präsentationen rücken eine Ebene höher – es geht nichts verloren.
  */
 const path = require('path');
+const Curriculum = require('./public/curriculum');
 
 const MAX_DIRS = 300;
 const MAX_DEPTH = 12;
@@ -45,7 +46,7 @@ module.exports = function dirs(app) {
     const kids = Object.values(t.dirs).filter((x) => x.parent === d);
     return 1 + (kids.length ? Math.max(...kids.map((k) => height(t, k.id))) : 0);
   }
-  const info = (d) => ({ id: d.id, name: d.name, parent: d.parent || null, createdAt: d.createdAt });
+  const info = (d) => ({ id: d.id, name: d.name, parent: d.parent || null, createdAt: d.createdAt, ...(d.curriculum ? { curriculum: d.curriculum } : {}) });
 
   /** Gibt es den Ordner (für Gruppenordner und neue Präsentationen)? */
   const has = (tid, d) => !!target(of(loadAll(), tid), d);
@@ -85,7 +86,8 @@ module.exports = function dirs(app) {
     if (parent === undefined) return send(res, 404, { error: 'Den übergeordneten Ordner gibt es nicht (mehr).' });
     if (Object.keys(t.dirs).length >= MAX_DIRS) return send(res, 400, { error: `Höchstens ${MAX_DIRS} Ordner.` });
     if (depth(t, parent) >= MAX_DEPTH) return send(res, 400, { error: `Höchstens ${MAX_DEPTH} Ebenen.` });
-    const d = { id: id(6), name, parent, createdAt: Date.now() };
+    const cur = Curriculum.clean(body.curriculum); // Fach, Klasse, Kompetenzen (public/curriculum.js)
+    const d = { id: id(6), name, parent, createdAt: Date.now(), ...(cur ? { curriculum: cur } : {}) };
     t.dirs[d.id] = d;
     save(all);
     send(res, 200, info(d));
@@ -96,9 +98,33 @@ module.exports = function dirs(app) {
     const d = t.dirs[params.id];
     if (!d) return send(res, 404, { error: 'Ordner nicht gefunden' });
     if (body.name != null) { const n = str(body.name, 60); if (!n) return send(res, 400, { error: 'Bitte einen Namen angeben.' }); d.name = n; }
+    if (body.curriculum !== undefined) { const cur = Curriculum.clean(body.curriculum); if (cur) d.curriculum = cur; else delete d.curriculum; }
     save(all);
     send(res, 200, info(d));
   }));
+  /** Struktur Fach > Stufe > Oberthema anlegen oder ergänzen (Curriculum.plan) → { base, path, made, topics } */
+  function structure(tid, c, topics, gradeName, root = null) {
+    const all = loadAll(), t = of(all, tid), list = Array.isArray(topics) ? topics.slice(0, 60) : [];
+    const P = Curriculum.plan(Object.values(t.dirs), c, list, str(gradeName, 60), target(t, root));
+    const fail = (error) => { throw Object.assign(new Error(error), { status: 400 }); };
+    if (!P) fail('Bitte ein Fach angeben.');
+    if (Object.keys(t.dirs).length + P.add.length > MAX_DIRS) fail(`Höchstens ${MAX_DIRS} Ordner.`);
+    const ids = new Map(P.add.map((d) => [d.id, id(6)])), real = (x) => ids.get(x) || x;
+    for (const d of P.add) t.dirs[real(d.id)] = { id: real(d.id), name: d.name, parent: d.parent ? real(d.parent) : null, createdAt: Date.now(), ...(d.curriculum ? { curriculum: d.curriculum } : {}) };
+    if (P.add.some((d) => depth(t, real(d.id)) > MAX_DEPTH)) { for (const d of P.add) delete t.dirs[real(d.id)]; fail(`Höchstens ${MAX_DEPTH} Ebenen.`); }
+    for (const d of P.set) t.dirs[d.id].curriculum = d.curriculum;
+    if (P.add.length || P.set.length) save(all);
+    const names = [];
+    for (let d = t.dirs[real(P.base.id)]; d && names.length < 50; d = t.dirs[d.parent]) names.unshift(d.name);
+    return { base: real(P.base.id), path: names, made: P.add.length, topics: P.topics.map((x) => ({ id: real(x.dir.id), name: x.dir.name, made: x.made, goals: x.goals })) };
+  }
+  route('POST', '/api/dirs/structure', auth((req, res, { teacher, body }) => {
+    let r;
+    try { r = structure(teacher.id, body.curriculum, body.topics, body.gradeName, body.root); } catch (e) { if (e.status) return send(res, e.status, { error: e.message }); throw e; }
+    send(res, 200, r);
+  }));
+  /** Passender vorhandener Ordner für neues Material der KI, sonst null */
+  const fitting = (tid, c) => Curriculum.place(Object.values(of(loadAll(), tid).dirs), c)?.id || null;
   // Löschen: Inhalt rückt eine Ebene höher
   route('DELETE', '/api/dirs/:id', auth((req, res, { teacher, params }) => {
     const all = loadAll();
@@ -137,5 +163,9 @@ module.exports = function dirs(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { has, places, place, unplace, removeTeacher };
+  /** Fach, Klasse und Kompetenzen eines Ordners samt allem, was er von oben erbt */
+  const curriculum = (tid, d) => Curriculum.ofDir(Object.values(of(loadAll(), tid).dirs), d);
+  /** Ganze Ordnung eines Kontos (localorgs.js) */
+  const dump = (tid) => ({ dirs: Object.values(of(loadAll(), tid).dirs).map(info), map: places(tid) });
+  return { has, structure, fitting, curriculum, places, place, unplace, removeTeacher, dump };
 };

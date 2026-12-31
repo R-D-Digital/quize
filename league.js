@@ -23,6 +23,7 @@
  *   aber nur, solange die Frage offen ist. Eine Uhrzeit gibt es nicht. Sehen dürfen es nur die Person selbst und der Host. Ausschalten löscht alles.
  */
 const path = require('path');
+const Curriculum = require('./public/curriculum');
 
 const MAX_MIN = 30 * 24 * 60; // höchstens 30 Tage
 const KEEP_MS = 2 * 24 * 3600e3; // Tabellen und Bestwerte nach dem Ende, wenn die Frist noch nicht am Spiel steht; sonst app.keepMs (je Organisation, orgs.js)
@@ -34,7 +35,7 @@ const FEED = 100;
 const NO_LEVEL = -1; // Quizze ohne Stufen: eine einzige Tabelle
 
 module.exports = function league(app) {
-  const { route, auth, send, str, int, id, safeEqual, limited, sseOpen, sseSend, sseAll, scored, errorBook, LEVEL_NAMES } = app;
+  const { codes, joinKey, route, auth, send, str, int, id, safeEqual, limited, sseOpen, sseSend, sseAll, scored, errorBook, LEVEL_NAMES } = app;
   const FILE = path.join(app.DATA, 'leagues.json');
   const ENDED = path.join(app.DATA, 'leagues-ended.json'); // eigene Datei, damit laufende Spiele nicht jedes Mal alte mitschreiben
   const leagues = new Map(); // code -> Tabellen-Spiel
@@ -156,6 +157,19 @@ module.exports = function league(app) {
     return errorBook.sourced(P ? errorBook.slipsOne(qs.map((x) => x.q), wrong(P)) : errorBook.slipsAll(qs.map((x) => x.q), [...L.players.values()].map(wrong), activeIn(L)), L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey)));
   }
 
+  /** Kompetenzen über alle Quizze: Beantwortet ist, was gespielt wurde, richtig, was nicht (mehr) offen ist */
+  function goalsOfLeague(L, P) {
+    const qs = L.surveys.flatMap((v) => L.tiers.filter((lv) => v.versions[lv]).flatMap((lv) => errorBook.numbered(v.versions[lv].survey.questions).map(({ q }) => ({ sid: v.sid, lv, q, t: errorBook.goalText(v.versions[lv].survey, q) })))).filter((x) => x.t);
+    const of = (p) => qs.flatMap(({ sid, lv, q, t }) => { const e = p.err?.[tkey(sid, lv)]?.[q.id]; return e || p.best?.[sid]?.[lv] ? [[t, !(e && e[1])]] : []; });
+    return P ? errorBook.goalsOne(of(P)) : errorBook.goalsAll([...L.players.values()].map(of));
+  }
+  /** Angaben, die für alle Quizze gleich sind (für neue Aufgaben aus dem Fehlerheft) */
+  function curriculumOf(L) {
+    const list = L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey.curriculum || {})), first = list[0] || {}, out = {};
+    for (const k of Object.keys(first)) if (k !== 'goals' && list.every((c) => c[k] === first[k])) out[k] = first[k];
+    return Object.keys(out).length ? { curriculum: Curriculum.clean({ ...out, goals: list.flatMap((c) => c.goals || []) }) } : {};
+  }
+
   // ------------------------------------------------------------ Wertung
   /** Anteil, mit dem Punkte der Stufe lv in der Tabelle tier zählen: je Stufe Abstand die Hälfte; Höheres zählt nie */
   const weight = (lv, tier) => (lv > tier ? 0 : 0.5 ** (tier - lv));
@@ -214,6 +228,7 @@ module.exports = function league(app) {
       errors: !!L.errors, ...(app.errorsOff(L.teacherId) ? { errorsOff: true } : {}),
       keepDays: app.keepMs(L.teacherId) / 864e5,
       feed: L.feed,
+      ...(leagues.has(L.code) ? { joinKey: joinKey(L.code) } : {}), ...(gate.room(L) ? { waitRoom: gate.room(L) } : {}),
     };
   }
 
@@ -350,6 +365,7 @@ module.exports = function league(app) {
   /** Ende (Zeit abgelaufen oder von Hand): fertig bearbeitete Durchläufe zählen noch, angefangene verfallen */
   function endLeague(L, at = Date.now()) {
     if (!isOpen(L)) return;
+    if (ready) gate.close(L); // beim Wiederherstellen wartet noch niemand
     for (const P of L.players.values()) {
       const t = trackOf(L, P);
       if (t && t.participants.has(P.id) && tally(t, P.id).done) finish(L, P, t);
@@ -386,7 +402,7 @@ module.exports = function league(app) {
   // ------------------------------------------------------------ Speichern (übersteht Neustarts, läuft ggf. tagelang)
   function serialize(L) {
     return {
-      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.maps ? { maps: true } : {}), ...(L.errors ? { errors: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, ...(isOpen(L) ? {} : { keep: keepUntil(L) }), rev: L.rev || 0,
+      code: L.code, teacherId: L.teacherId, title: L.title, theme: L.theme, design: L.design || null, dir: L.dir || null, ...(L.lang ? { lang: L.lang } : {}), ...(L.shuffle === false ? { shuffle: false } : {}), ...(L.noGate ? { noGate: true } : {}), ...(L.full ? { full: true } : {}), ...(L.maps ? { maps: true } : {}), ...(L.errors ? { errors: true } : {}), createdAt: L.createdAt, endsAt: L.endsAt, phase: L.phase, endedAt: L.endedAt || 0, ...(isOpen(L) ? {} : { keep: keepUntil(L) }), rev: L.rev || 0,
       tiers: L.tiers, surveys: L.surveys, evSeq: L.evSeq, feed: L.feed, lastActivity: L.lastActivity,
       players: [...L.players.values()],
       tracks: [...L.tracks.values()].filter((t) => t.participants.size).map((t) => ({ key: t.lgKey, parts: [...t.participants.values()], answers: [...t.answers].map(([qid, m]) => [qid, [...m]]) })),
@@ -456,11 +472,13 @@ module.exports = function league(app) {
     }
     if (++tick % 5 === 0) for (const L of leagues.values()) {
       for (const r of L.teacherClients) r.write(PING);
+      for (const r of gate.clients(L)) r.write(PING);
       for (const set of L.studentClients.values()) for (const r of set) r.write(PING);
     }
     if (changed) save();
   }, 5e3).unref();
   function drop(L) {
+    gate.close(L);
     for (const r of L.teacherClients) r.end();
     for (const set of L.studentClients.values()) for (const r of set) { sseSend(r, { role: 'student', kicked: true, gone: true }); r.end(); }
     for (const t of L.tracks.values()) app.clearSelfTimers(t);
@@ -523,7 +541,7 @@ module.exports = function league(app) {
     if (!tiers.length) return send(res, 400, { error: 'In den gewählten Stufen gibt es keine Quizfragen.' });
     const now = Date.now();
     const L = {
-      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}), ...(body.maps === true && app.mapsOn() ? { maps: true } : {}), ...(body.errors === true && !app.errorsOff(teacher.id) ? { errors: true } : {}),
+      code: app.newCode(), teacherId: teacher.id, title: str(body.title, 80) || 'Tabellen-Spiel', ...styleOf(body, list[0]), dir: str(body.dir, 24) || null, ...(app.knownLang(body.lang) ? { lang: body.lang } : {}), ...(body.shuffle === false ? { shuffle: false } : {}), ...(body.gate === false ? { noGate: true } : {}), ...(body.full === true ? { full: true } : {}), ...(body.maps === true && app.mapsOn() ? { maps: true } : {}), ...(body.errors === true && !app.errorsOff(teacher.id) ? { errors: true } : {}),
       createdAt: now, endsAt: now + minutes * 60e3, phase: 'open', endedAt: 0, tiers, surveys, players: new Map(), tracks: new Map(),
       teacherClients: new Set(), studentClients: new Map(), feed: [], evSeq: 0, lastActivity: now, dirty: true,
     };
@@ -541,6 +559,7 @@ module.exports = function league(app) {
     if (!L) return send(res, teacher ? 404 : 401, { error: teacher ? 'Tabellen-Spiel nicht gefunden' : 'Bitte anmelden.' });
     sseOpen(res);
     L.teacherClients.add(res);
+    codes.trust(app.clientIp(req), L.code);
     sseSend(res, teacherState(L));
     req.on('close', () => L.teacherClients.delete(res));
   });
@@ -551,11 +570,17 @@ module.exports = function league(app) {
     const P = pid ? L.players.get(pid) : null;
     send(res, 200, !L.errors || (pid && !P) ? { list: [], slips: [] } : hostErrors(L, P));
   }));
-  const hostErrors = (L, P = null) => ({ ...(P ? {} : { all: activeIn(L) }), list: P ? errsOf(L, P, { solved: true, host: true }) : errsAll(L), slips: slipsOf(L, P) });
+  const hostErrors = (L, P = null) => ({ ...(P ? {} : { all: activeIn(L), ...curriculumOf(L) }), goals: goalsOfLeague(L, P), list: P ? errsOf(L, P, { solved: true, host: true }) : errsAll(L), slips: slipsOf(L, P) });
   route('POST', '/api/leagues/:code/control', auth((req, res, { teacher, params, body }) => {
     const L = mine(teacher, params.code);
     if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
     switch (body.action) {
+      case 'admit':
+      case 'refuse': { // Warteraum (joinguard.js)
+        const n = gate[body.action](L, str(body.pid, 40));
+        if (!n && body.action === 'admit' && L.players.size >= MAX_PLAYERS) return send(res, 409, { error: 'Das Spiel ist voll.' });
+        return send(res, 200, { ok: true, n });
+      }
       case 'end': endLeague(L); break;
       case 'style': {
         Object.assign(L, styleOf(body, L));
@@ -580,6 +605,21 @@ module.exports = function league(app) {
         const now = Date.now();
         if (!isOpen(L)) { if (m <= 0) return send(res, 400, { error: 'Bitte eine Dauer angeben.' }); L.phase = 'open'; L.endedAt = 0; L.keep = 0; L.rev = (L.rev || 0) + 1; L.endsAt = now + m * 60e3; }
         else L.endsAt = Math.min(L.createdAt + MAX_MIN * 60e3, Math.max(now + 60e3, L.endsAt + m * 60e3));
+        pushTeacher(L);
+        pushStudents(L);
+        break;
+      }
+      case 'neutralName':
+      case 'rename': {
+        const P = L.players.get(str(body.pid, 40));
+        if (!P) return send(res, 404, { error: 'Diese Person ist nicht mehr im Spiel.' });
+        const { name, status, error } = app.playerName(L.players, P, body);
+        if (error) return send(res, status, { error });
+        P.name = name;
+        if (P.last) P.last.name = name;
+        for (const e of L.feed) if (e.pid === P.id) e.name = name;
+        const participant = trackOf(L, P)?.participants.get(P.id);
+        if (participant) participant.name = name;
         pushTeacher(L);
         pushStudents(L);
         break;
@@ -613,6 +653,33 @@ module.exports = function league(app) {
 
   // ------------------------------------------------------------ Spieler (dieselben Adressen wie bei Sitzungen, server.js leitet weiter)
   const player = (L, pid, token) => { const P = L && L.players.get(String(pid || '')); return P && safeEqual(P.token, String(token || '')) ? P : null; };
+  const waiter = (L, pid, token) => (L ? gate.find(L, pid, (P) => safeEqual(P.token, String(token || ''))) : null);
+  const freeName = (L, base, waiting = true) => {
+    const taken = new Set([...[...L.players.values()].map((p) => p.name), ...(waiting ? gate.names(L) : [])].map((x) => x.toLowerCase()));
+    let name = base, n = 2;
+    while (taken.has(name.toLowerCase())) name = `${base.slice(0, 17)} ${n++}`;
+    return name;
+  };
+  const gate = app.joinGate({
+    enter(L, P, clients) {
+      P.name = freeName(L, P.name, false);
+      L.players.set(P.id, P);
+      if (clients.size) { L.studentClients.set(P.id, clients); sseAll(clients, studentState(L, P)); }
+      pushTeacher(L);
+    },
+    pull(L, pid) {
+      const P = L.players.get(pid);
+      if (!P || P.cur || P.last || Object.keys(P.best).length) return null;
+      const clients = L.studentClients.get(pid) || new Set();
+      L.players.delete(pid); L.studentClients.delete(pid);
+      pushTeacher(L);
+      return { p: P, clients };
+    },
+    full: (L) => L.players.size >= MAX_PLAYERS,
+    wait: (L, P, clients) => sseAll(clients, app.waitState(L, P)),
+    bye: app.byeClients,
+    changed: (L) => pushTeacher(L),
+  });
   /** Platz und Punkte für die Rückkehr-Karte auf dem Gerät */
   function standOf(L, P) {
     const tb = P.tier == null ? null : tables(L).find((x) => x.lv === P.tier), me = tb && tb.rows.find((r) => r.id === P.id);
@@ -620,10 +687,10 @@ module.exports = function league(app) {
   }
   function peek(req, res, { params, query, more }) {
     const L = leagues.get(params.code);
-    const P = player(L, query.get('pid'), query.get('token'));
+    const P = player(L, query.get('pid'), query.get('token')) || waiter(L, query.get('pid'), query.get('token'));
     if (!isOpen(L) && !P) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
     // ein beendetes Spiel bleibt für Mitspielende sichtbar (Endstand), ended nur für die anderen
-    send(res, 200, { front: app.playerInfo(true), title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), keepDays: app.keepMs(L.teacherId) / 864e5, now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
+    send(res, 200, { front: app.playerInfo(true), title: L.title, lang: app.codeLang(params.code), ...(app.knownLang(L.lang) ? { langFixed: true } : {}), ended: !isOpen(L) && !P, league: true, ...(L.full ? { full: true } : {}), teams: false, world: false, member: !!P, name: P?.name, endsAt: L.endsAt, ...(P ? { over: !isOpen(L), keepUntil: keepUntil(L), keepDays: app.keepMs(L.teacherId) / 864e5, now: Date.now(), theme: L.theme, design: L.design || null, maps: mapsOf(L), avatar: P.avatar || null, stand: standOf(L, P) } : {}), ...more });
   }
   function join(req, res, { params, body }) {
     const L = leagues.get(params.code);
@@ -631,26 +698,31 @@ module.exports = function league(app) {
     if (L.players.size >= MAX_PLAYERS) return send(res, 400, { error: 'Das Spiel ist voll.' });
     let name = str(body.name, 20);
     if (!name) return send(res, 400, { error: 'Bitte einen Spitznamen eingeben.' });
-    const taken = new Set([...L.players.values()].map((p) => p.name.toLowerCase()));
-    let n = 2;
-    const base = name;
-    while (taken.has(name.toLowerCase())) name = `${base.slice(0, 17)} ${n++}`;
+    name = freeName(L, name);
     const P = { id: id(6), token: id(16), name, joinedAt: Date.now(), tier: null, best: {}, cur: null, last: null };
     if (body.avatar && typeof body.avatar === 'object') P.avatar = app.avatarOf(body.avatar);
-    L.players.set(P.id, P);
-    pushTeacher(L);
+    const how = gate.arrive(L, P);
+    if (how === 'full') return send(res, 400, { error: 'Das Spiel ist voll.' });
+    codes.trust(app.clientIp(req), L.code);
+    if (how === 'in') { L.players.set(P.id, P); pushTeacher(L); }
     send(res, 200, { pid: P.id, token: P.token, name: P.name });
   }
   function stream(req, res, { params, query }) {
     const L = leagues.get(params.code);
-    const P = player(L, query.get('pid'), query.get('token'));
+    const waits = waiter(L, query.get('pid'), query.get('token'));
+    const P = waits || player(L, query.get('pid'), query.get('token'));
     if (!P) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
     sseOpen(res, true);
-    if (!L.studentClients.has(P.id)) L.studentClients.set(P.id, new Set());
-    L.studentClients.get(P.id).add(res);
-    sseSend(res, studentState(L, P));
-    pushTeacher(L);
+    if (waits) gate.link(L, P.id, res); // lässt gleich ein oder zeigt die Warteansicht
+    else {
+      if (!L.studentClients.has(P.id)) L.studentClients.set(P.id, new Set());
+      app.addStream(L.studentClients.get(P.id), res);
+      sseSend(res, studentState(L, P));
+      pushTeacher(L);
+      gate.linked(L, P.id);
+    }
     req.on('close', () => {
+      gate.unlink(L, P.id, res);
       const set = L.studentClients.get(P.id);
       if (set) { set.delete(res); if (!set.size) L.studentClients.delete(P.id); }
       pushTeacher(L);
@@ -765,7 +837,13 @@ module.exports = function league(app) {
       }
       save();
     },
+    /** Laufende Spiele eines Kontos */
+    openOf: (tid) => [...leagues.values()].filter((L) => L.teacherId === tid && isOpen(L)).length,
+    /** Konto speichert nicht mehr auf dem Server (localorgs.js): beendete Spiele samt Ergebnissen löschen */
+    removeTeacher(tid) { for (const L of [...leagues.values()]) if (L.teacherId === tid) letGo(L); save(); },
     hostOf: (code) => leagues.get(code)?.teacherId,
+    startOf: (code) => leagues.get(code)?.createdAt,
+    isMember: (code, pid, token) => !!(player(leagues.get(code), pid, token) || waiter(leagues.get(code), pid, token)),
     langOf: (code) => leagues.get(code)?.lang,
     has: (code) => leagues.has(code),
     codes: () => leagues.keys(),

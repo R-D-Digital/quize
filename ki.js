@@ -6,9 +6,14 @@ const Signs = require('./public/slip-signs');
  */
 
 const Words = require('./public/words');
+const Curriculum = require('./public/curriculum');
 
 const LAENDER = ['Baden-Württemberg', 'Bayern', 'Berlin', 'Brandenburg', 'Bremen', 'Hamburg', 'Hessen', 'Mecklenburg-Vorpommern',
   'Niedersachsen', 'Nordrhein-Westfalen', 'Rheinland-Pfalz', 'Saarland', 'Sachsen', 'Sachsen-Anhalt', 'Schleswig-Holstein', 'Thüringen'];
+const STAATEN = ['Deutschland', 'Österreich', 'Schweiz', 'Liechtenstein', 'Luxemburg'];
+// Auswahl je Staat, bei anderen Staaten ist die Region ein freies Feld
+const REGIONEN = { 'Deutschland': LAENDER, 'Österreich': ['Burgenland', 'Kärnten', 'Niederösterreich', 'Oberösterreich', 'Salzburg', 'Steiermark', 'Tirol', 'Vorarlberg', 'Wien'],
+  'Schweiz': ['Aargau', 'Appenzell Ausserrhoden', 'Appenzell Innerrhoden', 'Basel-Landschaft', 'Basel-Stadt', 'Bern', 'Freiburg', 'Genf', 'Glarus', 'Graubünden', 'Jura', 'Luzern', 'Neuenburg', 'Nidwalden', 'Obwalden', 'Schaffhausen', 'Schwyz', 'Solothurn', 'St. Gallen', 'Tessin', 'Thurgau', 'Uri', 'Waadt', 'Wallis', 'Zug', 'Zürich'] };
 const SCHULARTEN = ['Grundschule', 'Gymnasium', 'Realschule', 'Mittelschule / Hauptschule', 'Gesamtschule / Gemeinschaftsschule',
   'Oberschule / Sekundarschule', 'Förderschule', 'Berufliche Schule'];
 // "gestuft" = ein Quiz in vier Schwierigkeitsstufen (Grundlegend, Leicht, Mittel, Schwer) – die Lehrkraft wählt beim Start
@@ -43,9 +48,12 @@ function normalize(p = {}, kind = 'school') {
   const klasse = parseInt(p.klasse, 10);
   const anzahl = parseInt(p.anzahl, 10);
   const art = ARTEN.includes(p.art) ? p.art : 'presentation';
+  const staat = clip(p.staat, 40), ausland = kind === 'school' && !!staat && staat !== 'Deutschland';
   return {
     art,
-    land: LAENDER.includes(p.land) ? p.land : '',
+    staat, land: ausland ? clip(p.land || p.region, 60) : LAENDER.includes(p.land) ? p.land : LAENDER.includes(p.region) ? p.region : '',
+    oberthema: clip(p.oberthema, 120),
+    kompetenzen: Curriculum.goals(p.kompetenzen),
     schulart: SCHULARTEN.includes(p.schulart) ? p.schulart : '',
     klasse: klasse >= 1 && klasse <= 13 ? klasse : 0,
     phase: PHASEN[kind].includes(p.phase) ? p.phase : '',
@@ -225,6 +233,7 @@ Statt vier Einzelfragen nach demselben Muster („Hauptstadt von …?“) lieber
 
 const BEISPIEL = (kind) => ({
   format: 'quize', version: 2, title: 'Der Hebel', theme: 'wald',
+  curriculum: { subject: 'Physik', topic: 'Mechanik', ...(kind === 'school' ? { grade: '7', country: 'Deutschland', region: 'Hamburg' } : {}), goals: [{ id: 'k1', text: 'Die Wirkung von Kraftarm und Lastarm beschreiben' }, { id: 'k2', text: 'Einseitige und zweiseitige Hebel unterscheiden' }, { id: 'k3', text: 'Das Hebelgesetz rechnerisch anwenden' }] },
   misconceptions: [
     { id: 'naehe', text: 'Je näher am Drehpunkt man drückt, desto stärker wirkt die Kraft.', source: '<Autor: Titel, Jahr, Link aus der Recherche>' },
     { id: 'nurkraft', text: 'Für das Gleichgewicht zählt nur die Größe der Kräfte, nicht der Abstand.', source: '<Autor: Titel, Jahr, Link aus der Recherche>' },
@@ -236,15 +245,15 @@ const BEISPIEL = (kind) => ({
       text: '- **Drehpunkt**, **Kraftarm** und **Lastarm**\n- Gleichgewicht, wenn $F_1 \\cdot a_1 = F_2 \\cdot a_2$\n- Langer Kraftarm → wenig Kraft nötig',
       svg: "<svg viewBox='0 0 600 360'><line x1='60' y1='200' x2='540' y2='200' stroke='#1f2a44' stroke-width='8'/><polygon points='240,206 210,270 270,270' fill='#2e7d32'/><text x='240' y='305' font-size='26' font-family='sans-serif' text-anchor='middle'>Drehpunkt</text><rect x='70' y='130' width='70' height='62' fill='#c0392b'/><text x='105' y='120' font-size='26' font-family='sans-serif' text-anchor='middle'>Last</text><line x1='510' y1='80' x2='510' y2='185' stroke='#1565c0' stroke-width='6'/><polygon points='496,180 524,180 510,200' fill='#1565c0'/><text x='510' y='65' font-size='26' font-family='sans-serif' text-anchor='middle'>Kraft</text><text x='150' y='245' font-size='26' font-family='sans-serif' text-anchor='middle'>Lastarm</text><text x='380' y='245' font-size='26' font-family='sans-serif' text-anchor='middle'>Kraftarm</text></svg>" },
     { type: 'quiz', during: true, title: 'Wo drückst du, um mit wenig Kraft viel zu heben?', options: ['Nah am Drehpunkt', 'Genau auf dem Drehpunkt', 'Weit weg vom Drehpunkt'], correct: [2],
-      aim: 'Prüft, ob die Wirkung des Kraftarms qualitativ verstanden ist.', insights: ['Wird der Abstand zum Drehpunkt beachtet?', 'Werden Kraftarm und Lastarm unterschieden?'],
+      aim: 'Prüft, ob die Wirkung des Kraftarms qualitativ verstanden ist.', insights: ['Wird der Abstand zum Drehpunkt beachtet?', 'Werden Kraftarm und Lastarm unterschieden?'], goal: 'k1',
       misconceptions: ['naehe', '', ''] },
     { type: 'gap', title: 'Ergänze den Merksatz zum Hebel.', text: 'Am langen Kraftarm brauchst du [wenig] Kraft, am kurzen Kraftarm [viel] Kraft.', time: 45,
-      aim: 'Sichert den Zusammenhang von Kraftarm und Kraft in Worten.', insights: ['Vertauschte Wörter zeigen, dass der Kraftarm falsch herum gedacht wird.'], misconceptions: ['naehe'], sign: '1 → viel' },
+      aim: 'Sichert den Zusammenhang von Kraftarm und Kraft in Worten.', insights: ['Vertauschte Wörter zeigen, dass der Kraftarm falsch herum gedacht wird.'], goal: 'k1', misconceptions: ['naehe'], sign: '1 → viel' },
     { type: 'group', title: 'Einseitiger oder zweiseitiger Hebel?', groups: ['einseitig', 'zweiseitig'], options: ['Wippe', 'Schubkarre', 'Schere', 'Nussknacker'], correct: [1, 0, 1, 0],
-      aim: 'Prüft, ob die Lage des Drehpunkts erkannt wird.', insights: ['Wird auf die Lage des Drehpunkts geachtet?'] },
+      aim: 'Prüft, ob die Lage des Drehpunkts erkannt wird.', insights: ['Wird auf die Lage des Drehpunkts geachtet?'], goal: 'k2' },
     { type: 'content', layout: 'image', title: 'Archimedes', imageUrl: 'https://commons.wikimedia.org/wiki/File:<Dateiname aus der Recherche>', credit: 'Urheber · Lizenz · Wikimedia Commons' },
     { type: 'quiz', title: 'Eine Last von 600 N hängt 0,5 m vom Drehpunkt. Welche Kraft brauchst du 1,5 m vom Drehpunkt?', options: ['1800 N', '600 N', '200 N', '900 N'], correct: [2], time: 60, readTime: 7,
-      aim: 'Prüft, ob das Hebelgesetz rechnerisch angewendet werden kann.', insights: ['Wird nach der gesuchten Kraft richtig umgestellt?'],
+      aim: 'Prüft, ob das Hebelgesetz rechnerisch angewendet werden kann.', insights: ['Wird nach der gesuchten Kraft richtig umgestellt?'], goal: 'k3',
       misconceptions: ['naehe', 'nurkraft', '', ''] },
     { type: 'scale', title: 'Wie sicher fühlst du dich jetzt?', min: 1, max: 5, labels: ['unsicher', 'sehr sicher'] },
   ],
@@ -252,14 +261,15 @@ const BEISPIEL = (kind) => ({
 
 const BEISPIEL_VIDEO = {
   format: 'quize', version: 2, title: 'Photosynthese im Video', theme: 'wald',
+  curriculum: { subject: 'Biologie', topic: 'Photosynthese', goals: [{ id: 'k1', text: 'Licht als Energiequelle der Photosynthese nennen' }, { id: 'k2', text: 'Den Pflanzenteilen ihre Aufgabe zuordnen' }] },
   misconceptions: [{ id: 'erde', text: 'Pflanzen nehmen ihre Nahrung mit den Wurzeln aus dem Boden auf.', source: '<Autor: Titel, Jahr, Link aus der Recherche>' }],
   questions: [
     { type: 'video', title: 'Photosynthese erklärt', video: '<Link zum Video>', start: '0:08', end: '4:30', rewind: 5 },
     { type: 'quiz', at: '1:15', title: 'Woher nimmt die Pflanze die Energie?', options: ['Aus dem Boden', 'Aus dem Licht', 'Aus dem Wasser'], correct: [1], time: 20,
-      aim: 'Prüft, ob Licht als Energiequelle erkannt wird.', insights: ['Werden Energie und Stoffe unterschieden?'], misconceptions: ['erde', '', ''] },
+      aim: 'Prüft, ob Licht als Energiequelle erkannt wird.', insights: ['Werden Energie und Stoffe unterschieden?'], goal: 'k1', misconceptions: ['erde', '', ''] },
     { type: 'content', at: '2:40', layout: 'text', title: 'Merke', text: '**Chloroplasten** sind der Ort der Photosynthese.' },
     { type: 'match', at: '2:40', title: 'Was gehört zusammen?', options: ['Spaltöffnung', 'Wurzel', 'Chlorophyll'], pairs: ['Kohlenstoffdioxid', 'Wasser', 'Licht'],
-      aim: 'Prüft, ob die Aufgaben der Pflanzenteile bekannt sind.', insights: ['Vertauschte Paare zeigen, welcher Teil noch unklar ist.'] },
+      aim: 'Prüft, ob die Aufgaben der Pflanzenteile bekannt sind.', insights: ['Vertauschte Paare zeigen, welcher Teil noch unklar ist.'], goal: 'k2' },
     { type: 'choice', at: '3:35', title: 'Was passiert wohl im Dunkeln?', options: ['Es geht weiter', 'Es wird langsamer', 'Es hört auf'] },
     { type: 'gap', title: 'Ergänze den Merksatz.', text: 'Bei der [Photosynthese] entstehen Traubenzucker und [Sauerstoff].', time: 45,
       aim: 'Sichert die Produkte der Photosynthese.', insights: ['Werden Vorgang und Produkt unterschieden?'] },
@@ -307,10 +317,10 @@ function kontextText(p, mode, kind) {
  */
 function buildPrompt(params = {}, mode = 'chat', kind = 'school') {
   kind = kindFor(kind, params);
-  const p = normalize(params, kind), schule = kind === 'school';
+  const p = normalize(params, kind), schule = kind === 'school', ausland = schule && !!p.staat && p.staat !== 'Deutschland';
   const was = p.art === 'quiz' ? 'ein Quiz' : p.art === 'survey' ? 'eine Umfrage' : p.art === 'video' ? 'ein Video-Quiz' : p.art === 'slides' ? 'eine Präsentation (nur Folien, ohne Fragen)' : 'eine interaktive ' + je(kind, 'Unterrichtspräsentation', 'Präsentation') + ' mit Fragen zwischen den Folien';
-  const gruppe = !schule ? [p.zielgruppe, p.phase].filter(Boolean).join(', ') || je(kind, '', 'Studierende', 'selbst ableiten aus Thema, Wünschen und Gespräch') : [p.schulart, p.klasse ? `Jahrgangsstufe ${p.klasse}` : '', p.land].filter(Boolean).join(', ') || 'die angegebene Lerngruppe';
-  const land = p.land || 'des Bundeslands der Schule';
+  const gruppe = !schule ? [p.zielgruppe, p.phase].filter(Boolean).join(', ') || je(kind, '', 'Studierende', 'selbst ableiten aus Thema, Wünschen und Gespräch') : [p.schulart, p.klasse ? `Jahrgangsstufe ${p.klasse}` : '', p.land, ausland ? p.staat : ''].filter(Boolean).join(', ') || 'die angegebene Lerngruppe';
+  const land = ausland ? [p.land, p.staat].filter(Boolean).join(', ') : p.land || 'des Bundeslands der Schule';
 
   const rolle = je(kind, `eine erfahrene Lehrkraft für ${p.fach || 'das Fach'} und kennst die aktuelle Fachdidaktik`,
     `eine erfahrene Lehrperson an einer Universität für ${p.fach || 'das Fach'} und kennst die aktuelle Hochschuldidaktik`,
@@ -324,14 +334,19 @@ function buildPrompt(params = {}, mode = 'chat', kind = 'school') {
   return Words.text(`Du bist ${rolle}. Erstelle ${was} für QuizE, ein Live-Abstimmungstool${je(kind, ' für den Unterricht', ' für die Lehre', '')}: Die Folien laufen auf dem Beamer, ‹die Schülerinnen und Schüler› antworten auf dem Handy.
 
 ## Rahmen
-${kind === 'other' && !p.fach ? '' : `- ${je(kind, 'Fach', 'Fach', 'Bereich')}: ${p.fach || '(bitte aus dem Thema ableiten)'}\n`}- Thema: ${p.thema || (p.art === 'video' ? '(aus dem Video ableiten)' : '(fehlt – bitte nachfragen)')}${p.art === 'video' ? `\n- Video: ${p.video || '(Link fehlt – im Gespräch nachsehen, sonst nachfragen)'}` : ''}
+${kind === 'other' && !p.fach ? '' : `- ${je(kind, 'Fach', 'Fach', 'Bereich')}: ${p.fach || '(bitte aus dem Thema ableiten)'}\n`}${p.oberthema ? `- Oberthema: ${p.oberthema}\n` : ''}- Thema: ${p.thema || (p.art === 'video' ? '(aus dem Video ableiten)' : '(fehlt – bitte nachfragen)')}${p.art === 'video' ? `\n- Video: ${p.video || '(Link fehlt – im Gespräch nachsehen, sonst nachfragen)'}` : ''}
 - ${je(kind, 'Lerngruppe', 'Zielgruppe')}: ${gruppe}${p.veranstaltung ? `\n- Veranstaltung: ${p.veranstaltung} – ${VERANSTALTUNGEN[p.veranstaltung]}` : ''}
 - Niveau: ${(schule ? NIVEAU_TEXT : NIVEAU_FREI)[p.niveau]}
 - Umfang: ${p.art === 'video' ? (p.anzahl ? `etwa ${p.anzahl} Stopps` : 'Zahl der Stopps nach Länge und Inhalt des Videos wählen') : !p.anzahl ? 'selbst wählen, passend zum Thema (meist 8 bis 15 Elemente)' : p.niveau === 'gestuft' ? `etwa ${p.anzahl} Elemente je Stufe, also rund ${p.anzahl * 4} insgesamt` : `etwa ${p.anzahl} Elemente (Folien und Fragen zusammen)`}${p.hinweise ? `\n- Wünsche der ‹Lehrkraft:Konto›: ${p.hinweise}` : ''}
 
-${p.art === 'video' ? VIDEO(mode) + '\n\n' : ''}## Schritt 1: Recherche (bitte die Websuche benutzen)
-${schule ? `1. Suche den **aktuell gültigen Lehrplan** ${land} für ${p.fach || 'das Fach'}${p.schulart ? ` (${p.schulart})` : ''}${p.klasse ? `, Jahrgangsstufe ${p.klasse}` : ''} auf dem offiziellen Bildungsportal des Landes (z. B. LehrplanPLUS in Bayern, Bildungsplan in Baden-Württemberg, Kernlehrplan in NRW). Welche Kompetenzen, Begriffe und Inhalte sind zu diesem Thema vorgesehen? Was ist Vorwissen aus früheren Jahrgangsstufen?
-2. Ergänze, wo passend, die KMK-Bildungsstandards.
+${p.kompetenzen.length ? `## Kompetenzen
+Das Material soll genau diese Kompetenzen aufbauen und prüfen (Kennung: Kompetenz):
+${p.kompetenzen.map((g) => `- ${g.id}: ${g.text}${g.note ? ` (${g.note})` : ''}`).join('\n')}
+Verteile die Aufgaben mit Punkten möglichst gleichmäßig darauf, je Kompetenz mindestens zwei, wenn der Umfang reicht. Passt eine Kompetenz nicht zum Thema, lass sie weg und sag es kurz (im Chat).
+
+` : ''}${p.art === 'video' ? VIDEO(mode) + '\n\n' : ''}## Schritt 1: Recherche (bitte die Websuche benutzen)
+${schule ? `1. Suche den **aktuell gültigen Lehrplan** ${land} für ${p.fach || 'das Fach'}${p.schulart ? ` (${p.schulart})` : ''}${p.klasse ? `, Jahrgangsstufe ${p.klasse}` : ''} auf dem offiziellen Bildungsportal ${ausland ? 'dieses Staats bzw. dieser Region' : 'des Landes (z. B. LehrplanPLUS in Bayern, Bildungsplan in Baden-Württemberg, Kernlehrplan in NRW)'}. Welche Kompetenzen, Begriffe und Inhalte sind zu diesem Thema vorgesehen? Was ist Vorwissen aus früheren Jahrgangsstufen?
+2. Ergänze, wo passend, ${ausland ? 'die dort geltenden Bildungsstandards' : 'die KMK-Bildungsstandards'}.
 3. Suche fachdidaktische Hinweise zum Thema: **typische Fehlvorstellungen und Fehler** der Zielgruppe, bewährte Zugänge und eine sinnvolle Reihenfolge. Entscheide nach der Zielgruppe, wonach du suchst: bei Kindern und Jugendlichen „Schülervorstellungen“ und „Fehlvorstellungen“, bei Erwachsenen „Fehlvorstellungen“ bzw. „misconceptions“ in Erwachsenen-, Berufs- und Hochschulbildung. Auch an einer Schule können Erwachsene lernen (z. B. Abendschule, Berufsschule, Fortbildung). Ist es unklar, nimm den allgemeinen Begriff „Fehlvorstellungen“.
 4. Prüfe, in welcher Jahrgangsstufe das Thema laut Lehrplan tatsächlich vorkommt. **Weicht das ab** (z. B. erst ein Jahr später), sag das der ‹Lehrkraft:Konto› gleich zu Beginn deutlich (im Chat) und plane mit dem Vorwissen, das die Lerngruppe laut Lehrplan wirklich hat (fehlende Grundlagen vermeiden oder kurz einführen, z. B. nur Zahlen, bei denen Wurzeln aufgehen).
 5. Halte dich an die Begriffe und Inhalte des Lehrplans: nichts aus späteren Jahrgangsstufen, keine Begriffe, die dort anders heißen.` : quellen}
@@ -406,12 +421,51 @@ Felder:
   - Nur falls dein Werkzeug "match" oder "group" nicht zulässt (ältere gespeicherte Werkzeugliste): "type": "quiz" **ohne** "options" und "correct" senden, mit einer Zeile je Paar bzw. Gruppe in "text": "Frankreich ↔ Paris\\nItalien ↔ Rom" oder "Nomen: Haus, Baum\\nVerb: laufen, lesen". QuizE legt daraus Zuordnen bzw. Gruppieren an.` : ''}
 - Folien: "layout" = "auto", "title", "titelbild" (Titel mit Bild), "text", "split", "image", "duo" (zwei Bilder), "section" (Zwischentitel) oder "quote". Text mit "- " für Stichpunkte, "1. " für Nummerierung, "a) " für Buchstaben (auch "✓ ", "→ "); Unterpunkte mit zwei Leerzeichen eingerückt; **fett** für Fachbegriffe. Bei "split" steht der Text links, das Bild rechts; "imageFirst": true dreht das um.
 - Didaktik (bei allen Aufgaben mit Punkten Pflicht; "aim" und "insights" sieht nur die ‹Lehrkraft:Konto›): "aim" = Zweck in einem Satz (höchstens 300 Zeichen), "insights" = Liste mit 1–3 Aspekten (je höchstens 160 Zeichen), "misconceptions" = Liste mit den ids aus der Sammlung. Bei "quiz" und "truefalse" gehört misconceptions[i] zu options[i] (bei "truefalse" zuerst Wahr, dann Falsch), "" steht bei richtigen Antworten und bei falschen ohne Zusammenhang. Bei "gap", "match", "group", "ranking" und "estimate" ist es **höchstens eine** ("misconceptions": ["id"]) mit genau einem Erkennungszeichen in "sign" (Texte genau wie in der Aufgabe): "gap" "1 → Wort" (in Lücke 1 landet das Wort einer anderen Lücke), "match" "Eintrag → falscher Partner", "group" "Karte → falsche Gruppe", "ranking" "zuerst → danach" (diese zwei verdreht), "estimate" "12" oder "10–20" (typisch falscher Wert oder Bereich ohne die Lösung). Lässt sich kein eindeutiges Zeichen angeben, beides weglassen. Das Fehlerheft zählt dieselbe Fehlvorstellung über alle Fragen zusammen.
+- Einordnung ("curriculum", neben "questions"): "subject" = ${p.fach ? JSON.stringify(p.fach) : je(kind, 'Fach', 'Fach', 'Bereich')}, "topic" = ${p.oberthema ? JSON.stringify(p.oberthema) : 'Oberthema (kurzer Oberbegriff, z. B. „Bruchrechnung“)'}${schule ? `, "grade" = ${p.klasse ? `"${p.klasse}"` : 'Jahrgangsstufe'}, "country" = "${p.staat || 'Deutschland'}"${p.land ? `, "region" = ${JSON.stringify(p.land)}` : ''}${p.schulart ? `, "school" = ${JSON.stringify(p.schulart)}` : ''}` : ''} und "goals" = ${p.kompetenzen.length ? 'die Kompetenzen von oben, die vorkommen, mit derselben id und demselben Text' : `${je(kind, 'die 2–6 Kompetenzen aus dem Lehrplan', 'die 2–6 Lernziele')}, die das Material aufbaut oder prüft`}: [{"id": "k1", "text": "… (ein Satz, höchstens 200 Zeichen)"}]. Jede Aufgabe mit Punkten nennt in "goal" die id der einen Kompetenz, die sie prüft. So zeigt QuizE nach dem Spielen, welche Kompetenz noch nicht sitzt. In den Folien und Fragen selbst kommen die Kennungen nicht vor.
 - "during": true = die Frage erscheint schon während der Folie davor auf den Handys (nur direkt nach einer Folie).${p.niveau === 'gestuft' ? '\n- "level": "grundlegend", "leicht", "mittel" oder "schwer" – Pflicht bei vier Stufen, an jedem Element.' : ''}
 ${p.art === 'video' ? `- "video": "video" = Link, "start" und "end" = Ausschnitt (Sekunden oder "1:23", weglassen = ganz), "rewind" = Rücksprung in Sekunden nach jedem Stopp.
 - "at" = Zeitpunkt des Stopps im Video, gezählt ab dem Anfang des **ganzen** Videos (nicht ab "start"), als "1:23" oder in Sekunden. Nur bei Elementen direkt hinter dem Video; das erste Element ohne "at" beendet das Video-Quiz.
 - Nenne der ‹Lehrkraft:Konto› zum Schluss alle Stopps mit Zeit und sage, worauf die Zeiten beruhen (Video, Transkript). Bitte sie, die Stellen im Editor kurz zu prüfen.
 ` : ''}- Keine "notes" (Notizen) schreiben – die braucht es nicht.
 - "theme": bordeaux, koralle, terrakotta, kakao, sonne, gelb, oliv, limette, wald, mint, petrol, nacht, himmel, ozean, marine, violett, flieder, beere, rosa oder papier – passend zum ${je(kind, 'Fach', 'Fach', 'Thema')}.`, kind);
+}
+
+/**
+ * Auftrag an die KI, aus dem Lehrplan eine Auswahl zu laden (curDialog in teacher.js). Die ‹Lehrkraft› fügt die Antwort ein und wählt aus.
+ * @param {object} p  was: 'subjects' = Fächer, 'topics' = Oberthemen eines Fachs, 'goals' = Kompetenzen eines Oberthemas;
+ *   staat, land, schulart, klasse, fach, oberthema, zielgruppe, sprache, vorhanden (Titel, die es schon gibt)
+ */
+function curriculumPrompt(params = {}, kind = 'school') {
+  const p = normalize(params, kind), was = ['subjects', 'topics', 'goals'].includes(params.was) ? params.was : 'topics';
+  kind = kindFor(kind, params);
+  const schule = kind === 'school', staat = p.staat || 'Deutschland', fach = p.fach || je(kind, 'das Fach', 'das Fach', 'den Bereich');
+  const wo = [p.land, staat].filter(Boolean).join(', '), stufe = schule && p.klasse ? `Jahrgangsstufe ${p.klasse}` : '';
+  const have = (Array.isArray(params.vorhanden) ? params.vorhanden : []).slice(0, 80).map((x) => clip(x, 120)).filter(Boolean);
+  const rahmen = [...(schule ? [['Staat', staat], ['Bundesland, Kanton oder Region', p.land], ['Schulart', p.schulart], ['Jahrgangsstufe', p.klasse || '']] : [['Zielgruppe', [p.zielgruppe, p.phase].filter(Boolean).join(', ')]]),
+    ...(was === 'subjects' ? [] : [[je(kind, 'Fach', 'Fach', 'Bereich'), p.fach]]), ...(was === 'goals' ? [['Oberthema', p.oberthema]] : [])].filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`).join('\n');
+  const quelle = schule ? `Suche mit der Websuche den **aktuell gültigen Lehrplan** (Bildungsplan, Kernlehrplan, Rahmenplan) für ${wo}${p.schulart ? `, ${p.schulart}` : ''} auf dem offiziellen Bildungsportal. Nimm nur, was dort steht. Fasst der Lehrplan mehrere Jahrgangsstufen zusammen, wähle, was üblicherweise ${stufe ? `in ${stufe}` : 'in dieser Stufe'} unterrichtet wird, und sag das kurz.`
+    : 'Suche mit der Websuche in verlässlichen, aktuellen Quellen, zum Beispiel Modulbeschreibungen, Rahmenplänen und Lehrbüchern.';
+  const auftrag = was === 'subjects' && !schule ? `Nenne die ${je(kind, 'Fächer', 'Fächer', 'Themenbereiche')}, die für ${p.zielgruppe || 'die Zielgruppe (bitte nachfragen)'} üblich sind, mit kurzen, gebräuchlichen Namen. Wichtiges zuerst, keine Doppelungen, höchstens 40.`
+    : was === 'subjects' ? `Nenne alle Fächer, die dort ${stufe ? `in ${stufe} ` : ''}unterrichtet werden, mit den amtlichen Namen. Pflichtfächer zuerst, danach Wahlpflicht- und Wahlfächer. Keine Doppelungen, höchstens 40.`
+    : was === 'topics' ? `Nenne die Oberthemen für ${fach}${stufe ? `, ${stufe}` : ''}: 4 bis 15 kurze Oberbegriffe in sinnvoller Reihenfolge, wie man Ordner benennt (z. B. „Bruchrechnung“, höchstens 60 Zeichen). Zu jedem ein Satz, was dazugehört.`
+      : `Nenne die Kompetenzen, die ${je(kind, '‹die Schülerinnen und Schüler›', 'die Studierenden', 'die Teilnehmenden')} beim Oberthema „${p.oberthema || '(fehlt – bitte nachfragen)'}“ erreichen sollen: 4 bis 15, vom Einfachen zum Schweren. Jede beschreibt eine überprüfbare Fähigkeit in einem Satz mit Verb am Ende (z. B. „Brüche mit gleichem Nenner addieren“, höchstens 200 Zeichen). Erkläre sie in "note" mit 1–3 einfachen Sätzen und einem kleinen Beispiel (höchstens 600 Zeichen).`;
+  const beispiel = was === 'subjects' ? { subjects: ['Mathematik', 'Deutsch'] } : was === 'topics' ? { topics: [{ title: 'Bruchrechnung', note: 'Brüche verstehen, vergleichen, erweitern und mit ihnen rechnen.' }] }
+    : { goals: [{ text: 'Brüche mit gleichem Nenner addieren', note: 'Die Zähler werden addiert, der Nenner bleibt gleich. Beispiel: 1/5 + 2/5 = 3/5.' }] };
+  return Words.text(`Du kennst dich mit ${schule ? 'Lehrplänen und Fachdidaktik' : 'Lernzielen und Fachdidaktik'} aus. Ich ordne damit mein Material in QuizE.
+
+## Rahmen
+${rahmen || '- (keine Angaben)'}
+
+## Aufgabe
+1. ${quelle}
+2. ${auftrag}
+3. Erfinde nichts. Findest du ${schule ? 'den Lehrplan' : 'keine passende Quelle'}${schule ? ' nicht' : ''}, sag das deutlich, statt zu raten.${have.length ? `\n4. Das gibt es bei mir schon, lass es weg:\n${have.map((x) => `   - ${x}`).join('\n')}` : ''}
+
+## Format
+Nenne zuerst in 1–3 Sätzen deine Quelle mit Titel, Jahr und Link. Gib danach das Ergebnis als **genau einen \`\`\`json-Codeblock** aus, ohne Kommentare im JSON${p.sprache !== 'Deutsch' ? `. Schreibe die Inhalte auf ${p.sprache}, die Feldnamen bleiben englisch` : ''}:
+\`\`\`json
+${JSON.stringify(beispiel, null, 1)}
+\`\`\``, kind);
 }
 
 /** Antworten von KI-Quizfragen neu anordnen (KIs setzen die richtige Antwort auffällig oft an dieselbe Stelle).
@@ -472,7 +526,7 @@ function sourcedOnly(body, items, known = []) {
 }
 
 /** Hinweise zur Qualität (keine Fehler): z. B. richtige Antwort auffällig oft die längste */
-function qualityHints(items, normal = (q) => q, collection = null) {
+function qualityHints(items, normal = (q) => q, collection = null, goals = null) {
   const hints = [];
   const quiz = items.filter((q) => q && q.type === 'quiz' && Array.isArray(q.options) && q.options.length >= 2);
   const longest = quiz.filter((q) => {
@@ -487,6 +541,10 @@ function qualityHints(items, normal = (q) => q, collection = null) {
   const bare = items.map((raw, i) => ({ i, raw, q: raw && typeof raw === 'object' && raw.type !== 'keep' ? normal(raw) : null }))
     .filter(({ q, raw }) => q && !q.mini && (['quiz', 'gap', 'match', 'group'].includes(q.type) || (q.type === 'estimate' && q.quiz !== false) || (q.type === 'ranking' && q.quiz === true)) && !(raw.aim || q.aim));
   if (bare.length) hints.push(`Didaktischer Zweck fehlt bei ${bare.length === 1 ? 'Element' : 'Elementen'} ${bare.slice(0, 12).map(({ i }) => i + 1).join(', ')}${bare.length > 12 ? ' …' : ''}: Bitte "aim" und "insights" ergänzen.`);
+  if (goals && goals.length) {
+    const none = items.map((raw, i) => ({ i, raw, q: raw && typeof raw === 'object' && raw.type !== 'keep' ? normal(raw) : null })).filter(({ q, raw }) => q && !q.mini && !raw.goal && (['quiz', 'gap', 'match', 'group'].includes(q.type) || (q.type === 'estimate' && q.quiz !== false) || (q.type === 'ranking' && q.quiz === true))).map(({ i }) => i + 1);
+    if (none.length) hints.push(`Bei ${none.length === 1 ? 'Element' : 'Elementen'} ${none.slice(0, 12).join(', ')}${none.length > 12 ? ' …' : ''} fehlt "goal": Bitte die id der Kompetenz aus "curriculum" nennen, die die Aufgabe prüft.`);
+  }
   // Gezählt wird, was wirklich gespeichert wird: Einträge bei richtigen Antworten fallen weg
   const slips = items.map((raw, i) => { const q = raw && typeof raw === 'object' && raw.type !== 'keep' ? raw : null, w = q && Array.isArray(q.misconceptions) ? q.misconceptions : []; return { i, w, q: w.some((x) => typeof x === 'string' && x.trim()) ? normal(q) : null }; }).filter(({ q }) => q);
   const said = slips.flatMap(({ q }) => q.misconceptions || []).filter(Boolean), told = new Set(said.map(slipKey));
@@ -623,4 +681,4 @@ function checkVideos(items, normal, known = () => false) {
   return { errors, hints, videos: videos.map(({ q, stops }) => ({ title: q.title || '', stops: stops.map((s) => mmss(s.q.at)) })) };
 }
 
-module.exports = { sortStops, checkVideos, PHASEN, VERANSTALTUNGEN, SPRACHEN, buildPrompt, normalize, arrangeQuizOptions, sourcedOnly, qualityHints, LAENDER, SCHULARTEN, NIVEAUS, ARTEN, EINSAETZE };
+module.exports = { curriculumPrompt, STAATEN, REGIONEN, sortStops, checkVideos, PHASEN, VERANSTALTUNGEN, SPRACHEN, buildPrompt, normalize, arrangeQuizOptions, sourcedOnly, qualityHints, LAENDER, SCHULARTEN, NIVEAUS, ARTEN, EINSAETZE };

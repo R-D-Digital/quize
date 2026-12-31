@@ -128,7 +128,7 @@ function resultsWorkbook(r) {
     r.endedAt ? [{ v: 'Beendet', s: XS.bold }, expDate(r.endedAt)] : null,
     [{ v: 'Teilnehmende', s: XS.bold }, r.participants || 0],
     r.classScore ? [{ v: tx('‹Kurspunkte›'), s: XS.bold }, classPoints(r.classScore.score) + ' / ' + classPoints(r.classScore.max)] : null,
-    r.expiresAt ? [{ v: 'Auf dem Server gelöscht ab', s: XS.bold }, expDate(r.expiresAt)] : null,
+    r.expiresAt ? [{ v: r.onDevice ? 'Auf dem Gerät gelöscht ab' : 'Auf dem Server gelöscht ab', s: XS.bold }, expDate(r.expiresAt)] : null,
     [],
     H('Nr.', 'Frage', 'Typ', 'Antworten', 'Richtig beantwortet'),
   ].filter(Boolean);
@@ -200,6 +200,7 @@ function resultsWorkbook(r) {
     ...r.errors.map((x, i) => [i + 1, { v: plain(x.t || x.gap || `Frage ${x.no}`), s: XS.wrap }, x.open, x.none || 0, { v: (x.sol || []).map(plain).join('\n'), s: XS.wrap },
       { v: (x.slips || []).map((s) => (s.n ? s.n + '× ' : '') + (s.o ? `„${plain(s.o)}“ ` : '') + (s.m || '')).join('\n'), s: XS.wrap }, { v: x.aim || '', s: XS.wrap }])], freeze: 1 });
   if (r.errorSlips && r.errorSlips.length) sheets.push({ name: 'Fehlvorstellungen', cols: [80, 12, 26, 14], rows: [H('Mögliche Fehlvorstellung', 'Personen', 'Davon wahrscheinlich', 'Fragen dazu'), ...r.errorSlips.map((x) => [{ v: x.m, s: XS.wrap }, x.n, x.sure, x.of])], freeze: 1 });
+  if (r.errorGoals && r.errorGoals.length) sheets.push({ name: 'Kompetenzen', cols: [80, 12, 12, 12, 12], rows: [H('Kompetenz', 'Richtig', 'Antworten', 'Personen', 'Unsicher'), ...r.errorGoals.map((x) => [{ v: x.t, s: XS.wrap }, x.ok, x.of, x.all, x.low])], freeze: 1 });
   if (r.leaderboard && r.leaderboard.length) {
     const teams = r.leaderboard.some((p) => p.team != null);
     sheets.push({ name: 'Bestenliste', cols: [8, 30, 12, 12], rows: [H('Platz', 'Name', /*@title*/'Punkte', ...(teams ? ['Team'] : [])), ...withRanks(r.leaderboard).map((p) => [p.rank, p.name, p.score, ...(teams ? [p.team != null ? `Team ${p.team + 1}` : ''] : [])])], freeze: 1 });

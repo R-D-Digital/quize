@@ -49,7 +49,8 @@ function collectDialog({ dirs, dir }) {
 
 /** Laufende Sammlung: QR-Code für die Klasse, daneben alles, was angekommen ist */
 async function collectHost(code) {
-  const link = QZ.link('/' + code);
+  const link = joinLink(code);
+  let qrBox, joinK = '';
   const count = h('span.lc-count', '0');
   const list = h('div.col-list', { 'data-tour': 'colh.list', 'aria-live': 'polite' }, h('div.spinner'));
   const where = h('p.muted.col-where');
@@ -62,7 +63,7 @@ async function collectHost(code) {
     h('div.col-grid',
       h('section.card.col-join', { 'data-tour': 'colh.qr' },
         h('h1', 'Präsentation abgeben'),
-        h('div.col-qr', qrSvg(link, { ecc: 'M', margin: 2 })),
+        qrBox = h('div.col-qr', qrSvg(link, { ecc: 'M', margin: 2 })),
         h('p', 'Scannen oder in der QuizE-App und auf ', h('b', QZ.host), ' eingeben:'),
         h('div.col-code', { 'aria-label': 'Code ' + formatCode(code) }, formatCode(code))),
       h('section.card.col-in', h('h2', 'Angekommen ', count), where, list))));
@@ -77,6 +78,7 @@ async function collectHost(code) {
     go(dirHash(st ? st.dir : lastDir));
   }
   function draw() {
+    if (st.joinKey && st.joinKey !== joinK) qrBox.replaceChildren(qrSvg(joinLink(code, joinK = st.joinKey), { ecc: 'M', margin: 2 })); // Schlüssel kommt mit dem ersten Stand
     lastDir = st.dir;
     count.textContent = String(st.items.length);
     const until = new Date(st.endsAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
