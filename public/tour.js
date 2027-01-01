@@ -40,6 +40,8 @@ function startTour(key, dialog = null) {
     return r.width > 2 && r.height > 2;
   };
   const marked = (name, root = dialog || document) => [...root.querySelectorAll(`[data-tour="${name}"]`)].filter(visible);
+  // Bei schmaler Ansicht steuern die Schaltflächen der ausgeblendeten Seitenleiste dieselben Bereiche wie das Menü.
+  const tabControl = name => marked(name)[0] || (!dialog && document.querySelector(`.profile-page .adm-nav [data-tour="${name}"]`));
   const menuEl = () => document.querySelector('.menu-pop');
   /** Elemente eines Schritts ([] = nichts davon zu sehen) */
   function targets(s) {
@@ -51,7 +53,7 @@ function startTour(key, dialog = null) {
   /** Lässt sich der Schritt voraussichtlich zeigen? (Menüs und Reiter öffnen sich erst unterwegs) */
   const possible = (s) => {
     if (s.home && marked(s.home).length) return true;
-    if (s.show) { const b = marked(s.show)[0]; return !!b && !b.disabled; }
+    if (s.show) { const b = tabControl(s.show); return !!b && !b.disabled; }
     if (s.menu) return marked(s.menu).length > 0;
     return !s.t || targets(s).length > 0;
   };
@@ -84,7 +86,7 @@ function startTour(key, dialog = null) {
     const homeBtn = s.home && marked(s.home)[0];
     if (homeBtn && homeBtn.dataset.tourAt !== s.show) homeBtn.click();
     if (s.show && !(homeBtn && homeBtn.isConnected)) {
-      const b = marked(s.show)[0];
+      const b = tabControl(s.show);
       if (!b || b.disabled) return false;
       if (!b.classList.contains('on')) {
         const was = b.parentElement.querySelector('.on[data-tour]');
@@ -282,7 +284,7 @@ function startTour(key, dialog = null) {
     leave();
     closeMenu();
     if (homeBefore != null) prepare({ home: homeKey, show: homeBefore || undefined });
-    if (tabsBefore.length) { const b = marked(tabsBefore[0])[0]; if (b && !b.classList.contains('on')) b.click(); }
+    if (tabsBefore.length) { const b = tabControl(tabsBefore[0]); if (b && !b.classList.contains('on')) b.click(); }
     // Dialoge zeichnen ihren Kopf neu: dann den neuen „?“-Knopf nehmen
     const to = opener && opener.isConnected ? opener : marked('tour.help')[0];
     if (to) to.focus({ preventScroll: true });

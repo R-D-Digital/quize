@@ -6,7 +6,7 @@ function arcadeChoices(onPick, pool = MiniDemo.keys(), used = []) {
   const choice = kind => {
     const game=MiniDemo.info(kind);
     const own=kind==='puzzle' || Object.hasOwn(MiniGames.games,kind);
-    return h('button.arcade-choice',{'data-tour':'game.choice',type:'button',style:{'--game':MiniDemo.colors[kind]},title:game.rule+' ('+MiniDemo.length(kind)+')',onclick:()=>onPick(kind)},
+    return h('button.arcade-choice',{'data-tour':'game.choice',type:'button',style:{'--game':MiniDemo.colors[kind]},title:game.rule+' ('+MiniDemo.length(kind)+')',onclick:()=>kind==='sprint' ? sprintMode(onPick, pool.includes('sprint')) : onPick(kind)},
       h('span.arcade-screen',MiniDemo.movie(kind),ArcadeRules.isLeader(kind)?h('i',{role:'img','aria-label':'mit Spielleitung'},'👑'):own?h('i',{role:'img','aria-label':'immer auf den Handys'},'📱'):null),h('b',game.name));
   };
   return h('div.arcade-choices',
@@ -18,6 +18,17 @@ function arcadeChoices(onPick, pool = MiniDemo.keys(), used = []) {
     h('p.arcade-own','Oder selbst auswählen:'),
     h('h3.arcade-sec','Team gegen Team'),MiniDemo.keys().filter(ArcadeRules.isTeam).map(choice),
     h('h3.arcade-sec','Einzeln oder in Teams'),MiniDemo.keys().filter(k=>!ArcadeRules.isTeam(k)).map(choice));
+}
+function sprintMode(pick, automatic = true) {
+  if (!automatic) return pick('signal');
+  modal(close => [
+    h('h2','Ampelstart'),
+    ...['sprint','signal'].map(kind => h('button.btn.sprint-mode' + (kind === 'sprint' ? '.primary' : '.ghost'),
+      {type:'button', onclick:()=>{ close(); pick(kind); }},
+      MiniDemo.movie(kind), h('span', h('b',kind === 'sprint' ? 'Automatik' : '👑 Mit Spielleitung'),
+        h('small',kind === 'sprint' ? 'Drei Starts pro Person. Die kürzeste Gesamtzeit gewinnt.' :
+          'Ab zwei Personen schaltet ein Mitspieler auf Grün und darf mit Gelb antäuschen. Ihr sammelt Rundenpunkte.'))))
+  ], {small:true, x:true});
 }
 let lastDrawn = null; // zuletzt ausgelostes Spiel
 const closeX = close => h('button.btn.icon.ghost.sd-x',{type:'button',title:'Schließen','aria-label':'Schließen',onclick:close},icon('close'));
@@ -116,7 +127,7 @@ function createArcadeHost(root, ctl, audio, {bar = false} = {}) {
             const picked=(ArcadeRules.isTeam(kind)?crews:mode).value, teams=picked==='quiz'?'quiz':Number(picked);
             if(ArcadeRules.isTeam(kind) && teams!=='quiz') crew=teams;
             close(); ctl('arcade',{kind,local:kind==='puzzle' || local,teams,rounds:laps,index:st.index,closeQuestion:st.phase==='open'});
-          },MiniDemo.keys().filter(k=>!video || !Object.hasOwn(MiniGames.games,k)),st.miniUsed),
+          },video ? [...MiniDemo.keys().filter(k=>!Object.hasOwn(MiniGames.games,k)), 'signal'] : MiniDemo.keys(),st.miniUsed),
         h('p.arcade-note',ARCADE_NOTE),
         st.game ? null : h('details.arcade-note',h('summary','Punkte und Teams'),
         h('p','Kopfrechnen (1×1-Sprint, Zahlenblitz): +1 Punkt je richtiger, −1 je falscher Aufgabe. Drehwerk: je gelöstem Feld so viele Punkte, wie es Teile hat. Wolkenlauf: Punkte je 5 Wolken, für Platz 1 ein Bonus nach Vorsprung. Das zählt in jeder Runde.'),
@@ -273,7 +284,7 @@ function createArcadeHost(root, ctl, audio, {bar = false} = {}) {
       h('div.arcade-how',h('small',g.live.rounds+' RUNDEN · TEAM GEGEN TEAM'),h('strong',d.hint),h('span',d.play),TeamPlay.roster(g.rows))) : h('div.arcade-guide',h('div.arcade-example.ld-movie',MiniDemo.movie(g.kind)),
       h('div.arcade-how',h('small',g.live.rounds+' RUNDEN · '+(g.teams?'TEAMRUNDE':'EINZELRUNDE')),h('strong',d.hint),
         h('p','👑 '+d.lead),h('span',d.play),
-        h('span',g.rows.length<LeaderRules.HUMANS?'Ab drei Personen lost QuizE die Spielleitung aus. Diesmal leitet die Automatik.':
+        h('span',g.kind==='signal' && g.rows.length<=2 ? (g.rows.length===2 ? 'Ihr wechselt euch an der Ampel ab und sammelt gemeinsam Punkte.' : 'Die Automatik schaltet auf Grün.') : g.rows.length<LeaderRules.HUMANS?'Ab drei Personen lost QuizE die Spielleitung aus. Diesmal leitet die Automatik.':
           'Vor jeder Runde wird die Spielleitung ausgelost. Sie wählt eine Vertrauensperson und bekommt dieselben Punkte.')));
     addStart(guide,g);
     box.append(guide); fitGuide(box,guide);

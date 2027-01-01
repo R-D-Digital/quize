@@ -85,6 +85,12 @@ window.LocalWork = (() => {
   }
   async function local(path, opts = {}) {
     const method = opts.method || (opts.body ? 'POST' : 'GET');
+    if (window.QuizELocalGuide) {
+      const guide = window.QuizELocalGuide;
+      if (path === '/api/ai/meta') return { staaten:guide.STAATEN, regionen:guide.REGIONEN, schularten:guide.SCHULARTEN,
+        phasen:guide.PHASEN[Words.kind], veranstaltungen:Object.keys(guide.VERANSTALTUNGEN), sprachen:Object.keys(guide.SPRACHEN), labels:{} };
+      if (path === '/api/ai/prompt') return { prompt:guide.buildPrompt(opts.body, 'chat', Words.kind) };
+    }
     // pupil: Der Editor blendet dann alles aus, was ein Konto braucht (KI, Teilen, Favoriten, Starten)
     if (path === '/api/me' && method === 'GET') {
       if (!LAUNCHER || QZ.remote) {
@@ -310,6 +316,7 @@ window.LocalWork = (() => {
       h('div.menu-head', h('b', 'Auf dem Gerät'),
         live ? h('small.menu-server', (SessionServers.access(target) ? 'Verbunden mit ' : 'Session-Server · ') + QZ.host) : null,
         h('small.menu-server', 'Nur hier gespeicherte Änderungen sind für alle auf diesem Gerät sichtbar. Zum Übertragen mit einem Server verbinden.')),
+      { ic: icon('plug'), label: 'KI verbinden', tone: 'ai', fn: () => QuizAI.open() },
       { ic: icon('home'), label: 'Startseite', tone: 'brand', fn: openHome },
       { ic: icon('qr'), label: 'Sitzung beitreten', hint: 'Mit Code oder QR-Code', tone: 'brand', fn: () => join(btn) },
       { ic: icon('gamepad'), label: 'Minispiel starten', tone: 'pink', fn: () => arcadeStartDialog(startMinigame) },

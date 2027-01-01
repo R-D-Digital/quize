@@ -207,14 +207,14 @@ const lgErrSum = (e) => [e.fixed ? `${e.fixed} verbessert` : '', e.open ? `${e.o
 const lgErrBtn = (e, cls = '', open = lgErrSheet) => (e && (e.open || e.fixed) ? h('button.lg-err' + cls, { type: 'button', onclick: () => open() }, icon('clipboard-list'), h('span', 'Fehlerheft: ', h('b', lgErrSum(e))), icon('next')) : null);
 /** Fehlerheft als Blatt; only = { sid, lv } zeigt nur ein Quiz */
 async function lgErrSheet(only) {
-  let list, slips;
-  try { ({ list, slips } = await api(`/api/s/${me.code}/lg-errors`, { body: { pid: me.pid, token: me.token } })); } catch (e) { toast(e.message, 'error'); return; }
+  let list, slips, goals;
+  try { ({ list, slips, goals } = await api(`/api/s/${me.code}/lg-errors`, { body: { pid: me.pid, token: me.token } })); } catch (e) { toast(e.message, 'error'); return; }
   if (only) list = list.filter((g) => g.sid === only.sid && g.lv === only.lv);
   const bg = h('div.sheet-bg'), close = () => bg.remove();
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
   bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Fehlerheft' }, h('b', 'Fehlerheft'),
     h('p', 'Beantwortest du eine Frage später richtig, wird sie durchgestrichen. Diese Liste sehen nur du und die ‹Lehrkraft›.'),
-    list.length ? h('div.er-own', only ? null : errSlipsOwn(slips), errBook(list, { levels: state.lg.levels, meta: lgErrMeta })) : h('p', 'Hier ist nichts offen.'),
+    list.length ? h('div.er-own', errFocus({ list, slips: only ? null : slips, goals: only ? null : goals }, { levels: state.lg.levels, meta: lgErrMeta })) : h('p', 'Hier ist nichts offen.'),
     h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));
   document.body.append(bg);
 }
@@ -291,7 +291,7 @@ function lgEnded() {
         h('span.lg-best-p', h('strong', lgN(x.best.pts)), h('small', `von ${lgN(x.max)}`)));
     }));
     const pages = [tb ? ['Tabelle', h('div.lg-page', lgTableParts(true))] : null, best.length ? ['Quizze', h('div.lg-page', h('div.lg-board-rows', best))] : null,
-      lg.errs?.list?.length ? ['Fehler', h('div.lg-page', h('div.lg-board-rows.lg-errs', h('p.lg-err-sum', lgErrSum(lg.errs)), errSlipsOwn(lg.errs.slips), errBook(lg.errs.list, { levels: lg.levels, meta: lgErrMeta })))] : null].filter(Boolean);
+      lg.errs?.list?.length ? ['Fehler', h('div.lg-page', h('div.lg-board-rows.lg-errs', h('p.lg-err-sum', lgErrSum(lg.errs)), errFocus(lg.errs, { levels: lg.levels, meta: lgErrMeta })))] : null].filter(Boolean);
     const vars = tb ? lgVars(tb.lv) : {};
     for (const [, page] of pages) lgFade(page.querySelector('.lg-board-rows'));
     return shell(h('div.lg-end.screen-in' + (medal ? '.winner' : '') + (pages.length ? '' : '.solo'),

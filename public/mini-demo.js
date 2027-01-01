@@ -244,7 +244,7 @@ const MiniDemo = (() => {
       if (t>=2870) text('✓',120,101,52);
     } else if (key === 'random') {
       // Los: Die Spiele laufen durch, werden langsamer und eines bleibt stehen
-      const names = Object.keys(symbols), p = clamp(t/2300), run = 14*(1-(1-p)**3), step = Math.floor(run);
+      const names = keys(), p = clamp(t/2300), run = 14*(1-(1-p)**3), step = Math.floor(run);
       const base = Math.floor(elapsed/duration.random)*15, at = i => symbols[names[(base+i)%names.length]];
       const shift = p<1 ? (run-step)*96 : 0;
       box(0,0,240,240,0,'#2b1a4d'); box(24,62,192,116,24,'#fff');
@@ -388,7 +388,7 @@ const MiniDemo = (() => {
   /** Reihenfolge der Auswahl: erst die Spiele, die auch auf dem Beamer laufen. together = Klasse spielt gemeinsam */
   function keys(together = false) {
     const own = Object.keys(MiniGames.games);
-    return together ? own : [...Object.keys(ArcadeRules.games).filter(k => k!=='puzzle'), 'puzzle', ...own];
+    return together ? own : [...Object.keys(ArcadeRules.games).filter(k => k!=='puzzle' && k!=='signal'), 'puzzle', ...own];
   }
   /** Spieldauer als Text; Spiele mit Spielleitung und Teamspiele dauern je nach Runden und Tempo verschieden lang */
   const length = key => { const d = info(key); return d.length || (d.about ? 'ca. ' : '')+d.time+' s'; };

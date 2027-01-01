@@ -1,8 +1,9 @@
-/* QuizE Demo, 2026-12-31 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2027-01-01 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 const scaleSide = (q, i) => h('div.sr-side' + (i ? '.r' : ''), h('b', String(i ? q.max : q.min)), q.labels[i] ? rich('span', q.labels[i]) : null);
 const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const REVEAL_HOLD = 850;
 const holdsReveal = (q) => ['quiz', 'estimate'].includes(q.type) && !lessMotion();
+const imgRatio = new Map(); // Bild-URL → Seitenverhältnis (bekannt nach dem ersten Laden)
 function cloudViz(ctx, ctl) {
   const el = h('div.cloud');
   const words = new Map(); // key → Textelement

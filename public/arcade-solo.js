@@ -104,5 +104,5 @@ if (location.protocol === 'file:' && new URLSearchParams(location.search).has('p
     const i={ArrowLeft:0,ArrowRight:1,' ':0,'1':0,'2':1,'3':2}[e.key];
     if(i!=null){e.preventDefault();controls.children[i]?.click();}
   });
-  if(MiniDemo.keys().includes(params.get('game'))) select(params.get('game'));
+  if(['signal', ...MiniDemo.keys()].includes(params.get('game'))) select(params.get('game'));
 })();

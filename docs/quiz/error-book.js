@@ -1,4 +1,4 @@
-/* QuizE Demo, 2026-12-31 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2027-01-01 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 /* Fehlerheft: gemeinsame Auswertung für Live-Sitzungen, eigenes Tempo und Tabellen-Spiel.
  * Gewertet sind Aufgaben mit Punkten, ohne Minispiele. Aus der Antwort zählt nur, welche falsche Möglichkeit gewählt war, bei Lückentext, Zuordnen,
  * Gruppieren, Reihenfolge und Schätzen nur, ob sie das eine hinterlegte Zeichen einer Fehlvorstellung zeigt (sign, siehe public/slip-signs.js):
@@ -20,7 +20,9 @@ const makeErrorBook = ({ scored, askText, solveText, matchOrder = (q) => q.pairs
   /** Zeile im eigenen Heft. solved: mit Lösung, host: dazu die mögliche Fehlvorstellung */
   function item(q, no, { n = 1, open = true, none = false, wrong = [] }, { solved = false, host = false, own = false } = {}) {
     const mine = (own && !host && q.type === 'estimate' ? [] : wrong).filter((i) => (q.type === 'quiz' ? q.options[i] != null : signed(q))).map((i) => ({ ...picked(q, i), ...(host && q.misconceptions?.[i] ? { m: q.misconceptions[i] } : {}) }));
-    return { no, ...askText(q), n, open, ...(none ? { none: true } : {}), ...(solved ? { sol: solveText(q) } : {}), ...(mine.length && (host || own) ? { mine } : {}) };
+    // Fehlvorstellungen hinter der Antwort: So stehen im Heft die Fragen bei ihrer Fehlvorstellung
+    const about = host || own ? [...new Set(wrong.map((i) => q.misconceptions?.[i]).filter(Boolean))] : [];
+    return { no, ...askText(q), n, open, ...(about.length ? { about } : {}), ...(none ? { none: true } : {}), ...(solved ? { sol: solveText(q) } : {}), ...(mine.length && (host || own) ? { mine } : {}) };
   }
   /** Platz in der Rangliste für die ganze Gruppe, ohne Namen. tally: Möglichkeit → Anzahl der Personen */
   function row(q, no, { open = 0, fixed = 0, none = 0, of = 0, tally = new Map() }) {
@@ -33,50 +35,79 @@ const makeErrorBook = ({ scored, askText, solveText, matchOrder = (q) => q.pairs
   const rank = (rows) => rows.filter((r) => r.open + r.fixed > 0).sort((a, b) => b.open - a.open || b.fixed - a.fixed || a.no - b.no);
 
   // ---- Diagnose über mehrere Fragen: Dieselbe Fehlvorstellung kann in mehreren Fragen stecken. Wer sie mehrfach wählt, hat sie eher als bei einem einzelnen Treffer
-  const offers = (q) => (q.type === 'quiz' ? new Set((q.misconceptions || []).filter(Boolean)) : new Set(signed(q) ? [q.misconceptions[0]] : []));
+  /** Gleicher Satz, andere Schreibweise (Punkt am Ende, Großschreibung, Anführungszeichen): zählt über mehrere Quizze als dieselbe Fehlvorstellung oder Kompetenz */
+  const same = (m) => String(m || '').normalize('NFKC').toLowerCase().replace(/[„“”"‚‘’'»«]/g, '').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+  const offers = (q) => new Set((q.type === 'quiz' ? q.misconceptions || [] : signed(q) ? [q.misconceptions[0]] : []).filter(Boolean).map(same));
   /** Münzwurf: Wer es nicht weiß, zeigt die Fehlvorstellung hier schon in der Hälfte der Fälle zufällig */
   const coin = (q) => (q.type === 'quiz' ? q.options.length <= 2 : q.type === 'ranking' || (q.type === 'group' && q.groups.length <= 2) || (q.type === 'gap' && (q.text.match(/\[[^\[\]]+\]/g) || []).length <= 2) || (q.type === 'match' && q.pairs.length <= 2));
-  /** Treffer einer Person. wrong: [[Frage, gewählte falsche Möglichkeiten]] → Fehlvorstellung → Anzahl der Fragen (hit), davon ohne Münzwurf (firm) */
+  /** Treffer einer Person. wrong: [[Frage, gewählte falsche Möglichkeiten]] → Fehlvorstellung → Text, Anzahl der Fragen (hit), davon ohne Münzwurf (firm), Fragen (qs) */
   function hits(wrong) {
     const out = new Map();
-    for (const [q, list] of wrong) for (const m of new Set(list.map((i) => q.misconceptions?.[i]).filter(Boolean))) { const e = out.get(m) || { hit: 0, firm: 0 }; e.hit++; if (!coin(q)) e.firm++; out.set(m, e); }
+    for (const [q, list] of wrong) {
+      const said = new Map(list.map((i) => q.misconceptions?.[i]).filter(Boolean).map((m) => [same(m), m]));
+      for (const [k, m] of said) { const e = out.get(k) || { m, hit: 0, firm: 0, qs: [] }; e.hit++; e.qs.push(q); if (!coin(q)) e.firm++; out.set(k, e); }
+    }
     return out;
   }
-  const tested = (questions) => { const n = new Map(); for (const q of questions) for (const m of offers(q)) n.set(m, (n.get(m) || 0) + 1); return n; };
+  const tested = (questions) => { const n = new Map(); for (const q of questions) for (const k of offers(q)) n.set(k, (n.get(k) || 0) + 1); return n; };
   /** Belastbar ist ein Hinweis, wenn er in mindestens zwei Fragen und mindestens der Hälfte der Fragen dazu gewählt war. In der Simulation (test/diagnosis.js)
    *  stimmt er dann in rund 9 von 10 Fällen, ein einzelner Treffer nur in gut der Hälfte. Nur aus Münzwurf-Aufgaben braucht es drei Treffer */
   const sure = ({ hit, firm }, of) => hit * 2 >= of && (hit >= 3 || (hit === 2 && firm > 0));
-  /** eine Person: in wie vielen der Fragen dazu (of) die Fehlvorstellung gewählt war (hit) */
-  function slipsOne(questions, wrong) {
-    const of = tested(questions);
-    return [...hits(wrong)].map(([m, h]) => { const n = Math.max(h.hit, of.get(m) || 0); return { m, hit: h.hit, of: n, ...(sure(h, n) ? { sure: true } : {}) }; }).sort((a, b) => b.hit - a.hit || a.of - b.of);
+  /** Bei vielen Fragen trifft fast jede Person irgendwann eine Fehlvorstellung aus Versehen. Ein Hinweis zählt deshalb ab einem Drittel der Fragen dazu
+   *  (Simulation eines Tabellen-Spiels: stimmt dann in 84 statt 38 % der Fälle) */
+  const counted = (hit, of) => hit * 3 >= of;
+  /** Fundorte zählen: place(Frage) = { title, name } (Quiz und Stufe) → [{ title, name, n }], häufigste zuerst */
+  function places(qs, place) {
+    const sum = new Map();
+    for (const q of qs) { const p = place(q), k = JSON.stringify([p.title, p.name]), e = sum.get(k) || { ...p, n: 0 }; e.n++; sum.set(k, e); }
+    return [...sum.values()].sort((a, b) => b.n - a.n);
   }
-  /** alle zusammen, ohne Namen, häufigste zuerst: n von all Personen, bei sure davon ist der Hinweis belastbar; of = Fragen dazu */
-  function slipsAll(questions, people, all = people.length) {
-    const of = tested(questions), sum = new Map();
-    for (const wrong of people) for (const [m, hit] of hits(wrong)) { const e = sum.get(m) || { m, n: 0, sure: 0, of: of.get(m) || 1, all }; e.n++; if (sure(hit, e.of)) e.sure++; sum.set(m, e); }
-    return [...sum.values()].sort((a, b) => b.n - a.n || b.sure - a.sure);
+  /** eine Person: in wie vielen der Fragen dazu (of) die Fehlvorstellung gewählt war (hit). questions: nur, was diese Person beantwortet hat –
+   *  sonst drücken nie gespielte Quizze und Stufen jeden Hinweis auf „möglich“ */
+  function slipsOne(questions, wrong, place = null) {
+    const of = tested(questions);
+    return [...hits(wrong)].map(([k, h]) => { const n = Math.max(h.hit, of.get(k) || 0); return { m: h.m, hit: h.hit, of: n, ...(sure(h, n) ? { sure: true } : {}), ...(place ? { where: places(h.qs, place) } : {}) }; })
+      .filter((x) => counted(x.hit, x.of)).sort((a, b) => !!b.sure - !!a.sure || b.hit - a.hit || a.of - b.of);
+  }
+  /** alle zusammen, ohne Namen, häufigste zuerst: n von all Personen, die Fragen dazu beantwortet haben (total: alle Aktiven), bei sure davon ist der Hinweis
+   *  belastbar; of = Fragen dazu. people: je Person die falschen Antworten oder { seen: beantwortete Fragen, wrong } */
+  function slipsAll(questions, people, total = people.length, place = null) {
+    const of = tested(questions), sum = new Map(), met = new Map();
+    for (const p of people) {
+      const wrong = Array.isArray(p) ? p : p.wrong, mine = Array.isArray(p) ? of : tested(p.seen), found = hits(wrong);
+      for (const k of new Set([...mine.keys(), ...found.keys()])) met.set(k, (met.get(k) || 0) + 1);
+      for (const [k, h] of found) { if (!counted(h.hit, mine.get(k) || 0)) continue; const e = sum.get(k) || { m: h.m, n: 0, sure: 0, of: of.get(k) || 1, qs: [], k }; e.n++; if (sure(h, Math.max(h.hit, mine.get(k) || 0))) e.sure++; if (place) e.qs.push(...new Map(h.qs.map((q) => [JSON.stringify(place(q)), q])).values()); sum.set(k, e); }
+    }
+    return [...sum.values()].map(({ qs, k, ...e }) => ({ ...e, all: met.get(k) || e.n, total: Math.max(total, met.get(k) || 0), ...(place ? { where: places(qs, place) } : {}) })).sort((a, b) => b.n - a.n || b.sure - a.sure);
   }
 
   // ---- Kompetenzen: Fragen verweisen in goal auf eine Kompetenz ihrer Präsentation. Unsicher ist, wer höchstens die Hälfte der Fragen dazu richtig hat
   const goalText = (survey, q) => (q.goal && survey.curriculum?.goals?.find((g) => g.id === q.goal)?.text) || '';
-  /** eine Person. answers: [[Kompetenz, richtig?]] → [{ t, ok, of, low? }], unsichere zuerst */
-  function goalsOne(answers) {
+  /** je Stufe: { Stufe: [richtig, Fragen] } → [{ name, ok, of }] in der Reihenfolge der Stufen, nur bei mehreren */
+  const steps = (by) => { const l = Object.entries(by).map(([lv, [name, ok, of]]) => ({ lv: +lv, name, ok, of })).sort((a, b) => a.lv - b.lv).map(({ lv, ...x }) => x); return l.length > 1 ? { steps: l } : {}; };
+  const addStep = (by, lv, name, ok, of) => { const e = by[lv] || (by[lv] = [name, 0, 0]); e[1] += ok; e[2] += of; };
+  /** eine Person. answers: [[Kompetenz, richtig?, Stufe?, Name der Stufe?]] → [{ t, ok, of, low?, steps? }], unsichere zuerst */
+  function goalsRaw(answers) {
     const sum = new Map();
-    for (const [t, right] of answers) if (t) { const e = sum.get(t) || { t, ok: 0, of: 0 }; e.of++; if (right) e.ok++; sum.set(t, e); }
+    for (const [t, right, lv, name] of answers) if (t) { const e = sum.get(same(t)) || { t, ok: 0, of: 0, by: {} }; e.of++; if (right) e.ok++; if (name) addStep(e.by, lv, name, right ? 1 : 0, 1); sum.set(same(t), e); }
     return [...sum.values()].map((e) => ({ ...e, ...(e.ok * 2 <= e.of ? { low: true } : {}) })).sort((a, b) => a.ok / a.of - b.ok / b.of || b.of - a.of);
   }
+  const goalsOne = (answers) => goalsRaw(answers).map(({ by, ...e }) => ({ ...e, ...steps(by) }));
   /** alle zusammen, ohne Namen: bei low von all Personen noch unsicher, ok von of Antworten richtig */
   function goalsAll(people) {
     const sum = new Map();
-    for (const answers of people) for (const g of goalsOne(answers)) { const e = sum.get(g.t) || { t: g.t, low: 0, all: 0, ok: 0, of: 0 }; e.all++; if (g.low) e.low++; e.ok += g.ok; e.of += g.of; sum.set(g.t, e); }
-    return [...sum.values()].sort((a, b) => b.low / b.all - a.low / a.all || a.ok / a.of - b.ok / b.of);
+    for (const answers of people) for (const g of goalsRaw(answers)) {
+      const e = sum.get(same(g.t)) || { t: g.t, low: 0, all: 0, ok: 0, of: 0, by: {} }; e.all++; if (g.low) e.low++; e.ok += g.ok; e.of += g.of;
+      for (const [lv, [name, ok, of]] of Object.entries(g.by)) addStep(e.by, lv, name, ok, of);
+      sum.set(same(g.t), e);
+    }
+    return [...sum.values()].map(({ by, ...e }) => ({ ...e, ...steps(by) })).sort((a, b) => b.low / b.all - a.low / a.all || a.ok / a.of - b.ok / b.of);
   }
 
   /** Beleg der Fehlvorstellung aus der Sammlung der Präsentation dazu, für den Host */
   function sourced(slips, surveys) {
-    const by = new Map(surveys.flatMap((v) => v.misconceptions || []).filter((x) => x.source).map((x) => [x.text, x.source]));
-    return slips.map((x) => (by.has(x.m) ? { ...x, src: by.get(x.m) } : x));
+    const by = new Map(surveys.flatMap((v) => v.misconceptions || []).filter((x) => x.source).map((x) => [same(x.text), x.source]));
+    return slips.map((x) => (by.has(same(x.m)) ? { ...x, src: by.get(same(x.m)) } : x));
   }
 
   // ---- Sitzung (live, eigenes Tempo, Teams): alles steht schon in den Antworten, es wird nichts Zusätzliches gespeichert
@@ -91,7 +122,8 @@ const makeErrorBook = ({ scored, askText, solveText, matchOrder = (q) => q.pairs
     return items.length ? [{ items }] : [];
   }
   const wrongOf = (s, p, done) => numbered(s.survey.questions).filter(({ q }) => done(q, p)).map(({ q }) => [q, s.answers.get(q.id)?.get(p.id)]).filter(([, a]) => a && !a.correct).map(([q, a]) => [q, picks(q, a)]);
-  const personSlips = (s, p, done) => slipsOne(numbered(s.survey.questions).map(({ q }) => q).filter((q) => done(q, p) && s.answers.get(q.id)?.has(p.id)), wrongOf(s, p, done));
+  const seenBy = (s, p, done) => numbered(s.survey.questions).map(({ q }) => q).filter((q) => done(q, p) && s.answers.get(q.id)?.has(p.id));
+  const personSlips = (s, p, done) => slipsOne(seenBy(s, p, done), wrongOf(s, p, done));
   const goalsOf = (s, p, done) => numbered(s.survey.questions).filter(({ q }) => q.goal && done(q, p) && s.answers.get(q.id)?.has(p.id)).map(({ q }) => [goalText(s.survey, q), !!s.answers.get(q.id).get(p.id).correct]);
   const personGoals = (s, p, done) => goalsOne(goalsOf(s, p, done));
   function session(s, done) {
@@ -111,7 +143,7 @@ const makeErrorBook = ({ scored, askText, solveText, matchOrder = (q) => q.pairs
     }
     const ps = [...s.participants.values()], asked = numbered(s.survey.questions).map(({ q }) => q).filter((q) => ps.some((p) => done(q, p)));
     const active = ps.filter((p) => asked.some((q) => done(q, p) && s.answers.get(q.id)?.has(p.id))).length;
-    return { all: active, goals: goalsAll(ps.map((p) => goalsOf(s, p, done))), ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}), list: rank(rows), slips: sourced(slipsAll(asked, ps.map((p) => wrongOf(s, p, done)), active), [s.survey]), people: [...people.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, 'de')) };
+    return { all: active, goals: goalsAll(ps.map((p) => goalsOf(s, p, done))), ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}), list: rank(rows), slips: sourced(slipsAll(asked, ps.map((p) => ({ seen: seenBy(s, p, done), wrong: wrongOf(s, p, done) })), active), [s.survey]), people: [...people.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, 'de')) };
   }
   return { counts, picks, numbered, item, row, rank, person, personSlips, personGoals, session, goalText, goalsOne, goalsAll, slipsOne, slipsAll, sourced };
 };

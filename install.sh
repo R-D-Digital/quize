@@ -33,7 +33,112 @@
 #  Run it again = update: data and config.json are kept, the app restarts.
 #  Before an update the script checks whether the server meets the requirements and asks before changing anything.
 # =============================================================================
+#      sudo bash install.sh --enable-ai-rotation  (opt-in after install, restarts QuizE)
 set -euo pipefail
+setup_ai_directory() {
+# Separate, root-controlled trust anchor per installation. Never import a key from the app.
+AI_ID="$(printf '%s' "$APP_DIR" | sha256sum | cut -c1-16)"
+AI_GROUP="qzai-$AI_ID"
+AI_DIR="/etc/quize-ai/$AI_ID"
+getent group "$AI_GROUP" >/dev/null || groupadd --system "$AI_GROUP"
+install -d -o root -g root -m 0755 /etc/quize-ai
+install -d -o root -g "$AI_GROUP" -m 0750 "$AI_DIR"
+cat > "$AI_DIR/rotate" <<'QZROTATE'
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID = 0 && $# = 1 && $1 = --disconnect-all ]] || { echo "sudo $0 --disconnect-all"; exit 1; }
+cd -- "$(dirname -- "$0")"
+umask 077
+exec 9>.lock
+flock -n 9
+tmp="$(mktemp -d .new.XXXXXXXX)"
+trap 'rm -f -- "$tmp/master" "$tmp/pin"; rmdir -- "$tmp"' EXIT
+head -c 32 /dev/urandom > "$tmp/master"
+# Bind the key to a new installation generation even on recovery.
+printf '%s %s\n' "$(cat /proc/sys/kernel/random/uuid)" "$(sha256sum "$tmp/master" | cut -d' ' -f1)" > "$tmp/pin"
+chgrp --reference=. "$tmp/master" "$tmp/pin"
+chmod 0440 "$tmp/master" "$tmp/pin"
+touch initialized
+mv -fT "$tmp/master" master
+mv -fT "$tmp/pin" pin
+echo "QuizE: Neuer KI-Hauptschlüssel. Alle bisherigen Server-KI-Zugänge sind ungültig. Beim Anbieter widerrufen und neu einrichten."
+QZROTATE
+chmod 0700 "$AI_DIR/rotate"
+}
+if [[ ${1:-} == --enable-ai-rotation || ${1:-} == --disable-ai-rotation ]]; then
+  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+  [[ $EUID == 0 ]] || { echo "Bitte mit sudo ausführen."; exit 1; }
+  APP_DIR="$(realpath -e -- "${2:-$(dirname "$0")}")"
+  units=()
+  for file in /etc/systemd/system/quize-*.service; do
+    [[ -f $file ]] || continue
+    unit="$(basename "$file")"
+    [[ $unit != *@* && "$(systemctl show -p WorkingDirectory --value "$unit")" == "$APP_DIR" ]] || continue
+    units+=("$unit")
+  done
+  [[ ${#units[@]} == 1 ]] || { echo "Genau ein QuizE-Dienst für $APP_DIR erforderlich."; exit 1; }
+  unit="${units[0]}"
+  AI_ID="$(printf '%s' "$APP_DIR" | sha256sum | cut -c1-16)"
+  svc=quize-ai-rotate-$AI_ID
+  if [[ $1 == --disable-ai-rotation ]]; then
+    systemctl disable --now "$svc.socket"
+    exit 0
+  fi
+  grep -qF '/api/ai/rotation/confirm' "$APP_DIR/ai-chat.js" || { echo "Zuerst QuizE aktualisieren."; exit 1; }
+  user="$(systemctl show -p User --value "$unit")"
+  [[ -n $user && $(id -u "$user") != 0 ]] || exit 1
+  envs="$(systemctl show -p Environment --value "$unit")"
+  if [[ $envs == *QUIZE_AI_KEY_DIR=* && " $envs " != *" QUIZE_AI_KEY_DIR=/etc/quize-ai/$AI_ID "* ]]; then
+    echo "Abweichendes Schlüsselverzeichnis. Bitte Dienst prüfen."; exit 1
+  fi
+  setup_ai_directory
+  cat > "$AI_DIR/request" <<'QZREQUEST'
+#!/bin/bash
+set -euo pipefail
+IFS= read -r -t 3 -n 32 request
+[[ $request == DISCONNECT-ALL ]] || exit 1
+"$(dirname "$0")/rotate" --disconnect-all >/dev/null
+printf 'OK\n'
+QZREQUEST
+  chmod 0700 "$AI_DIR/request"
+  cat > "/etc/systemd/system/$svc.socket" <<EOF
+[Socket]
+ListenStream=$AI_DIR/rotate.sock
+SocketGroup=$AI_GROUP
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target
+EOF
+  cat > "/etc/systemd/system/$svc@.service" <<EOF
+[Service]
+ExecStart=$AI_DIR/request
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=8
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$AI_DIR
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+EOF
+  if [[ $envs != *QUIZE_AI_KEY_DIR=* ]]; then
+    install -d -m 0755 "/etc/systemd/system/$unit.d"
+    printf '[Service]\nSupplementaryGroups=%s\nEnvironment=QUIZE_AI_KEY_DIR=%s\n' "$AI_GROUP" "$AI_DIR" > "/etc/systemd/system/$unit.d/ai-key.conf"
+  fi
+  systemctl daemon-reload
+  systemctl enable --now "$svc.socket"
+  systemctl restart "$unit"
+  systemctl is-active --quiet "$svc.socket"
+  echo "Schlüsselwechsel freigeschaltet. Kein Schlüssel gewechselt."
+  exit 0
+fi
+
 # Messages: English first, German second. The default language is chosen below.
 UI=en
 L() { if [ "$UI" = de ]; then printf '%s' "${2-$1}"; else printf '%s' "$1"; fi; }
@@ -809,6 +914,15 @@ if [ "$RUN_USER" != "root" ] && ! can_run "$RUN_USER"; then
   fi
   can_run "$RUN_USER" || fail "$RUN_USER cannot run $NODE_BIN" "$RUN_USER darf $NODE_BIN nicht ausführen"
 fi
+setup_ai_directory
+if [ ! -e "$AI_DIR/initialized" ] && [ ! -e "$AI_DIR/master" ] && [ ! -e "$AI_DIR/pin" ] && [ -z "$(find data -name secrets.db -print -quit)" ]; then
+  "$AI_DIR/rotate" --disconnect-all >/dev/null
+  ok "AI master key created in $AI_DIR. Keep it separate from application backups." "KI-Hauptschlüssel in $AI_DIR erstellt. Getrennt von App-Sicherungen aufbewahren."
+elif [ -f "$AI_DIR/master" ] && [ -f "$AI_DIR/pin" ] && [ "$(sha256sum "$AI_DIR/master" | cut -d' ' -f1)" = "$(cut -d' ' -f2 "$AI_DIR/pin")" ]; then
+  ok "AI master key retained: $AI_DIR" "KI-Hauptschlüssel beibehalten: $AI_DIR"
+else
+  warn "AI credentials locked. To disconnect all and regenerate: sudo $AI_DIR/rotate --disconnect-all" "KI-Zugänge gesperrt. Alle trennen und Ersatz erzeugen: sudo $AI_DIR/rotate --disconnect-all"
+fi
 cat > "/etc/systemd/system/$NAME.service" <<EOF
 [Unit]
 Description=QuizE ($SITE)
@@ -818,6 +932,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$RUN_USER
+SupplementaryGroups=$AI_GROUP
+Environment=QUIZE_AI_KEY_DIR=$AI_DIR
 WorkingDirectory=$APP_DIR
 UMask=0077
 PrivateTmp=true

@@ -236,8 +236,6 @@ function buildMiniGame(q) {
   return root;
 }
 
-// Rennwagen von der Seite, Fahrtrichtung rechts.
-const RACE_CAR = '<svg viewBox="0 0 128 46"><path d="M4 8h20v5h-7l3 13H9L11 13H4z" fill="#ffd45c"/><path d="M8 26c16-9 28-11 40-11l9-8h15l11 10c17 1 31 6 39 14v5H8z" fill="#ff4f5e"/><path d="M56 15l6-5h8l7 6z" fill="#17213f"/><g class="helmet"><circle cx="66" cy="9" r="6" fill="#fff"/><path d="M66 7h6v4h-5z" fill="#17213f"/></g><path d="M44 25h44" stroke="#fff" stroke-width="4" stroke-linecap="round"/><g fill="#11182c" stroke="#dfe6f7" stroke-width="3"><circle cx="28" cy="34" r="10"/><circle cx="100" cy="34" r="10"/></g></svg>';
 /** Auto mit der eigenen Emoji-Figur am Steuer; in der Vorschau und bei 3D-Figuren mit Helm */
 function raceCar() {
   const own = !PREVIEW && me?.name ? emojiFigure(state?.avatar, me.name) : null;
@@ -249,7 +247,7 @@ function racePad(q, status, finish) {
   const track = h('div.mg-track', [1,2,3].map(n => h('span', 'Ronda ' + n)));
   const pad = h('button.mg-launch', { type: 'button' },
     h('span.mg-lights', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), label,
-    h('span.mg-road', { 'aria-hidden': 'true' }, raceCar()));
+    sprintRoad(raceCar()));
   let phase = 'ready', start = 0, timer;
   status.textContent = 'Tres rondas · toca la superficie grande';
   function wait() {

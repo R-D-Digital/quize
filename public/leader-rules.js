@@ -3,7 +3,7 @@
  * Minispiele mit Spielleitung: In jeder Runde lost der Server eine Person aus, die etwas auslöst. Alle anderen reagieren darauf.
  * Reine Regeln ohne Zeitgeber und Netz: step() rückt bis „jetzt“ vor, input() nimmt Eingaben an, view() sagt, was ein Gerät
  * wissen darf. Jede Aufgabe der Spielleitung hat eine Frist; danach (oder wenn ihr Gerät weg ist) löst die Automatik aus.
- * Bei weniger als drei verbundenen Personen leitet von vornherein die Automatik. Alle spielen dann mit.
+ * Bei weniger als drei verbundenen Personen (Ampelstart: zwei) leitet von vornherein die Automatik. Alle spielen dann mit.
  * Jede Runde bringt höchstens 3 Punkte, im Hütchenspiel 5, bei Ochs am Berg 5 für die Strecke und 2 für den Sieg. Die Spielleitung wählt vorher eine Vertrauensperson und bekommt am Ende der Runde
  * dieselben Punkte wie sie. Wen sie gewählt hat, erfahren die anderen erst im Ergebnis.
  */
@@ -11,7 +11,7 @@ const LeaderRules = (() => {
   const SECOND = 1000, MAX = 3, PEARL = 5, WAY = 5, WIN = 2, HUMANS = 3;
   // duration = ungefähre Dauer mit drei Runden (für Kacheln und Startknopf)
   const games = {
-    signal: { title: 'Ampelduell', leader: true, keys: [], goal: MAX, duration: 55000,
+    signal: { title: 'Ampelstart', minPlayers: 2, leader: true, keys: [], goal: MAX, duration: 55000,
       hint: 'Gib Gas, sobald die Ampel grün wird. Wann das ist, bestimmt die Spielleitung.',
       lead: 'Schalte die Ampel auf Grün, wann du willst. Einmal darfst du mit Gelb antäuschen.', play: 'Tippe erst bei Grün. Wer zu früh tippt, ist in dieser Runde raus.' },
     ochs: { title: 'Ochs am Berg', leader: true, keys: [], goal: WAY + WIN, duration: 105000,
@@ -39,7 +39,7 @@ const LeaderRules = (() => {
     ready: 600,      // so lange ist der Auslöser nach Beginn gesperrt
     gone: 1200,      // Spielleitung nicht mehr verbunden
     sync: 350,       // Vorlauf, damit das Signal auf allen Geräten im selben Moment erscheint
-    go: 2600, show: 2400, guess: 6000, idle: 900, act: 1800, check: 1200, fake: 700,
+    go: 2600, departure: 950, show: 2400, guess: 6000, idle: 900, act: 1800, check: 1200, fake: 700,
     run: 35000,      // Ochs am Berg: höchstens so lange, sonst endet die Runde mit der ersten Person im Ziel
     // Der Ochse schaut weg, steht halb gedreht (turn: höchstens so lange) und schaut hin (look). Danach bleibt er mindestens rest abgewandt.
     turn: 3000, turnMin: 400, look: 1600, lag: 250, rest: 1000, won: 1800, snap: 200,
@@ -65,7 +65,7 @@ const LeaderRules = (() => {
     for (const r of g.rows) { r.r = {}; delete r.got; }
     const here = g.rows.filter((r) => online(r.id));
     const least = Math.min(...here.map((r) => r.led || 0)), pool = here.filter((r) => (r.led || 0) === least);
-    const next = here.length >= HUMANS ? pool[dice(rnd, 0, pool.length)] : null;
+    const next = here.length >= (games[L.kind].minPlayers || HUMANS) ? pool[dice(rnd, 0, pool.length)] : null;
     L.leader = next ? next.id : null;
     if (next) next.led = (next.led || 0) + 1;
     phase(L, 'draw', now, next ? T.draw : T.drawAuto);
@@ -118,7 +118,7 @@ const LeaderRules = (() => {
     for (const {r} of g.rows) { r.picks=[]; delete r.ok; }
     phase(L,'bake',now+T.sync,T.bake[L.turn]);
   }
-  // ---- Ampelduell
+  // ---- Ampelstart
   function green(L, at, auto) { L.goAt = at; if (auto) L.auto = true; else L.own = true; phase(L, 'go', L.from, 0); L.until = at + T.go; }
   // ---- Hütchenspiel
   // Erst alle Startbilder ausspielen, auch am Blockwechsel keine direkte Wiederholung.
@@ -265,7 +265,13 @@ const LeaderRules = (() => {
     for (let i = 0; i < 12; i++) {
       const before = L.v, due = now >= L.until;
       if (L.phase === 'start') { if (now >= g.start) draw(g, now, online, rnd); }
-      else if (L.phase === 'draw') { if (due) { if (L.leader == null) begin(g, now, rnd); else askTrust(g, now, online); } }
+      else if (L.phase === 'draw' && due) {
+        if (L.leader == null) begin(g, now, rnd);
+        else if (L.kind === 'signal' && others(g, online).length <= 1) {
+          anyTrust(g, online, rnd);
+          begin(g, now, rnd);
+        } else askTrust(g, now, online);
+      }
       else if (L.phase === 'trust') { if (L.trust != null || due || gone()) { if (L.trust == null) anyTrust(g, online, rnd); begin(g, now, rnd); } }
       else if (L.phase==='islands' && due) {
         if(L.sink==null){ L.sink=dice(rnd,0,3); L.auto=true; }
@@ -282,7 +288,7 @@ const LeaderRules = (() => {
         else { L.turn++; menu(L,now); }
       }
       else if (L.phase === 'wait') { if (all((r) => r.r.ms != null)) score(g, now, online, rnd); else if (due || gone()) green(L, now + (L.leader == null ? T.sync : T.sync + dice(rnd, 0, 1200)), true); }
-      else if (L.phase === 'go') { if (due || (now >= L.goAt && all((r) => r.r.ms != null))) score(g, now, online, rnd); }
+      else if (L.phase === 'go') { if (due || (now >= L.goAt + (g.rows.length <= 2 ? T.departure : 0) && all((r) => r.r.ms != null))) score(g, now, online, rnd); }
       else if (L.phase === 'hide') { if (due || gone()) hide(g, now, randomStart(L, rnd), true); }
       else if (L.phase === 'show') { if (due) mix(L); }
       else if (L.phase === 'mix') {
@@ -414,6 +420,8 @@ const LeaderRules = (() => {
       const ms = Number.isInteger(body.ms) ? body.ms : -1;
       if (ms >= 0 && (L.phase !== 'go' || now < L.goAt - T.lag)) return false;
       r.ms = ms < 80 ? -1 : Math.min(ms, T.go);
+      // Zeit für die Abfahrt, auch wenn nur eine Person fährt.
+      if (g.rows.length <= 2 && L.phase === 'go') L.until = Math.min(L.until, Math.max(now, L.goAt + T.departure));
       L.v++;
       return true;
     }

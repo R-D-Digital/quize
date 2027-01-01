@@ -34,6 +34,9 @@ const demoQuestions=[
 ];
 
 
+// Bilder zu den Fragen: website/pics/<id>.svg, eigene Zeichnungen
+globalThis.quizeImage=name=>'pics/'+name;
+for(const q of demoQuestions)q.image=q.id+'.svg';
 const demoResults=new Map();
 const demoAnswers=new Map(); // Quizantworten der Runde für das Fehlerheft, in der Reihenfolge von demoQuestions
 let bookSeen=false;
@@ -152,8 +155,8 @@ function showDemoBook(){
   setScreen('book',()=>{
     const {own,all}=bookData(),count=own.list.reduce((n,g)=>n+g.items.length,0);
     const body=h('div.er-body'),views={
-      own:()=>[count?errSlipsOwn(own.slips):null,count?errBook(own.list,{meta:x=>x.none?'not answered':''}):h('p.demo-clean','All correct! Your mistake log is empty.')],
-      all:()=>[h('p.er-hint','This is how the teacher sees the whole class, without names. Here it is 24 simulated answers plus yours. Open a question to see its purpose and misconceptions.'),
+      own:()=>[...count?errFocus(own,{meta:x=>x.none?'not answered':''}):[h('p.demo-clean','All correct! Your mistake log is empty.')]],
+      all:()=>[h('p.er-hint','This is how the teacher sees the whole class, without names. Here it is 24 simulated answers plus yours. “Individual questions” shows their purpose and solution.'),
         ...errSum(all.list,all.slips,all.all,'')]
     };
     const show=key=>{

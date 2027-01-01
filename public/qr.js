@@ -4,6 +4,7 @@
  *   https://<server>/?c=<6 Ziffern>         Beitreten (Adresse nach dem Beitritt)
  *   https://<server>/teacher#/f/<16 hex>    Gruppenordner (Schülerpräsentationen)
  *   https://<server>/bauen.html#/gast/<Zugang>   Gast-Sitzungen einer Organisation (Gerät verbinden)
+ *   https://<server>/teacher#/student/… oder #/course/…   Lernkonto oder Kursanfrage
  *   https://<server>/teacher#/remote/…, /i/…, #/register/…   Lehrkraft-Bereich (kommt in einem späteren Update)
  * Alles andere lehnt die App ab – sie öffnet keine fremden Adressen.
  * Test: node test/qr-parse.js */
@@ -65,6 +66,8 @@
     const k = /^[\w-]{8}$/.test(u.searchParams.get('k') || '') ? { key: u.searchParams.get('k') } : {};
     if ((m = p.match(/^\/(\d{6})\/?$/))) return { kind: 'join', server, code: m[1], ...k };
     if (p === '/' && (m = (u.searchParams.get('c') || '').match(/^\d{6}$/))) return { kind: 'join', server, code: m[0] };
+    if (p === '/teacher' && /^#\/course\/[a-f0-9]{10}$/.test(hash)) return { kind: 'student', server, url: server + p + hash };
+    if (p === '/teacher' && /^#\/student\/[a-f0-9]{24}$/.test(hash)) return { kind: 'student', server, url: server + p + hash };
     if (/^\/teacher\/?$/.test(p) && /^#\/f\/[a-f0-9]{16}$/.test(hash)) return { kind: 'folder', server, url: server + '/teacher' + hash };
     if (/^\/teacher\/?$/.test(p) && /^#\/(remote|register)\//.test(hash)) return { kind: 'teacher', server, url: server + '/teacher' + hash };
     if (p === '/bauen.html' && (m = hash.match(/^#\/gast\/(qzq1\.\w{1,40}\.[\w-]{43})$/))) return { kind: 'guest', server, token: m[1] };

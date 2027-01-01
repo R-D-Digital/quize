@@ -272,6 +272,12 @@ function medalIcon(rank) {
 const kindIcon = (q) => icon(qInfo(q).icon || 'qa');
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+// Rennwagen von der Seite, Fahrtrichtung rechts.
+const RACE_CAR = '<svg viewBox="0 0 128 46"><path d="M4 8h20v5h-7l3 13H9L11 13H4z" fill="#ffd45c"/><path d="M8 26c16-9 28-11 40-11l9-8h15l11 10c17 1 31 6 39 14v5H8z" fill="#ff4f5e"/><path d="M56 15l6-5h8l7 6z" fill="#17213f"/><g class="helmet"><circle cx="66" cy="9" r="6" fill="#fff"/><path d="M66 7h6v4h-5z" fill="#17213f"/></g><path d="M44 25h44" stroke="#fff" stroke-width="4" stroke-linecap="round"/><g fill="#11182c" stroke="#dfe6f7" stroke-width="3"><circle cx="28" cy="34" r="10"/><circle cx="100" cy="34" r="10"/></g></svg>';
+function sprintRoad(car = h('span.mg-car', { html: RACE_CAR })) {
+  return h('span.mg-road', { 'aria-hidden': 'true' }, car);
+}
+
 /** Element-Builder: h('div.card#x', {onclick}, 'Text', child) – Texte immer als textContent (XSS-sicher) */
 function h(tag, attrs, ...children) {
   const m = tag.match(/^([a-z0-9]+)?((?:[.#][\w-]+)*)$/i);
@@ -803,21 +809,52 @@ function rich(tag, text, block = false) {
 }
 /** Text ohne Formatierungszeichen (für Tooltips, Listen, Dateinamen) */
 /** Fehlerheft des Tabellen-Spiels als Liste: offene Fragen mit ✕, verbesserte durchgestrichen mit ✓. meta(Eintrag) = Zusatz unter der Frage, fold: Lösung erst nach einem Klick */
-/** Eigene mögliche Fehlvorstellungen, für die Person selbst */
-function errSlipsOwn(slips) {
-  if (!slips || !slips.length) return null;
-  return h('section.er-top', h('b', 'Das könnte dahinterstecken'), h('small', 'Hinweise zum Nachdenken, kein Urteil.'),
-    h('ul.er-slips', slips.map((e) => h('li' + (e.sure ? '.multi' : ''), h('span', e.m), h('small', e.hit > 1 ? `bei ${e.hit} Fragen` : 'bei 1 Frage')))));
+/** Gleicher Satz in anderer Schreibweise (wie same() in error-book.js) */
+const errKey = (m) => String(m || '').normalize('NFKC').toLowerCase().replace(/[„“”"‚‘’'»«]/g, '').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+/** Fundorte einer Fehlvorstellung als kleine Marken: Quiz und Stufe, je häufiger, desto kräftiger. Nur wenn es mehr als einen Ort gibt oder Stufen */
+function errPlaces(where, levels, max = 4) {
+  if (!where || (where.length < 2 && !levels)) return null;
+  const top = Math.max(...where.map((w) => w.n));
+  return h('span.er-at', where.slice(0, max).map((w) => h('span', { style: { '--p': w.n / top } }, plain(w.title), levels ? ` · ${w.name}` : '', h('b', String(w.n)))), where.length > max ? h('em', `${where.length - max} weitere`) : null);
+}
+/** Kompetenz je Stufe: Anteil richtiger Antworten */
+const errSteps = (steps) => (steps && steps.length ? h('span.er-at.er-steps', steps.map((s) => h('span', { style: { '--p': s.ok / s.of } }, s.name, h('b', `${Math.round(s.ok / s.of * 100)} %`)))) : null);
+/** Eigene Kompetenzen, schwächste zuerst: Balken = richtig beantwortete Fragen */
+function errGoalsOwn(goals) {
+  if (!goals || !goals.length) return null;
+  return h('section.er-mis.eb-goals', h('div.er-hd', h('b', 'Kompetenzen')), h('ol', [...goals].sort((a, b) => a.ok / a.of - b.ok / b.of).map((g) => h('li.lg-v.er-m.er-goal' + (g.low ? '.low' : ''),
+    h('b.er-no', { 'aria-hidden': 'true' }, icon(g.low ? 'target' : 'check')), rich('span.er-mt', g.t), h('strong', `${Math.round(g.ok / g.of * 100)} %`),
+    h('i.lg-mb', { 'aria-hidden': 'true' }, h('i', { style: { width: g.ok / g.of * 100 + '%' } })), h('small', `${g.ok} von ${g.of} richtig`), errSteps(g.steps)))));
+}
+/** Gewählte Antwort und Lösung als Felder. skip: diese Fehlvorstellung steht schon darüber */
+function errTiles(x, { fold, host, skip = '' }) {
+  const sol = x.sol && x.sol.length ? h('ul.eb-sol', x.sol.map((s) => rich('li', s))) : null;
+  return [x.mine ? h('ul.eb-mine', x.mine.map((m) => h('li', h('small', host ? 'Gewählt: ' : 'Deine Antwort: '), m.o ? rich('span', m.o) : null, m.img ? h('img.eb-img', { src: mediaUrl(m.img), alt: '' }) : null,
+    m.m && errKey(m.m) !== skip ? h('div.eb-slip', h('small', 'Mögliche Fehlvorstellung: '), m.m) : null))) : null,
+  sol ? (fold ? h('details', h('summary', 'Lösung'), sol) : h('div.eb-s', h('small', 'Lösung'), sol)) : null];
+}
+/** Fehlerheft einer Person: zuerst, was dahinterstecken könnte – je Fehlvorstellung die Fragen, in denen sie sich zeigt –, dann die Kompetenzen.
+ *  Alle übrigen Fehler stehen zugeklappt darunter. source(e): Beleg, nur für den Host */
+function errFocus({ list, slips, goals }, { levels, meta, fold = false, host = false, source = null } = {}) {
+  const all = list.flatMap((g) => g.items.map((x) => ({ x, from: list.length > 1 && g.title ? plain(g.title) + (levels ? ` · ${g.name}` : '') : '' }))), used = new Set();
+  const why = slips && slips.length ? h('section.er-top.lg-v.eb-why', h('div.eb-why-h', h('i.eb-why-ic', { 'aria-hidden': 'true' }, icon('target')),
+    h('div', h('b', host ? 'Mögliche Fehlvorstellungen' : 'Das könnte dahinterstecken'), host ? null : h('small', 'Hinweise zum Nachdenken, kein Urteil.'))),
+  h('ul.er-slips', slips.map((e) => {
+    const key = errKey(e.m), seen = all.filter(({ x }) => x.open && !used.has(x) && x.about?.some((m) => errKey(m) === key));
+    for (const { x } of seen) used.add(x);
+    return h('li' + (e.sure ? '.multi' : ''), h('span', e.m), h('small', host ? `in ${e.hit} von ${e.of} Fragen dazu${e.sure ? ', wahrscheinlich' : ''}` : e.hit > 1 ? `bei ${e.hit} Fragen` : 'bei 1 Frage'), errPlaces(e.where, levels), source ? source(e) : null,
+      seen.length ? h('ul.eb-ev', seen.map(({ x, from }) => h('li', h('div.eb-t', rich('b', x.t || `Frage ${x.no}`), x.gap ? h('span.eb-gap', x.gap) : null, from ? h('small', from) : null, errTiles(x, { fold, host, skip: key }))))) : null);
+  }))) : null;
+  const rest = list.map((g) => ({ ...g, items: g.items.filter((x) => !used.has(x)) })).filter((g) => g.items.length), n = rest.reduce((k, g) => k + g.items.length, 0);
+  const book = n ? errBook(rest, { levels, meta, fold, host }) : null;
+  return [why, errGoalsOwn(goals), book && why ? h('details.eb-more', { 'data-k': 'rest' }, h('summary', `Weitere Fragen (${n})`), book) : book].filter(Boolean);
 }
 function errBook(list, { levels, meta, fold = false, host = false } = {}) {
   return h('div.eb', list.map((g) => h('section.eb-g', g.title ? h('h3', h('span', plain(g.title)), levels ? h('small', g.name) : null) : null,
     h('ul', g.items.map((x) => {
-      const ok = !x.open, sol = x.sol && x.sol.length ? h('ul.eb-sol', x.sol.map((s) => rich('li', s))) : null;
-      return h('li' + (ok ? '.ok' : ''), h('i.eb-ic', { role: 'img', 'aria-label': ok ? 'verbessert' : 'offen' }, icon(ok ? 'check' : 'close')),
-        h('div.eb-t', rich(ok ? 'del' : 'b', x.t || `Frage ${x.no}`), x.gap ? h('span.eb-gap', x.gap) : null, h('small', meta(x)),
-          x.mine ? h('ul.eb-mine', x.mine.map((m) => h('li', h('small', host ? 'Gewählt: ' : 'Deine Antwort: '), m.o ? rich('span', m.o) : null, m.img ? h('img.eb-img', { src: mediaUrl(m.img), alt: '' }) : null,
-            m.m ? h('div.eb-slip', h('small', 'Mögliche Fehlvorstellung: '), m.m) : null))) : null,
-          sol ? (fold ? h('details', h('summary', 'Lösung'), sol) : h('div.eb-s', h('small', 'Lösung'), sol)) : null));
+      const ok = !x.open;
+      return h('li.lg-v' + (ok ? '.ok' : ''), h('i.eb-ic', { role: 'img', 'aria-label': ok ? 'verbessert' : 'offen' }, icon(ok ? 'check' : 'close')),
+        h('div.eb-t', rich(ok ? 'del' : 'b', x.t || `Frage ${x.no}`), x.gap ? h('span.eb-gap', x.gap) : null, h('small', meta(x)), errTiles(x, { fold, host })));
     })))));
 }
 const plain = (t) => String(t == null ? '' : t).replace(/\$\$?([^$]+?)\$\$?/g, '$1').replace(/\*\*|_{2,}/g, (m) => (m.length > 2 && m[0] === '_' ? m : '')).replace(/(^|\s)\*(\S[^*]*?)\*/g, '$1$2');

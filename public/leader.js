@@ -268,20 +268,21 @@ const LeaderPlay = (() => {
       box.replaceChildren(h('div.ld-top', h('strong', 'Wem vertraust du?'), r.el), h('p', 'Du bekommst in dieser Runde dieselben Punkte wie diese Person.'), h('div.ld-people', list));
       return (t) => r.set(L.until - t, T.lead.trust);
     }
-    // ---- Ampelduell
+    // ---- Ampelstart
     function leadLight() {
-      const r = ring(), light = lamps(), hint = h('p');
+      const r = ring(), light = lamps(), hint = h('p'), road = sprintRoad();
       let sent = false, tricked = false;
       const go = h('button.ld-go', press(() => { if (go.disabled) return; sent = go.disabled = true; vibrate(30); act('go'); }), 'Grün!');
       const fake = h('button.ld-fake', press(() => { if (fake.disabled) return; tricked = fake.disabled = true; act('fake'); }), 'Antäuschen');
-      box.replaceChildren(h('div.ld-top', light, r.el), hint, h('div.ld-keys', go, fake));
+      box.replaceChildren(h('div.ld-top', light, r.el), road, hint, h('div.ld-keys', go, fake));
       return (t) => {
         const wait = L.phase === 'wait', open = wait && !sent && t >= L.from + T.ready;
-        light.dataset.on = lightAt(L, t);
+        const on = lightAt(L, t);
+        if (light.dataset.on !== on) road.dataset.on = light.dataset.on = on;
         go.disabled = !open;
         fake.disabled = !open || tricked || !!L.faked;
         r.set(wait ? L.until - t : 0, T.lead.signal);
-        say(hint, wait && !sent ? 'Wann wird es grün? Du entscheidest.' : 'Alle geben Gas!');
+        say(hint, on === 'green' ? 'Alle geben Gas!' : on === 'yellow' ? 'Gelb …' : 'Wann wird es grün? Du entscheidest.');
       };
     }
     function race() {
@@ -293,7 +294,7 @@ const LeaderPlay = (() => {
         done = ms < 80 ? -1 : ms;
         act('tap', { ms: done });
         vibrate(done < 0 ? 150 : 20);
-      }), light, text, sub);
+      }), light, text, sub, sprintRoad());
       box.replaceChildren(btn);
       return (t) => {
         const on = lightAt(L, t);
@@ -542,13 +543,13 @@ const LeaderPlay = (() => {
         return (t) => { time.style.transform = 'scaleX(' + part(L.until - t, T.lead.trust) + ')'; };
       },
       wait() {
-        const light = lamps(), text = h('strong'), c = chips();
+        const light = lamps(), text = h('strong'), c = chips(), road = sprintRoad();
         let was = '';
-        scene(c, light, text);
+        scene(c, light, text, road);
         return (t) => {
           const on = lightAt(L, t);
           if (on !== was) {
-            was = on; light.dataset.on = stage.dataset.on = on;
+            was = on; road.dataset.on = light.dataset.on = stage.dataset.on = on;
             text.textContent = on === 'green' ? 'GAS!' : on === 'yellow' ? 'Gelb …?' : 'Warten …';
             if (on === 'green') audio?.sfx('arcadeHit', L.kind); else if (on === 'yellow') audio?.sfx('arcadeReady', 1);
           }

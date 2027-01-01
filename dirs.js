@@ -86,7 +86,7 @@ module.exports = function dirs(app) {
     if (parent === undefined) return send(res, 404, { error: 'Den übergeordneten Ordner gibt es nicht (mehr).' });
     if (Object.keys(t.dirs).length >= MAX_DIRS) return send(res, 400, { error: `Höchstens ${MAX_DIRS} Ordner.` });
     if (depth(t, parent) >= MAX_DEPTH) return send(res, 400, { error: `Höchstens ${MAX_DEPTH} Ebenen.` });
-    const cur = Curriculum.clean(body.curriculum); // Fach, Klasse, Kompetenzen (public/curriculum.js)
+    const cur = Curriculum.folder(body.curriculum); // Fach, Klasse, Kompetenzen (public/curriculum.js)
     const d = { id: id(6), name, parent, createdAt: Date.now(), ...(cur ? { curriculum: cur } : {}) };
     t.dirs[d.id] = d;
     save(all);
@@ -98,7 +98,7 @@ module.exports = function dirs(app) {
     const d = t.dirs[params.id];
     if (!d) return send(res, 404, { error: 'Ordner nicht gefunden' });
     if (body.name != null) { const n = str(body.name, 60); if (!n) return send(res, 400, { error: 'Bitte einen Namen angeben.' }); d.name = n; }
-    if (body.curriculum !== undefined) { const cur = Curriculum.clean(body.curriculum); if (cur) d.curriculum = cur; else delete d.curriculum; }
+    if (body.curriculum !== undefined) { const cur = Curriculum.folder(body.curriculum); if (cur) d.curriculum = cur; else delete d.curriculum; }
     save(all);
     send(res, 200, info(d));
   }));

@@ -150,17 +150,19 @@ module.exports = function league(app) {
 
   /** Personen, die schon etwas beantwortet haben */
   const activeIn = (L) => [...L.players.values()].filter((p) => Object.keys(p.best || {}).length || Object.keys(p.err || {}).length).length;
-  /** Diagnose über alle Quizze: offene Fehler mit Fehlvorstellung, für eine Person oder alle ohne Namen */
+  /** Diagnose über alle Quizze und Stufen: offene Fehler mit Fehlvorstellung, für eine Person oder alle ohne Namen. Gezählt wird je Person nur, was sie beantwortet hat.
+   *  Verbesserte Fragen sagen nichts mehr aus: Beim zweiten Anlauf ist die Lösung vielleicht nur gemerkt */
   function slipsOf(L, P) {
-    const qs = L.surveys.flatMap((v) => L.tiers.filter((lv) => v.versions[lv]).flatMap((lv) => errorBook.numbered(v.versions[lv].survey.questions).map(({ q }) => ({ key: tkey(v.sid, lv), q }))));
+    const qs = L.surveys.flatMap((v) => L.tiers.filter((lv) => v.versions[lv]).flatMap((lv) => errorBook.numbered(v.versions[lv].survey.questions).map(({ q }) => ({ sid: v.sid, lv, title: v.title, key: tkey(v.sid, lv), q })))), at = new Map(qs.map((x) => [x.q, { title: x.title, name: lvName(x.lv) }])), place = (q) => at.get(q);
+    const seen = (p) => { const t = trackOf(L, p), now = t?.participants.get(p.id)?.booked || {}; return qs.filter(({ sid, lv, key, q }) => { const e = p.err?.[key]?.[q.id]; return e ? e[1] : p.best?.[sid]?.[lv] || (t?.lgKey === key && now[q.id]); }).map((x) => x.q); };
     const wrong = (p) => qs.map(({ key, q }) => [q, p.err?.[key]?.[q.id]]).filter(([, e]) => e && e[1] && e[2]).map(([q, e]) => [q, e[2]]);
-    return errorBook.sourced(P ? errorBook.slipsOne(qs.map((x) => x.q), wrong(P)) : errorBook.slipsAll(qs.map((x) => x.q), [...L.players.values()].map(wrong), activeIn(L)), L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey)));
+    return errorBook.sourced(P ? errorBook.slipsOne(seen(P), wrong(P), place) : errorBook.slipsAll(qs.map((x) => x.q), [...L.players.values()].map((p) => ({ seen: seen(p), wrong: wrong(p) })), activeIn(L), place), L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey)));
   }
 
   /** Kompetenzen über alle Quizze: Beantwortet ist, was gespielt wurde, richtig, was nicht (mehr) offen ist */
   function goalsOfLeague(L, P) {
     const qs = L.surveys.flatMap((v) => L.tiers.filter((lv) => v.versions[lv]).flatMap((lv) => errorBook.numbered(v.versions[lv].survey.questions).map(({ q }) => ({ sid: v.sid, lv, q, t: errorBook.goalText(v.versions[lv].survey, q) })))).filter((x) => x.t);
-    const of = (p) => qs.flatMap(({ sid, lv, q, t }) => { const e = p.err?.[tkey(sid, lv)]?.[q.id]; return e || p.best?.[sid]?.[lv] ? [[t, !(e && e[1])]] : []; });
+    const of = (p) => qs.flatMap(({ sid, lv, q, t }) => { const e = p.err?.[tkey(sid, lv)]?.[q.id]; return e || p.best?.[sid]?.[lv] ? [[t, !(e && e[1]), lv, lvName(lv)]] : []; });
     return P ? errorBook.goalsOne(of(P)) : errorBook.goalsAll([...L.players.values()].map(of));
   }
   /** Angaben, die für alle Quizze gleich sind (für neue Aufgaben aus dem Fehlerheft) */
@@ -255,7 +257,7 @@ module.exports = function league(app) {
       table,
       attempt: P.cur ? { sid: P.cur.sid, lv: P.cur.lv, title: (L.surveys.find((v) => v.sid === P.cur.sid) || {}).title || '', name: lvName(P.cur.lv) } : null,
       last: P.last || null,
-      ...(L.errors ? { errs: { ...errSum(P), ...(isOpen(L) ? {} : { list: errsOf(L, P, { solved: true, own: true }), slips: slipsOf(L, P) }) } } : {}),
+      ...(L.errors ? { errs: { ...errSum(P), ...(isOpen(L) ? {} : { list: errsOf(L, P, { solved: true, own: true }), slips: slipsOf(L, P), goals: goalsOfLeague(L, P) }) } } : {}),
     };
   }
   /** tabs = tables(L), wenn schon berechnet (beim Verteilen an viele Handys nur einmal nötig) */
@@ -798,7 +800,7 @@ module.exports = function league(app) {
     const P = player(L, body.pid, body.token);
     if (!P) return send(res, 403, { error: 'Nicht (mehr) Teil der Sitzung.' });
     if (limited('lge:' + P.id, 30, 60e3)) return send(res, 429, { error: 'Langsam :)' });
-    send(res, 200, { list: L.errors ? errsOf(L, P, { solved: !isOpen(L), own: !isOpen(L) }) : [], slips: L.errors && !isOpen(L) ? slipsOf(L, P) : [] });
+    send(res, 200, { list: L.errors ? errsOf(L, P, { solved: !isOpen(L), own: !isOpen(L) }) : [], slips: L.errors && !isOpen(L) ? slipsOf(L, P) : [], goals: L.errors && !isOpen(L) ? goalsOfLeague(L, P) : [] });
   });
   /** Quiz abbrechen (zählt nicht) bzw. Ergebnis-Anzeige schließen */
   route('POST', '/api/s/:code/lg-quit', (req, res, { params, body }) => {

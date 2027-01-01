@@ -643,6 +643,8 @@ function mathView(g,row) {
 function usedGames(s, exceptQid) {
   const used = new Set(s.arcadeSeen);
   for (const q of s.survey.questions) if (q.mini && q.id !== exceptQid && !['pick', VOTE].includes(s.miniBreaks?.[q.id])) used.add(q.mini);
+  if (used.has('signal')) used.add('sprint');
+  if (used.has('sprint')) used.add('signal');
   return used;
 }
 /** Kein Minispiel zweimal in einer Sitzung: Spiele, die noch nicht dran waren. Ohne Präsentation ist jede Runde für sich, dort gilt das nicht */
@@ -2710,6 +2712,8 @@ function liveTeacherState(s, q, qaShown) {
     level: s.level != null ? LEVEL_NAMES[s.level] : null,
     theme: s.survey.theme,
     design: s.survey.design || null,
+    ...(s.phase === 'ended' ? { curriculum: s.survey.curriculum, pinDefault: s.survey.pinDefault,
+      bgDefault: s.survey.bgDefault, blurDefault: s.survey.blurDefault } : {}),
     outline: s.survey.outline || [],
     ...(s.survey.sources ? { sources: s.survey.sources } : {}), // eigene Quellen für „Quellen“ in der Leiste
     qaEnabled: qaAnywhere(s),
@@ -3065,7 +3069,7 @@ const errDone = (s) => (q, p) => {
 };
 /** für gespeicherte Ergebnisse und Excel: Fehler und mögliche Fehlvorstellungen ohne Namen */
 const errsKept = (s) => { if (!s.errors) return {}; const { list, slips, goals } = errorBook.session(s, errDone(s)); return { errors: list, errorSlips: slips, ...(goals.length ? { errorGoals: goals } : {}), ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}) }; };
-const errsOf = (s, p) => ({ list: errorBook.person(s, p, errDone(s), { own: true }), slips: errorBook.personSlips(s, p, errDone(s)) });
+const errsOf = (s, p) => ({ list: errorBook.person(s, p, errDone(s), { own: true }), slips: errorBook.personSlips(s, p, errDone(s)), goals: errorBook.personGoals(s, p, errDone(s)) });
 function studentState(s, pid, batch = {}) {
   const p = s.participants.get(pid);
   const q = currentQ(s);
@@ -4205,6 +4209,7 @@ function readBody(req, limit = BODY_MAX) {
 }
 
 const MIME = {
+  '.mp4': 'video/mp4', '.jpg': 'image/jpeg',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json',
   '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.mjs': 'text/javascript; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
@@ -4306,6 +4311,13 @@ async function serveStatic(req, res, pathname) {
     res.writeHead(302, { Location: '/teacher', 'Cache-Control': 'no-store', Vary: 'Cookie, Sec-Fetch-Dest' });
     return res.end();
   }
+  if (orgs && (pathname === '/datenschutz' || pathname === '/datenschutz.html')) {
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    if (query.has('org')) return orgs.privacy.serve(req, res, query.get('org'));
+    const t = getTeacher(req);
+    const oid = t && orgs.context(t.id).workOrgId;
+    if (oid) return orgs.privacy.serve(req, res, oid);
+  }
   if (pathname === '/impressum') return legal.serveImprint(req, res);
   let rel = PAGES[pathname] || pathname.replace(/^\/+/, '');
   if (/^\d{6}$/.test(rel)) rel = 'index.html'; // schule.de/123456 → direkt beitreten
@@ -4347,7 +4359,7 @@ async function serveStatic(req, res, pathname) {
   const asked = /\.(js|css)$/.test(ext) && /[?&]v=([\w-]+)/.exec(req.url);
   if (asked && asked[1] === fileVersion(file, lang)) { headers['Cache-Control'] = 'private, max-age=31536000, immutable'; headers.Vary = 'Accept-Encoding'; }
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
-  if (ext === '.mp3') { // Lumas Stimme: Safari verlangt Teilabrufe (Range); nicht im Speicher halten
+  if (ext === '.mp3' || ext === '.mp4') { // Safari verlangt Teilabrufe (Range) für Audio und Video
     headers['Accept-Ranges'] = 'bytes';
     const r = !req.headers['if-range'] && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     let from = 0, to = st.size - 1;
@@ -4397,7 +4409,7 @@ const route = (method, pattern, handler, opts = {}) => routes.push({ method, pat
 
 // ---- Öffentliche Infos
 // app: was dieser Server für die QuizE-App kann (docs/App-Plan.md) – api steigt bei inkompatiblen Änderungen
-route('GET', '/api/info', (req, res) => send(res, 200, SESSION_ONLY ? { sessionOnly: true, schoolName: config.schoolName, mail: false, app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join'] } } : { guestSessions: config.guestSessions === true && orgs.guestReady(), guestKey: true, schoolName: config.schoolName, mail: mail.configured(), app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join', 'pupilKey', 'passkey', 'collect', 'device', 'deviceFiles'] }, passkeys: passkeys.info(req) }));
+route('GET', '/api/info', (req, res) => send(res, 200, SESSION_ONLY ? { sessionOnly: true, schoolName: config.schoolName, mail: false, app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join'] } } : { guestSessions: config.guestSessions === true && orgs.guestReady(), guestKey: true, ...(orgs.all().some(o => o.students?.enabled) ? { learning: true } : {}), schoolName: config.schoolName, mail: mail.configured(), app: { api: 1, player: playerInfo(), live: liveInfo, features: ['join', 'pupilKey', 'passkey', 'collect', 'device', 'deviceFiles'] }, passkeys: passkeys.info(req) }));
 
 // ---- Lehrer-Konto
 route('POST', '/api/register', async (req, res, { body }) => {
@@ -4463,9 +4475,10 @@ route('GET', '/api/me', (req, res, { teacher, pupil }) => {
   if (!teacher) return send(res, 401, { error: 'Nicht angemeldet' });
   send(res, 200, { serverNow: Date.now(), mapsOn: features.maps(), id: teacher.id, name: teacher.name, ...nameParts(teacher), email: teacher.email, schoolName: config.schoolName, ...(config.answersFree ? { answersFree: true } : {}), words: wordsOf(teacher.id), lang: langOf(teacher.id), admin: !!teacher.admin, remembered: logins.currentDid(req) !== '0',
     recoveryEmail: teacher.recoveryEmail || null, recoveryOk: !!teacher.recoveryOk,
-    ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.subjects ? { subjects: teacher.subjects } : {}), ...(teacher.play ? { play: teacher.play } : {}),
+    ...(teacher.startPrefs ? { startPrefs: teacher.startPrefs } : {}), ...(teacher.subjects ? { subjects: teacher.subjects } : {}), ...(teacher.inactiveSubjects ? { inactiveSubjects: teacher.inactiveSubjects } : {}), subjectRevision: teacher.subjectRevision || 0, ...(teacher.play ? { play: teacher.play } : {}),
+    privacyPending: orgs.privacy.missing(teacher, req.authIssued),
     imageRights: !blocks.rightsMissing(teacher), termsMissing: legal.termsMissing(teacher),
-    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), keepDays: orgs.keepDays(teacher.id), ...localOrgs.info(teacher), ...(isIsolated(teacher) ? { isolated: true } : {}),
+    storage: storageOf(teacher), files: filesAllowed(teacher), orgs: orgs.of(teacher.id), ...orgs.context(teacher.id), ...(orgs.errorsOff(teacher.id) ? { errorsOff: true } : {}), keepDays: orgs.keepDays(teacher.id), ...localOrgs.info(teacher), ...(isIsolated(teacher) ? { isolated: true } : {}),
     ...(teacher.admin ? { reportMissing: legal.reportMissing(), admins: Object.values(teachers).filter((t) => t.admin).length, minAdmins: acct.MIN_ADMINS, teacherCount: Object.keys(teachers).length } : {}) });
 });
 
@@ -4484,11 +4497,31 @@ route('POST', '/api/me/terms', auth((req, res, { teacher, body }) => {
 
 /** Eigene Fächerliste für den Filter in der Übersicht (gilt auf allen Geräten) */
 route('PUT', '/api/me/subjects', auth((req, res, { teacher, body }) => {
-  const list = Curriculum.subjects(body.subjects);
+  const snapshot = () => ({ subjects:teacher.subjects || [], inactiveSubjects:teacher.inactiveSubjects || [], subjectRevision:teacher.subjectRevision || 0 });
+  const auto = Array.isArray(body.activate);
+  if (body.revision != null && body.revision !== (teacher.subjectRevision || 0)) {
+    if (auto) return send(res,200,snapshot());
+    return send(res,409,{ error:'Die Fächer wurden inzwischen geändert. Bitte lade die Seite neu.' });
+  }
+  const names = Curriculum.subjects(auto ? body.activate : body.subjects);
+  const has = (list,name) => list.some(x => Curriculum.same(x,name));
+  const list = auto ? Curriculum.subjects([...(teacher.subjects || []),...names]) : names;
+  const inactive = [];
+  let total = 0;
+  for (const entry of (Array.isArray(body.inactiveSubjects) && !auto ? body.inactiveSubjects : teacher.inactiveSubjects || [])) {
+    const [name] = Curriculum.subjects([entry?.name]);
+    if (!name || has(list,name) || (auto && has(names,name)) || inactive.some(x => Curriculum.same(x.name,name))) continue;
+    const seen = Array.isArray(entry.seen) ? [...new Set(entry.seen.filter(id => typeof id === 'string' && /^[dfs]:[a-zA-Z0-9_-]{1,100}$/.test(id)))] : [];
+    total += seen.length;
+    if (inactive.length >= 120 || total > 5000) return send(res,400,{error:'Zu viele ausgeblendete Fächer oder Zuordnungen.'});
+    inactive.push({name,seen});
+  }
   if (list.length) teacher.subjects = list; else delete teacher.subjects;
+  if (inactive.length) teacher.inactiveSubjects = inactive; else delete teacher.inactiveSubjects;
+  teacher.subjectRevision = (teacher.subjectRevision || 0) + 1;
   saveTeachers();
-  send(res, 200, { subjects: list });
-}));
+  send(res,200,snapshot());
+}), { limit: 512 * 1024 });
 /** Zuletzt gewählte Start-Optionen je Lehrkraft (gelten auf allen Geräten) */
 const START_BOOL = ['world', 'events', 'secret', 'change', 'mix', 'qa', 'qaNames', 'hostImages', 'fullSlides', 'noSlides', 'answersOnly', 'boardEach', 'randomArcade', 'qrSmall', 'errors', 'gate', 'full'];
 route('PUT', '/api/me/start-prefs', auth((req, res, { teacher, body }) => {
@@ -4521,6 +4554,7 @@ function deleteTeacher(tid) {
   wipeContent(tid);
   localOrgs.remove(tid);
   delete teachers[tid];
+  aiChat?.removeUser(tid);
   orgs.removeTeacher(tid);
   saveTeachers();
   acct.ensureAdmin();
@@ -4596,7 +4630,7 @@ const passkeys = SESSION_ONLY ? null : require('./passkeys')({
 });
 // ---- Organisationen: Zusammenarbeit nur innerhalb, Leitungen verwalten sie, siehe orgs.js
 const orgs = SESSION_ONLY ? null : require('./orgs')({
-  local: () => localOrgs, konten, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
+  aiChat: () => aiChat, local: () => localOrgs, konten, legal, sign, isHttps, parseCookies, route, auth, send, str, id, limited, config, mail, safeEqual, clientIp, syncTeachers, saveTeachers, usageOf, storeDataUrl, weakPassword,
   teachers: () => teachers, ipMatcher, dropErrors: () => dropErrors(), trimResults: () => trimResults(), endGuests(oid) { for (const s of sessions.values()) if (s.guestOrg === oid) endLiveSession(s); },
   /** Gast-Sitzungen einer Organisation gerade jetzt: Sitzungen, Geräte, die präsentieren, und verbundene Teilnehmende */
   guestsNow(oid) {
@@ -4674,6 +4708,7 @@ localOrgs = SESSION_ONLY ? null : require('./localorgs')({
 });
 
 // ---- KI-Connector für Claude, ChatGPT, Gemini … (MCP + OAuth), siehe mcp.js
+const aiChat = SESSION_ONLY ? null : require('./ai-chat')({ DATA, mail, isHttps, parseCookies, orgs, route, auth, send, limited, konten, config, teachers: () => teachers, prompt: (p, t) => ki.buildPrompt(p, 'chat', wordsOf(t.id)) });
 const connector = SESSION_ONLY ? null : require('./mcp')({
   TYPES, LAYOUTS, MAP_LANDS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields,
   konten, config, ki, wordsOf, route, auth, send, id, str, limited, clientIp, safeEqual, sign, hashPassword, setAuthCookie, getTeacher, syncTeachers,
@@ -4840,7 +4875,10 @@ route('POST', '/api/ai/prompt', auth((req, res, { body, teacher }) => {
   send(res, 200, { prompt: ki.buildPrompt(body, 'chat', kind), params: ki.normalize(body, kind) });
 }));
 // Auftrag an die KI: Fächer, Oberthemen eines Fachs oder Kompetenzen eines Oberthemas aus dem Lehrplan suchen
-route('POST', '/api/ai/curriculum', auth((req, res, { body, teacher }) => send(res, 200, { prompt: ki.curriculumPrompt(body, wordsOf(teacher.id)) })));
+route('POST', '/api/ai/curriculum', auth((req, res, { body, teacher }) => {
+  const kind = wordsOf(teacher.id);
+  send(res, 200, { prompt: ki.curriculumPrompt(body, kind), linked: body.linked ? ki.curriculumPrompt(body, kind, true) : undefined });
+}));
 
 route('PUT', '/api/surveys/:id', async (req, res, ctx) => {
   const { body, params } = ctx;
@@ -5179,7 +5217,7 @@ route('POST', '/api/sessions', (req, res, ctx) => {
   const together = int(body.teams, 0, TEAM_MAX, 0) < 2 && (body.coop || body.classScoring === 'average');
   const solo = body.mode === 'self' || !!body.teamPace; // dort laufen nur die Spiele, die eine Aufgabe sind
   const fixed = sess.survey.questions;
-  const taken = new Set(fixed.map(q => q.mini));
+  const taken = new Set(fixed.map(q => q.mini === 'signal' ? 'sprint' : q.mini));
   fixed.forEach((q, i) => {
     if (q.type!=='content' || !q.mini) return;
     let how = together ? 'pick' : 'intro';
@@ -5274,7 +5312,7 @@ function bonusGame(key, qid, sec) {
 const slotGame = (key, qid, sec) => (isPadGame(key) ? bonusGame(key, qid, sec)
   : { ...cleanQuestion({ id: qid, type: 'content', title: gameTitle(key) }), mini: key, ...(sec ? { sec } : {}) });
 /** Spiele zur Auswahl auf einem eigenen Platz im Ablauf. Als Klasse gemeinsam geht es nur mit denen, die als Aufgabe laufen */
-const breakGames = (s) => [...(s.coop ? [] : Object.keys(arcade.games)), ...Object.keys(MiniGames.games)];
+const breakGames = (s) => [...(s.coop ? [] : Object.keys(arcade.games).filter(k => k !== 'signal')), ...Object.keys(MiniGames.games)];
 const shuffledGames = (keys) => shuffled(keys.length).map(i => keys[i]);
 // Keine Einzelstimmen übertragen. Die Verteilung erscheint erst mit Ende der Wahl.
 function pollView(s, pid) {
@@ -5432,7 +5470,7 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
     if (s.phase !== 'mini' || s.leaderboard || !q || body.qid !== q.id || !s.miniBreaks?.[q.id])
       return send(res, 409, { error: 'Die Auswahl ist nicht mehr offen.' });
     if (body.action === 'miniPick') {
-      if (s.miniBreaks[q.id] !== 'pick' || !pickOptions(s, q).includes(body.game))
+      if (s.miniBreaks[q.id] !== 'pick' || !pickOptions(s, q).includes(!s.coop && body.game === 'signal' ? 'sprint' : body.game))
         return send(res, 400, { error: 'Bitte ein verfügbares Spiel wählen.' });
       s.survey.questions[s.index] = slotGame(body.game, q.id, q.sec);
       s.miniBreaks[q.id] = 'chosen';
@@ -5845,11 +5883,16 @@ route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, 
   if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
   if (!s.errors) return send(res, 200, { list: [], people: [] });
   const pid = query.get('pid');
+  if (!pid && query.get('summary') === '1') {
+    const { list, slips, goals, curriculum } = errorBook.session(s, errDone(s));
+    return send(res, 200, { list: list.map(({ t, open }) => ({ t, open })),
+      slips: slips.map(({ m, n, sure }) => ({ m, n, sure })), goals, curriculum });
+  }
   send(res, 200, pid ? personErrors(s, s.participants.get(pid)) : errorBook.session(s, errDone(s)));
 });
 /** Fehlerheft einer Person für den Host */
 function personErrors(s, p) {
-  return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [], goals: p ? errorBook.personGoals(s, p, errDone(s)) : [] };
+  return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [], goals: p ? errorBook.personGoals(s, p, errDone(s)) : [], ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}) };
 }
 /** Das ganze Fehlerheft auf einmal, wenn danach nichts mehr auf dem Server bleibt */
 const allErrors = (s) => ({ all: errorBook.session(s, errDone(s)), people: Object.fromEntries([...s.participants.values()].map((p) => [p.id, personErrors(s, p)])) });
@@ -6025,13 +6068,17 @@ route('GET', '/api/s/:code/sm/:mid', (req, res, { params }) => {
 // ---- Schüler
 route('GET', '/api/s/:code', (req, res, { params, query, teacher }) => {
   if (limited('peek:' + clientIp(req), 3000, 60e3)) return send(res, 429, { error: 'Zu viele Versuche.' });
-  if (league.has(params.code)) return league.peek(req, res, { params, query, more: playOf(teacher) });
+  const host = sessions.get(params.code);
+  const ownerId = host?.teacherId || league.hostOf?.(params.code);
+  const orgId = host?.guestOrg || (orgs && ownerId && orgs.context(ownerId).workOrgId);
+  const privacyLink = orgId && orgs ? { privacyUrl: orgs.privacy.url({ id: orgId }) } : {};
+  if (league.has(params.code)) return league.peek(req, res, { params, query, more: { ...playOf(teacher), ...privacyLink } });
   if (collect.has(params.code)) return collect.peek(req, res, { params });
   const s = sessions.get(params.code);
   if (!s || (s.phase === 'ended' && !query.get('pid'))) return send(res, 404, { error: 'Diese Sitzung gibt es nicht (mehr).' });
   const member = studentAuth(s, query.get('pid'), query.get('token')) || waiterAuth(s, query.get('pid'), query.get('token'));
   send(res, 200, { front: playerInfo(true), title: s.survey.title, lang: codeLang(s.code), ...(fixedLang(s.code) ? { langFixed: true } : {}), createdAt: s.createdAt, ended: s.phase === 'ended', teams: !!s.teams, world: !!s.world, ...(s.full ? { full: true } : {}), member: !!member, name: member?.name, ...(member ? { self: isSelf(s), avatar: member.avatar || null } : {}),
-    theme: s.survey.theme || null, design: s.world ? null : s.survey.design || null, ...playOf(teacher) }); // Design schon beim Beitreten
+    theme: s.survey.theme || null, design: s.world ? null : s.survey.design || null, ...playOf(teacher), ...privacyLink }); // Design schon beim Beitreten
 });
 route('POST', '/api/s/:code/join', async (req, res, { params, body }) => {
   if (limited('join:' + clientIp(req), 1000, 60e3)) return send(res, 429, { error: 'Zu viele Versuche.' });
@@ -6827,6 +6874,11 @@ async function handle(req, res) {
         ctx.teacher = getTeacher(req, res);
       }
       if (ctx.teacher) { res._tid = ctx.teacher.id; if (!ctx.teacher.ephemeral) res._words = undefined; } // eigene Bezeichnungen vor denen der Sitzung
+      // Erst nach einer neuen Anmeldung sperren. Laufende Unterrichtsstunden bleiben offen.
+      if (orgs && ctx.teacher && !ctx.teacher.ephemeral && !['/api/me', '/api/me/privacy', '/api/logout', '/api/info', '/api/login', '/api/login/code'].includes(r.pattern)
+        && !r.pattern.startsWith('/api/student/') && orgs.privacy.missing(ctx.teacher, req.authIssued).length) {
+        return send(res, 428, { code: 'PRIVACY', error: 'Bitte bestätige die Datenschutzhinweise.' });
+      }
       const no = ctx.teacher && localOrgs?.deny(ctx.teacher, r.method, r.pattern); // lokale Organisation: nur ausdrücklich erlaubte Wege
       if (no) return send(res, no.status, no.body);
       if (ctx.teacher && localOrgs && /^\/api\/(media|ki-images|local)(\/|$)/.test(r.pattern)) await localOrgs.scoped(ctx.teacher.id, () => r.handler(req, res, ctx)); // Bilder bleiben im Arbeitsspeicher

@@ -86,8 +86,12 @@ switch (cmd) {
   case 'delete': {
     const t = findByEmail(teachers, arg) || die('Keine Lehrkraft mit dieser E-Mail gefunden.');
     if (t.admin && Object.values(teachers).filter((x) => x.admin).length - 1 < 2) die('Das ist eine Admin – es müssen mindestens zwei bleiben. Bitte zuerst eine weitere Lehrkraft ernennen (make-admin).');
+    require('./ai-vault')(DATA).forget('personal/' + t.id);
     delete teachers[t.id];
-    for (const o of Object.values(konten.orgs)) delete o.members[t.id];
+    for (const o of Object.values(konten.orgs)) {
+      delete o.members[t.id];
+      if (o.students) o.students.courses = o.students.courses.filter(c => c.owner !== t.id);
+    }
     save(`Konto ${t.id} gelöscht`);
     for (const dir of ['surveys', 'results']) { try { fs.unlinkSync(path.join(DATA, dir, t.id + '.json')); } catch { /* nicht vorhanden */ } }
     console.log(`${t.email} gelöscht (inkl. Präsentationen und Ergebnisse).`);

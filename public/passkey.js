@@ -110,7 +110,7 @@ const Passkey = (() => {
   }
 
   // ---------------------------------------------------------------- Mein Konto
-  /** Bereich „Passkeys“ in „Mein Konto“ */
+  /** Bereich „Passkeys“ in „Mein Profil“ */
   function pane() {
     const box = h('div.pk-box', h('div.spinner'));
     function draw(r) {

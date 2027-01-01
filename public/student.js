@@ -717,7 +717,13 @@ function showJoin(prefill = '', err = '') {
   });
   // Nicht in der App (eigener Scanner auf ihrer Startseite) und nicht eingebettet (dort ohne Kamera)
   const scan = IN_APP || appPlayer || window.parent !== window ? null : h('button.btn.icon', { type: 'button', 'data-tour': 'join.scan', title: 'QR-Code scannen', 'aria-label': 'QR-Code scannen',
-    onclick: () => qrScanDialog(({ code, k }) => { Object.assign(scanKey, { code, k }); input.value = formatCode(code); errEl.textContent = ''; submit(); }) }, icon('qr'));
+    onclick: () => qrScanDialog(({ code, k, invitation }) => {
+      if (invitation) { location.assign(invitation); return; }
+      Object.assign(scanKey, { code, k }); input.value = formatCode(code); errEl.textContent = ''; submit();
+    }, raw => {
+      const parsed = QuizeQR.parseScan(raw, { dev: true });
+      return parsed.kind === 'student' && parsed.server === QZ.origin ? { value: { invitation: parsed.url } } : qrSessionCode(raw);
+    }) }, icon('qr'));
   async function submit(e) {
     if (e) e.preventDefault();
     const code = input.value.replace(/\D/g, '');
@@ -742,6 +748,9 @@ function showJoin(prefill = '', err = '') {
     !appPlayer && joinProfile() ? forgetJoin(() => showJoin(input.value.replace(/\D/g, ''))) : null,
   );
   const foot = h('p.s-foot', h('a', { href: QZ.url('/datenschutz') }, 'Datenschutz'), ' · ', h('a', { href: QZ.url('/impressum') }, 'Impressum'), ' · ', h('a', { href: QZ.url('/nutzungsbedingungen#melden') }, 'Verstoß melden'), ' · ', h('a', { href: QZ.url('/licenses/index.html') }, 'Lizenz und Quellcode'));
+  if (!appPlayer && !IN_APP && window.parent === window) api('/api/info').then(info => {
+    if (info.learning && form.isConnected) form.append(h('div.auth-links', h('a', { href: QZ.url('/teacher#/student') }, '‹Schülerkonto›')));
+  }).catch(() => {});
   const again = lgCards();
   // Schülergruppen: auf diesem Gerät gemerkte eigene Präsentationen (Gruppenordner) direkt anbieten
   const mine = h('div.pupil-join-wrap');
@@ -769,7 +778,7 @@ function showName(code, info = {}, edit = false, guest = false) {
   applyAccent(document.body, info.theme || null, design);
   skinStatusBar();
   // zuletzt verwendeter Spitzname (nur auf diesem Gerät) ist schon eingetragen – ändern geht, loslegen auch
-  // Angemeldet: Spitzname und Emoji aus „Mein Konto“ gehen vor (info.you); die 3D-Figur kommt weiter von diesem Gerät
+  // Angemeldet: Spitzname und Emoji aus „Mein Profil“ gehen vor (info.you); die 3D-Figur kommt weiter von diesem Gerät
   const saved = joinProfile(), you = !guest && !appPlayer?.nick && info.you || null;
   const profile = guest ? null : you ? { ...saved, ...(you.nick ? { nick: you.nick } : {}), ...(you.avatar ? { emoji: you.avatar } : {}) } : saved;
   const fromAccount = (!!info.account && !saved) || (!!you?.nick && !world); // steht im Konto (im Spieler-Test auch gleich dort gespeichert): auf dem Gerät nichts merken
@@ -808,7 +817,7 @@ function showName(code, info = {}, edit = false, guest = false) {
     ava.el,
     appPlayer || fromAccount ? null : h('label.remember.join-remember', { 'data-tour': 'join.remember' }, remember, h('span', h('b', 'Namen und Avatar merken'),
       h('small', '90 Tage auf diesem Gerät für den Schnellbeitritt. Nur auf privaten Geräten.', ' ',
-        h('a', { href: QZ.url('/datenschutz#geraetespeicher'), target: '_blank', rel: 'noopener noreferrer' }, 'Datenschutz')))),
+        h('a', { href: QZ.url((info.privacyUrl || '/datenschutz') + '#geraetespeicher'), target: '_blank', rel: 'noopener noreferrer' }, 'Datenschutz')))),
     errEl, btn,
     appPlayer ? switchProfile(code, () => ({nick:input.value, avatar:ava.value})) : null,
     h('button.btn.ghost.block', { type: 'button', 'data-tour': 'join.other', onclick: () => showJoin(), style: { marginTop: '8px' } }, icon('arrowLeft'), ' Anderer Code'),
@@ -852,7 +861,7 @@ function welcomeBack(code, info, nick, ava) {
   };
   const card = h('div.card.join-card.wb-card.screen-in',
     info.title ? rich('div.join-title', info.title) : null,
-    h('p.wb-kicker', mine ? 'Dein Profil aus „Mein Konto“' : 'Schön, dass du wieder dabei bist!'),
+    h('p.wb-kicker', mine ? 'Dein Profil aus „Mein Profil“' : 'Schön, dass du wieder dabei bist!'),
     h('button.wb-who', { type: 'button', title: 'Name oder Avatar ändern', 'aria-label': nick + ': Name oder Avatar ändern', 'data-tour': 'back.who', onclick: change }, avatarPic(ava, '.avatar.wb-ava'), h('b.wb-name', nick)),
     errEl,
     go,
@@ -1641,7 +1650,7 @@ function errOwn() {
     bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
     bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Fehlerheft' }, h('b', 'Fehlerheft'),
       h('p', 'Schau dir an, was noch nicht geklappt hat. Diese Liste sehen nur du und die ‹Lehrkraft›.'),
-      h('div.er-own', errSlipsOwn(state.errs.slips), errBook(list, { meta: (x) => (x.none ? 'nicht beantwortet' : '') })),
+      h('div.er-own', errFocus(state.errs, { meta: (x) => (x.none ? 'nicht beantwortet' : '') })),
       h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));
     document.body.append(bg);
   };
@@ -1655,8 +1664,9 @@ function ownResult({ title, score = state.score, max, rank, players, errs = stat
   let room = 40;
   return { title: cut(title, 120), name: cut(me.name, 60), at: Date.now(), score, max, rank, players, group,
     slips: (errs?.slips || []).slice(0, 8).map((e) => ({ m: cut(e.m), hit: e.hit, sure: !!e.sure })),
+    goals: (errs?.goals || []).slice(0, 12).map((g) => ({ t: cut(g.t), ok: g.ok, of: g.of, low: !!g.low })),
     errs: (errs?.list || []).map((g) => ({ title: cut(g.title, 120), name: cut(g.name, 40), items: g.items.slice(0, room).map((x) => (room--, {
-      t: cut(x.t), no: x.no, open: !!x.open, none: !!x.none, gap: cut(x.gap), sol: (x.sol || []).slice(0, 6).map((s) => cut(s, 160)), mine: (x.mine || []).slice(0, 6).map((m) => ({ o: cut(m.o, 160), m: cut(m.m) })).filter((m) => m.o || m.m) })) })).filter((g) => g.items.length) };
+      t: cut(x.t), no: x.no, open: !!x.open, none: !!x.none, gap: cut(x.gap), about: (x.about || []).slice(0, 3).map((m) => cut(m)), sol: (x.sol || []).slice(0, 6).map((s) => cut(s, 160)), mine: (x.mine || []).slice(0, 6).map((m) => ({ o: cut(m.o, 160), m: cut(m.m) })).filter((m) => m.o || m.m) })) })).filter((g) => g.items.length) };
 }
 /** Knopf „Mein Ergebnis behalten“, nur in der App */
 function keepOwn(data) {

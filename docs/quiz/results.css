@@ -58,6 +58,7 @@
 .demo-presenter .demo-head .btn{border-radius:var(--nb-r,99px)}
 /* Name und Bild oben braucht die Demo nicht („Demo“ steht in der Fußzeile): mehr Platz für die Aufgaben */
 #app>.s-top{display:none}
+#app>.s-top+.s-main{padding-top:clamp(12px,2.6dvh,24px)} /* ohne die Zeile darüber klebte die Frage am Kopf */
 #app>.self-nav{margin-top:8px}
 /* Fehlerheft am Ende: Inhalt und Formen aus der Plattform (.eb, .er-…), hier nur die Fläche */
 .demo-book{display:grid;gap:14px;box-sizing:border-box;width:min(100%,980px);margin:24px auto;padding:clamp(12px,2.4vw,22px);border-radius:min(var(--rr,18px),28px);background:var(--surface);color:var(--text);box-shadow:var(--shadow);text-align:left}
@@ -67,3 +68,5 @@
 .demo-clean{margin:0;padding:18px 8px;text-align:center;font-weight:750}
 .demo-book .er details{min-width:0}
 .demo-book .er summary{width:auto}
+/* Handy quer: Das Bild wäre nur briefmarkengroß */
+@media(max-height:360px){#app>.s-top+.s-main{padding-top:6px}#app .dock .q-img-wrap{display:none}}

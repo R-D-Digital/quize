@@ -34,6 +34,9 @@ const demoQuestions=[
 ];
 
 
+// Bilder zu den Fragen: website/pics/<id>.svg, eigene Zeichnungen
+globalThis.quizeImage=name=>'pics/'+name;
+for(const q of demoQuestions)q.image=q.id+'.svg';
 const demoResults=new Map();
 const demoAnswers=new Map(); // Quizantworten der Runde für das Fehlerheft, in der Reihenfolge von demoQuestions
 let bookSeen=false;
@@ -152,8 +155,8 @@ function showDemoBook(){
   setScreen('book',()=>{
     const {own,all}=bookData(),count=own.list.reduce((n,g)=>n+g.items.length,0);
     const body=h('div.er-body'),views={
-      own:()=>[count?errSlipsOwn(own.slips):null,count?errBook(own.list,{meta:x=>x.none?'sans réponse':''}):h('p.demo-clean','Tout est juste ! Votre carnet d’erreurs est vide.')],
-      all:()=>[h('p.er-hint','Voici comment l’enseignant voit toute la classe, sans noms. Ici, il y a 24 réponses simulées et les vôtres. Dépliez une question pour voir son objectif et les conceptions erronées.'),
+      own:()=>[...count?errFocus(own,{meta:x=>x.none?'sans réponse':''}):[h('p.demo-clean','Tout est juste ! Votre carnet d’erreurs est vide.')]],
+      all:()=>[h('p.er-hint','Voici comment l’enseignant voit toute la classe, sans noms. Ici, il y a 24 réponses simulées et les vôtres. « Questions une par une » en montre l’objectif et la solution.'),
         ...errSum(all.list,all.slips,all.all,'')]
     };
     const show=key=>{

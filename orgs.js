@@ -37,6 +37,21 @@
  */
 const crypto = require('crypto');
 const Langs = require('./lang');
+const { STAATEN, REGIONEN, SCHULARTEN } = require('./ki');
+const Curriculum = require('./public/curriculum');
+
+function educationProfile(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  for (const [k, v] of Object.entries(input)) {
+    if (!['country', 'region', 'school'].includes(k) || typeof v !== 'string' || v.length > Curriculum.TEXT[k]) return null;
+  }
+  const profile = Curriculum.clean(input) || {};
+  const { country, region, school } = profile;
+  if (country && !STAATEN.includes(country)) return null;
+  if (region && (!country || (REGIONEN[country] && !REGIONEN[country].includes(region)))) return null;
+  if (school && !SCHULARTEN.includes(school)) return null;
+  return profile;
+}
 
 const MAX_ORGS = 200;
 const KEEP_DAYS = [0, 1, 2, 7, 14, 30]; // Auswahl für die Speicherdauer der Ergebnisse
@@ -87,11 +102,34 @@ module.exports = function orgs(app) {
   const all = () => Object.values(db).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const get = (oid) => db[oid] || null;
   /** Organisationen eines Kontos: [{ id, name, lead, logo? }]; color nur für die Verwaltung */
-  const of = (tid, color = false) => all().filter((o) => o.members[tid]).map((o) => ({ id: o.id, name: o.name, lead: o.members[tid] === 'lead', ...(o.logo ? { logo: o.logo.file } : {}), ...(color ? { color: o.color } : {}) }));
+  const of = (tid, color = false) => all().filter((o) => o.members[tid]).map((o) => ({ id: o.id, name: o.name, ...(o.students?.enabled ? { courses: true } : {}), lead: o.members[tid] === 'lead', ...(o.logo ? { logo: o.logo.file } : {}), ...(color ? { color: o.color } : {}) }));
+  // Die persönliche Auswahl gilt nur für Vorgaben. Rechte und Schutzregeln prüfen weiter alle Mitgliedschaften.
+  function workOrg(tid) {
+    const chosen = get(teachers()[tid]?.workOrgId);
+    if (chosen?.members?.[tid]) return chosen;
+    const mine = Object.values(db).filter((o) => o.members[tid]);
+    return mine.length === 1 ? mine[0] : null;
+  }
+  function context(tid) {
+    const o = workOrg(tid);
+    return { workOrgId: o?.id || null, education: o?.education || {} };
+  }
+  function clearChoice(tid, oid) {
+    const t = teachers()[tid];
+    if (t?.workOrgId === oid) delete t.workOrgId;
+    if (t?.privacyAccepted) delete t.privacyAccepted[oid];
+  }
+  route('PUT', '/api/me/work-org', auth((req, res, { teacher, body }) => {
+    const o = typeof body.id === 'string' && get(body.id);
+    if (!o?.members?.[teacher.id]) return send(res, 403, { error: 'Nicht (mehr) Mitglied.' });
+    teacher.workOrgId = o.id;
+    save();
+    send(res, 200, context(teacher.id));
+  }), { limit: 1024 });
   // ---- Bezeichnungen: Schule, Universität oder Sonstige (public/words.js)
   const typeOf = (o) => (o && KINDS[o.type] ? o.type : 'school');
   /** Konto → Art seiner Organisationen (verschiedene oder keine: neutral) */
-  const wordsOf = (tid) => merge(Object.values(db).filter((o) => o.members[tid]).map(typeOf));
+  const wordsOf = (tid) => { const o = workOrg(tid); return o ? typeOf(o) : merge(Object.values(db).filter((x) => x.members[tid]).map(typeOf)); };
   /** Vor dem Anmelden: Art aller Organisationen der Plattform; noch keine: Schule wie bisher */
   const platformWords = () => { const list = Object.values(db); return list.length ? merge(list.map(typeOf)) : 'school'; };
   // ---- Standardsprache (lang.js); wer am Gerät selbst eine wählt, behält sie
@@ -100,7 +138,7 @@ module.exports = function orgs(app) {
   /** Ohne Konto und Sitzung: Standard-Organisation, sonst die gemeinsame Sprache aller, sonst config.language (install.sh) */
   const platformLang = () => (get(config.defaultOrg) ? langOf(get(config.defaultOrg)) : only(Object.values(db)) || Langs.clean(config.language));
   /** Konto → Sprache seiner Organisationen (verschiedene oder keine: Plattform) */
-  const langFor = (tid) => only(Object.values(db).filter((o) => o.members[tid])) || platformLang();
+  const langFor = (tid) => { const o = workOrg(tid); return o ? langOf(o) : only(Object.values(db).filter((x) => x.members[tid])) || platformLang(); };
   /** Fehlerheft abgeschaltet? Es genügt eine Organisation des Kontos; bei Gast-Sitzungen (oid) zählt nur deren Organisation */
   const errorsOff = (tid, oid = null) => (oid ? !!get(oid)?.noErrors : Object.values(db).some((o) => o.noErrors && o.members[tid]));
   const keepMax = () => serverDays(config), keepChoices = () => [...KEEP_DAYS.filter((d) => d < keepMax()), keepMax()];
@@ -115,12 +153,19 @@ module.exports = function orgs(app) {
   function add(oid, tid, role = 'member') {
     const o = get(oid);
     if (!o) return false;
+    // A rejoin must never revive an old individual AI grant, even if the vault was locked on exit.
+    if (!o.members[tid]) (o.aiMembership ||= {})[tid] = id(16);
     if (o.members[tid] !== 'lead' || role === 'lead') o.members[tid] = role;
     save();
     if (o.noErrors) app.dropErrors(); // laufende Sitzungen des neuen Mitglieds
     return true;
   }
-  function removeTeacher(tid) { let n = 0; for (const o of Object.values(db)) if (o.members[tid]) { delete o.members[tid]; n++; } if (n) save(); return n; }
+  function dropCourses(o, tid) {
+    if (!o.students) return;
+    o.students.courses = o.students.courses.filter(c => c.owner !== tid);
+    students.notify(o);
+  }
+  function removeTeacher(tid) { let n = 0; for (const o of Object.values(db)) if (o.members[tid]) { delete o.aiMembership?.[tid]; delete o.members[tid]; dropCourses(o, tid); n++; } if (n) save(); return n; }
 
   // ---- Gast-Sitzungen: Schlüssel und erlaubte Adressen
   // Der Schlüssel bestimmt die Organisation, deshalb für alle dasselbe Salz (aus dem Server-Geheimnis) und keine zwei gleichen Schlüssel.
@@ -230,22 +275,26 @@ module.exports = function orgs(app) {
   const isLead = (t, o) => !!(t && o && o.members[t.id] === 'lead');
   const canManage = (t, o) => !!(t && o && (t.admin || isLead(t, o)));
   const nameOf = (t) => (t ? t.name || t.email : 'Unbekannt');
+  const privacy = require('./privacy')(app, { keepOf, typeOf, managed });
+  const students = require('./students')({ ...app, privacy }, (o, ip) => !o.net?.login || !o.net.ips.length || netOk(o.net.ips, ip));
+  privacy.start(students.notify);
+  app.legal.onPrivacy(privacy.sync);
   const inviteUrl = (req, o) => app.inviteUrl(req, o.code);
   /** Kurzfassung; Einladungs-Code und -Link nur für Admins und Leitungen dieser Organisation */
   const summary = (o, me, req) => {
     const ids = Object.keys(o.members).filter((tid) => teachers()[tid]);
-    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), errors: !o.noErrors, localOnly: !!o.local, keep: keepOf(o), keepChoices: keepChoices(), count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
+    return { id: o.id, name: o.name, type: typeOf(o), lang: langOf(o), education: o.education || {}, errors: !o.noErrors, localOnly: !!o.local, keep: keepOf(o), keepChoices: keepChoices(), count: ids.length, leads: ids.filter((tid) => o.members[tid] === 'lead').map((tid) => nameOf(teachers()[tid])).sort((a, b) => a.localeCompare(b, 'de')),
       ...(o.logo ? { logo: o.logo.file } : {}), ...(me.admin ? { color: o.color } : {}),
       lead: o.members[me.id] === 'lead', member: !!o.members[me.id], isDefault: config.defaultOrg === o.id,
       ...(req && canManage(me, o) ? { code: o.code, inviteUrl: inviteUrl(req, o), guestKey: !!o.guest, guestLimit: guestLimit(o.id), guestUrl: o.guest ? app.guestUrl(req, guestQr(o)) : null } : {}) };
   };
   function detail(req, o, me) {
     const members = Object.entries(o.members).map(([tid, role]) => [teachers()[tid], role]).filter(([t]) => t).map(([t, role]) => ({
-      id: t.id, name: t.name, email: t.email, lead: role === 'lead', admin: !!t.admin, me: t.id === me.id,
+      id: t.id, name: t.name, email: t.email, ...(o.students?.courses.some(c => c.owner === t.id) ? { ownsCourses: true } : {}), lead: role === 'lead', admin: !!t.admin, me: t.id === me.id,
       createdAt: t.createdAt || null, lastLoginAt: t.lastLoginAt || null, surveys: app.usageOf(t.id).surveys,
       orgs: of(t.id).length, ...app.local().memberState(o, t),
     })).sort((a, b) => (b.lead - a.lead) || a.name.localeCompare(b.name, 'de'));
-    return { ...summary(o, me, req), members, guest: guestOut(req, o), net: netOut(req, o), admin: !!me.admin, mail: mail.configured(), schoolName: config.schoolName };
+    return { ...summary(o, me, req), members, privacy: { ...privacy.info(o), ...privacy.fields(o) }, ...(me.admin ? { students: students.settings(req, o) } : {}), guest: guestOut(req, o), net: netOut(req, o), admin: !!me.admin, mail: mail.configured(), schoolName: config.schoolName };
   }
   /** Organisation aus der Adresse, nur für Admins oder ihre Leitungen – sonst Antwort 404 */
   function managed(res, teacher, oid) {
@@ -268,7 +317,7 @@ module.exports = function orgs(app) {
     if (limited('invinfo:' + clientIp(req), 60, 600e3)) return send(res, 429, { error: 'Zu viele Anfragen. Bitte kurz warten.' });
     const code = str(body.code, 40).toUpperCase();
     const o = byCode(code);
-    if (o) return send(res, 200, { kind: 'org', name: o.name, lang: langOf(o) });
+    if (o) return send(res, 200, { kind: 'org', name: o.name, lang: langOf(o), ...(body.privacy ? { privacyUrl: privacy.url(o) } : {}) });
     if ([config.registrationCode, config.isolatedCode].some((c) => c && safeEqual(code, String(c).toUpperCase()))) return send(res, 200, { kind: 'general' });
     send(res, 404, { error: 'Diesen Einladungs-Code gibt es nicht (mehr).' });
   }, { limit: 1024 });
@@ -294,7 +343,10 @@ module.exports = function orgs(app) {
     if (all().some((o) => o.name.toLowerCase() === name.toLowerCase())) return send(res, 409, { error: 'Eine Organisation mit diesem Namen gibt es schon.' });
     if (body.type != null && !Object.hasOwn(KINDS, body.type)) return send(res, 400, { error: 'Unbekannte Art der Organisation.' });
     if (body.lang != null && !Langs.known(body.lang)) return send(res, 400, { error: 'Diese Sprache gibt es nicht.' });
-    const o = { id: id(8), name, type: body.type || 'school', lang: body.lang || platformLang(), code: newCode(), members: {}, color: nextColor(), createdAt: Date.now(), ...(body.local === true ? { local: { at: Date.now(), by: teacher.id } } : {}) };
+    const education = educationProfile(body.education);
+    if (!education) return send(res, 400, { error: 'Ungültige Angabe.' });
+    const o = { id: id(8), name, education, type: body.type || 'school', lang: body.lang || platformLang(), code: newCode(), members: {}, color: nextColor(), createdAt: Date.now(), ...(body.local === true ? { local: { at: Date.now(), by: teacher.id } } : {}) };
+    o.privacyBase = privacy.fingerprint(o);
     db[o.id] = o;
     konten.note(teacher.name, `Organisation „${name}“ angelegt`, { oid: o.id });
     save();
@@ -303,13 +355,16 @@ module.exports = function orgs(app) {
   route('PUT', '/api/orgs/:id', auth((req, res, { teacher, params, body }) => {
     const o = managed(res, teacher, params.id);
     if (!o) return;
-    if ((body.isDefault != null || body.color != null || body.type != null || body.lang != null || body.errors != null || body.keep != null || body.local != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
+    if ((body.education !== undefined || body.isDefault != null || body.color != null || body.type != null || body.lang != null || body.errors != null || body.local != null) && !teacher.admin) return send(res, 403, { error: 'Nur für Admins.' });
+    const education = educationProfile(body.education);
+    if (!education) return send(res, 400, { error: 'Ungültige Angabe.' });
     if (body.color != null && !/^#[0-9a-f]{6}$/i.test(body.color)) return send(res, 400, { error: 'Ungültige Farbe.' });
     if (body.type != null && !Object.hasOwn(KINDS, body.type)) return send(res, 400, { error: 'Unbekannte Art der Organisation.' });
     if (body.lang != null && !Langs.known(body.lang)) return send(res, 400, { error: 'Diese Sprache gibt es nicht.' });
     if (body.errors != null && typeof body.errors !== 'boolean') return send(res, 400, { error: 'Ungültige Angabe.' });
     if (body.local != null && typeof body.local !== 'boolean') return send(res, 400, { error: 'Ungültige Angabe.' });
     if (body.keep != null && !keepChoices().includes(body.keep)) return send(res, 400, { error: body.keep > keepMax() ? 'So lange speichert dieser Server keine Ergebnisse.' : 'Ungültige Angabe.' });
+    const beforePrivacy = privacy.fingerprint(o);
     if (body.name != null) {
       const name = cleanName(body.name);
       if (!name) return send(res, 400, { error: 'Bitte einen Namen angeben.' });
@@ -318,6 +373,7 @@ module.exports = function orgs(app) {
     }
     if (body.color != null) o.color = body.color.toLowerCase();
     if (body.type != null) o.type = body.type;
+    if (body.education !== undefined) o.education = education;
     if (body.lang != null) o.lang = body.lang;
     if (body.errors != null && body.errors === !!o.noErrors) {
       if (body.errors) delete o.noErrors; else o.noErrors = true;
@@ -334,6 +390,7 @@ module.exports = function orgs(app) {
       if (body.local) o.local = { at: Date.now(), by: teacher.id }; else delete o.local;
       konten.note(teacher.name, body.local ? 'Präsentationen und Ergebnisse nur noch auf den Geräten' : 'Präsentationen und Ergebnisse wieder auf dem Server', { oid: o.id });
     }
+    if (beforePrivacy !== privacy.fingerprint(o)) privacy.publish(o, beforePrivacy);
     save();
     const mailed = localNew ? app.local().announce(o, req) : undefined;
     if (body.errors === false) app.dropErrors();
@@ -342,8 +399,11 @@ module.exports = function orgs(app) {
   }), { limit: 4096 });
   route('DELETE', '/api/orgs/:id', adminOnly((req, res, { teacher, params }) => {
     if (!get(params.id)) return send(res, 404, { error: 'Organisation nicht gefunden.' });
+    students.notify(get(params.id), true);
     app.endGuests(params.id);
     konten.note(teacher.name, `Organisation „${get(params.id).name}“ gelöscht`);
+    app.aiChat?.()?.removeOrg(params.id);
+    for (const tid of Object.keys(db[params.id].members)) clearChoice(tid, params.id);
     delete db[params.id];
     save();
     if (config.defaultOrg === params.id) { config.defaultOrg = null; app.saveConfig(); }
@@ -477,7 +537,11 @@ module.exports = function orgs(app) {
     if (!o) return;
     if (!o.members[params.tid]) return send(res, 404, { error: 'Nicht (mehr) Mitglied.' });
     if (!teacher.admin && o.members[params.tid] === 'lead') return send(res, 403, { error: 'Leitungen kann nur eine Admin entfernen.' });
+    app.aiChat?.()?.leave(o.id, params.tid);
+    delete o.aiMembership?.[params.tid];
+    clearChoice(params.tid, o.id);
     delete o.members[params.tid];
+    dropCourses(o, params.tid);
     konten.note(teacher.name, `${nameOf(teachers()[params.tid])} aus der Organisation entfernt`, { oid: o.id });
     save();
     send(res, 200, detail(req, o, teacher));
@@ -493,5 +557,5 @@ module.exports = function orgs(app) {
     send(res, 200, { ok: true });
   }));
 
-  return { inLocal, errorsOff, keepDays, typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
+  return { privacy, context, inLocal, errorsOff, keepDays, typeOf, wordsOf, platformWords, langOf, langFor, platformLang, loginBlock, joinIpOk, guestByKey, guestByQr, guestVersion, guestReady, guestLimit, guestIpOk, guestIpAny, all, get, of, share, byCode, add, removeTeacher, newCode, codeTaken };
 };

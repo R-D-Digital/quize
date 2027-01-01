@@ -23,6 +23,8 @@ const Words = (() => {
     'Als Lehrkraft anmelden': ['Mit Konto anmelden', 'Mit Konto anmelden'],
     'als Lehrkraft angemeldet': ['mit deinem Konto angemeldet', 'mit deinem Konto angemeldet'],
     // Teilnehmende
+    'Schülerkonto': ['Studierendenkonto', 'Lernkonto'],
+    'Schülerkonten': ['Studierendenkonten', 'Lernkonten'],
     'Schüler': ['Studierende', 'groupes'],
     'Schülerinnen und Schüler': ['Studierende', 'Participants'],
     'die Schülerinnen und Schüler': ['die Studierenden', 'die Teilnehmenden'],

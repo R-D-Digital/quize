@@ -60,6 +60,29 @@ module.exports = function legal({ DATA, PUB, config, route, auth, send, words })
   const missing = (label, where = 'unter Verwaltung → Rechtliches') => `<mark>[${esc(Words.text(label, words()))} ${where} eintragen]</mark>`;
   const imprintMode = () => (data.imprintMode === 'text' && data.imprintText ? 'text' : data.imprintMode === 'url' && httpUrl(data.imprintUrl) ? 'url' : '');
 
+  const source = require('node:fs').readFileSync(path.join(PUB, 'datenschutz.html'), 'utf8');
+  const template = crypto.createHash('sha256').update(source).digest('hex');
+  const effectiveFields = (v = {}) => Object.fromEntries(['schoolAddress', 'privacyContact', 'authority', 'legalBasis', 'hosting', 'logRetention', 'privacyExtra'].map(k =>
+    [k, k === 'privacyExtra' ? [data[k], v[k]].filter(Boolean).join('\n\n') : v[k] || data[k] || '']));
+  let onPrivacy = () => {};
+  function organizationPage(v, card) {
+    const duration = v.keep ? (v.keep === 1 ? 'höchstens 1 Tag' : 'höchstens ' + v.keep + ' Tage') : 'keine Speicherung';
+    const html = source.replace('<!--org-policy-->', card)
+      .replace(/<!--org:errorDays-->[\s\S]*?<!--end-days-->/g, v.keep ? 'spätestens nach ' + v.keep + (v.keep === 1 ? ' Tag' : ' Tagen') : 'sofort beim Ende')
+      .replace(/<!--org:(\w+)-->([\s\S]*?)<!--end-org-->/g, (_, key, original) => {
+        if (key === 'errors') return v.errors ? original : '';
+        if (key === 'local') return v.local ? original : '';
+        if (key === 'noKeep') return v.keep ? '' : original;
+        if (key === 'keep') return v.keep ? original : '';
+        if (key === 'results') return '<li>Für Ergebnisse ohne Namen gilt nach dem Ende der Sitzung: <strong>' + duration + '</strong>.</li>';
+        if (key === 'league') return v.keep ? original.replace(/in der Regel 2 Tage nach dem Ende<\/strong>[^.]+\./, duration + ' nach dem Ende</strong>.') :
+          '<li>Beim Tabellen-Spiel werden mit dem Ende auch Spielstand, Spitzname und Punkte gelöscht.</li>';
+        if (key === 'teacherResults') return duration + ' nach Ende der Sitzung';
+        return original;
+      });
+    return fillPrivacy(html, v);
+  }
+
   /** Für die Admin-Oberfläche */
   const publicData = () => ({
     ...Object.fromEntries(Object.keys(FIELDS).map((k) => [k, data[k] || ''])),
@@ -68,14 +91,16 @@ module.exports = function legal({ DATA, PUB, config, route, auth, send, words })
   });
 
   /** Vorlagen für Datenschutz und Nutzungsbedingungen füllen */
-  function fillPrivacy(html) {
-    const kind = words();
+  function fillPrivacy(html, organization) {
+    const kind = organization?.kind || words();
+    const values = organization ? effectiveFields(organization) : data;
     return Words.text(html, kind).replace(/\{\{(\w+)\}\}/g, (m, k) => {
+      if (k === 'schoolName' && organization) return esc(organization.name);
       if (k === 'schoolName') return school() ? esc(school()) : missing('Name der ‹Schule›', 'unter Verwaltung → Plattform');
-      if (k === 'privacyExtra' || k === 'termsExtra') return data[k] ? `<div class="card"><h2>${Words.text(FIELDS[k].label, kind)}</h2>${textToHtml(data[k])}</div>` : '';
+      if (k === 'privacyExtra' || k === 'termsExtra') return values[k] ? `<div class="card"><h2>${Words.text(FIELDS[k].label, kind)}</h2>${textToHtml(values[k])}</div>` : '';
       if (k === 'termsVersion') return `Fassung ${TERMS.v} vom ${TERMS.date}`;
       if (!FIELDS[k]) return m;
-      const v = data[k] || (kind === 'school' && SCHOOL_DEFAULT[k]) || '';
+      const v = values[k] || (!organization && kind === 'school' && SCHOOL_DEFAULT[k]) || '';
       if (!v) return missing(FIELDS[k].label);
       return ['privacyContact', 'hosting', 'legalBasis', 'authority', 'reportEmail'].includes(k) ? textToHtml(v).replace(/^<p>|<\/p>$/g, '') : esc(v).replace(/\n/g, '<br>');
     });
@@ -119,11 +144,12 @@ module.exports = function legal({ DATA, PUB, config, route, auth, send, words })
     next.updatedAt = rev = Date.now();
     store.writeJson(FILE, next, { backup: true, pretty: true });
     data = next;
+    onPrivacy();
     send(res, 200, publicData());
   }), { limit: 64 * 1024 });
 
   return {
-    fillPrivacy, serveImprint,
+    fillPrivacy, serveImprint, organizationPage, privacySource: v => [template, effectiveFields(v)], onPrivacy: fn => { onPrivacy = fn; },
     isPrivacyFile: (file) => file === path.join(PUB, 'datenschutz.html') || file === path.join(PUB, 'nutzungsbedingungen.html'),
     reportMissing: () => !data.reportEmail,
     /** Fassung, der das Konto noch zustimmen muss (ältere Konten oder neuer Wortlaut), sonst 0 */

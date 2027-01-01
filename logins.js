@@ -100,6 +100,7 @@ module.exports = function logins(app) {
   /** Sitzungs-Cookie setzen; did = gemerktes Gerät (oder '0') */
   function setSession(req, res, t, did = '0') {
     const exp = Date.now() + SESSION_MS;
+    req.authIssued = exp - SESSION_MS;
     addCookie(res, `ms_auth=${t.id}.${exp}.${did}.${authSig(t, exp, did)}${attrs(req)}`);
     setSeen(req, res, t);
     return exp;
@@ -199,7 +200,7 @@ module.exports = function logins(app) {
   function authenticate(req, res) {
     app.syncTeachers();
     const s = readSession(req);
-    if (s) return app.netBlock(s.t, req) ? null : s.t; // außerhalb des Netzes der Organisation gilt die Sitzung nicht
+    if (s) { req.authIssued = s.exp - SESSION_MS; return app.netBlock(s.t, req) ? null : s.t; } // außerhalb des Netzes der Organisation gilt die Sitzung nicht
     if (!res || !parseCookies(req).ms_dev) return null;
     const dv = readDevice(req, res);
     if (!dv || dv.d.out || app.netBlock(dv.t, req)) return null;

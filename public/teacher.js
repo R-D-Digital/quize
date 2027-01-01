@@ -136,7 +136,7 @@ function modal(build, { onClose, wide, tour, x, firm, small } = {}) {
   const box = h('div.modal' + (wide ? '.wide' : '') + (!small && location.hash.startsWith('#/edit/') ? '.ed' : ''), { role: 'dialog', 'aria-modal': 'true' });
   let closed = false;
   const close = () => { if (closed) return; closed = true; bg.remove(); document.removeEventListener('keydown', esc, true); removeEventListener('hashchange', away); onClose && onClose(); };
-  const esc = (e) => { if (e.key === 'Escape' && !$('.modal-bg ~ .menu-pop')) { e.stopPropagation(); close(); } };
+  const esc = (e) => { if (e.key === 'Escape' && !$('.modal-bg ~ .menu-pop') && [...document.querySelectorAll('.modal-bg')].at(-1) === bg) { e.stopImmediatePropagation(); close(); } }; // nur das oberste Fenster
   // Seite gewechselt (z. B. Zurück-Taste): Dialog gehört zur alten Seite
   const at = location.hash;
   const away = () => { if (location.hash !== at) close(); };
@@ -452,11 +452,13 @@ function backgroundControls(q, onChange) {
 function authView(mode = 'login', note = '', invite = '', resetToken = '') {
   platformLogo(false);
   let m = invite ? 'register' : resetToken ? 'reset' : mode;
+  const learningLink = h('div.auth-links', { hidden: true }, h('a', { href: '#/student' }, '‹Schülerkonto›'));
   let mailOn = false; // E-Mail-Versand eingerichtet → Einladung ohne Passwort, „Passwort vergessen“ per Link
   let prefillEmail = '';
   let ticket = null, codeTo = '', codeApp = false; // zweiter Schritt: Code per E-Mail oder aus der Authenticator-App
   let invInfo = null; // wohin führt die Einladung? { kind: 'org' | 'general', name }
-  if (invite) api('/api/invite-info', { body: { code: invite } }).then((r) => { if (Lang.follow(r.lang)) return; invInfo = r; if (m === 'register' || m === 'login') draw(); }).catch(() => {});
+  const policyLink = h('a', { href: QZ.url('/datenschutz') }, 'Datenschutz');
+  if (invite) api('/api/invite-info', { body: { code: invite, privacy: true } }).then((r) => { if (r.privacyUrl) policyLink.href = QZ.url(r.privacyUrl); if (Lang.follow(r.lang)) return; invInfo = r; if (m === 'register' || m === 'login') draw(); }).catch(() => {});
   const invText = () => (invInfo && invInfo.kind === 'org' ? `✓ Einladung in „${invInfo.name}“ – der Registrierungscode ist schon eingetragen.`
     : '✓ Einladung ‹deiner Schule› – der Registrierungscode ist schon eingetragen.');
   const noteEl = h('p.auth-note', note || '');
@@ -524,7 +526,7 @@ function authView(mode = 'login', note = '', invite = '', resetToken = '') {
         noPw ? null : field('Passwort', { name: 'password', type: 'password', autocomplete: m === 'login' ? 'current-password' : 'new-password', required: true, minlength: 8, placeholder: m === 'register' ? 'mind. 8 Zeichen' : '' }),
         m !== 'register' ? null : inv ? h('input', { type: 'hidden', name: 'code', value: invite })
           : field('Registrierungscode der ‹Schule›', { name: 'code', autocomplete: 'off', required: true, style: { textTransform: 'uppercase' } }),
-        noPw ? h('p.muted', { style: { margin: '0 0 14px', fontSize: '.9rem' } }, 'Dein Passwort bekommst du per E-Mail. Ändern kannst du es später unter „Mein Konto“.') : rememberBox(),
+        noPw ? h('p.muted', { style: { margin: '0 0 14px', fontSize: '.9rem' } }, 'Dein Passwort bekommst du per E-Mail. Ändern kannst du es später unter „Mein Profil“.') : rememberBox(),
         m === 'register' ? h('label.remember.terms', h('input', { type: 'checkbox', name: 'terms', required: true }),
           h('span', h('span.terms-line', 'Ich akzeptiere die ', h('a', { href: QZ.url('/nutzungsbedingungen'), target: '_blank', rel: 'noopener' }, 'Nutzungsbedingungen'), '.'))) : null,
         err,
@@ -567,7 +569,7 @@ function authView(mode = 'login', note = '', invite = '', resetToken = '') {
     try {
       if (m === 'code') {
         const r = await api('/api/login/code', { body: { ticket, code: d.code } });
-        if (r.backupLeft != null) toast(r.backupLeft ? `Notfall-Code verbraucht – noch ${r.backupLeft} übrig.` : 'Das war dein letzter Notfall-Code. Erzeuge unter „Mein Konto“ neue.', r.backupLeft > 2 ? 'ok' : 'error');
+        if (r.backupLeft != null) toast(r.backupLeft ? `Notfall-Code verbraucht – noch ${r.backupLeft} übrig.` : 'Das war dein letzter Notfall-Code. Erzeuge unter „Mein Profil“ neue.', r.backupLeft > 2 ? 'ok' : 'error');
         return await loggedIn();
       }
       if (m === 'forgot') {
@@ -580,7 +582,7 @@ function authView(mode = 'login', note = '', invite = '', resetToken = '') {
       if (m === 'reset') {
         const r = await api('/api/password/reset', { body: { token: resetToken, password: d.password, remember: d.remember } });
         toast('Neues Passwort gespeichert. Alle anderen Geräte sind abgemeldet.', 'ok');
-        if (r.passkeys) toast(`Dein Konto hat ${r.passkeys === 1 ? 'noch einen Passkey' : `noch ${r.passkeys} Passkeys`}. Kennst du einen davon nicht, entferne ihn unter „Mein Konto“.`);
+        if (r.passkeys) toast(`Dein Konto hat ${r.passkeys === 1 ? 'noch einen Passkey' : `noch ${r.passkeys} Passkeys`}. Kennst du einen davon nicht, entferne ihn unter „Mein Profil“.`);
         resetToken = '';
         if (r.code) { ticket = r.ticket; codeApp = true; m = 'code'; say(''); draw(); return; } // Authenticator-App: noch der Code
         return await loggedIn();
@@ -612,13 +614,13 @@ function authView(mode = 'login', note = '', invite = '', resetToken = '') {
     }
   });
   view(themeButton('button.btn.ghost.theme-corner'), h('div.auth-wrap', h('div.card.auth-card.screen-in',
-    logo(), window.lessonStore ? h('p.muted', QZ.host) : null, entrySwitch('login'), heading, sub, noteEl, tabs, form,
+    logo(), window.lessonStore ? h('p.muted', QZ.host) : null, entrySwitch('login'), heading, sub, noteEl, tabs, form, learningLink,
     window.lessonStore ? h('button.btn.ghost.block', { type: 'button', onclick: () => appNotify('close') }, icon('home'), ' Zur App-Startseite') : null,
-    h('p', { style: { margin: '18px 0 0', fontSize: '.9rem', textAlign: 'center' } }, h('a', { href: QZ.url('/datenschutz') }, 'Datenschutz'), ' · ', h('a', { href: QZ.url('/impressum') }, 'Impressum'), ' · ', h('a', { href: QZ.url('/nutzungsbedingungen') }, 'Nutzungsbedingungen'), ' · ', h('a', { href: QZ.url('/licenses/index.html') }, 'Lizenz und Quellcode')),
+    h('p', { style: { margin: '18px 0 0', fontSize: '.9rem', textAlign: 'center' } }, policyLink, ' · ', h('a', { href: QZ.url('/impressum') }, 'Impressum'), ' · ', h('a', { href: QZ.url('/nutzungsbedingungen') }, 'Nutzungsbedingungen'), ' · ', h('a', { href: QZ.url('/licenses/index.html') }, 'Lizenz und Quellcode')),
   )), langPick());
   draw();
   Splash.arrive(Passkey.ready()); // der Passkey-Knopf kommt sonst nach und verschiebt die Karte
-  api('/api/info').then((i) => { mailOn = !!i.mail; if ((m === 'register' && invite) || m === 'forgot') draw(); }).catch(() => {});
+  api('/api/info').then((i) => { learningLink.hidden = !i.learning; mailOn = !!i.mail; if ((m === 'register' && invite) || m === 'forgot') draw(); }).catch(() => {});
 }
 
 
@@ -747,9 +749,13 @@ async function startMini(ctl, q, teams) {
   const r = await ctl('miniStart', { qid: q.id, game: q.mini, ...(teams ? { teams } : {}) });
   if (r?.skipped) toast('Noch niemand verbunden. Das Spiel wurde übersprungen.');
 }
+function pickMini(st, ctl, game) {
+  const pick = kind => ctl('miniPick', { qid: st.questions[st.index].id, game: kind });
+  return game === 'sprint' && !st.coop ? sprintMode(pick) : pick(game);
+}
 function miniBreakView(q, st, ctl) {
   const pick = st.miniBreak === 'pick';
-  const choose = game => ctl('miniPick', { qid: q.id, game });
+  const choose = game => pickMini(st, ctl, game);
   // Team gegen Team ohne Quizteams: Zahl der Teams hier wählen
   const crews = !pick && ArcadeRules.isTeam(q.mini) && !st.teams ? h('select', { 'aria-label': 'Anzahl der Teams' },
     h('option', { value: '0' }, 'Teams nach Gruppengröße'), [2, 3, 4].map(n => h('option', { value: String(n) }, n + ' Teams auslosen'))) : null;
@@ -2995,7 +3001,7 @@ async function loadKiLinked() {
   catch { setKiApps([]); }
 }
 // in einem anderen Tab verbunden → beim Zurückkehren anbieten
-window.addEventListener('focus', () => { if (user && !user.pupil && !kiLinked) loadKiLinked(); });
+window.addEventListener('focus', () => { if (user && !user.pupil && !kiLinked) loadKiLinked(); if (user) QuizAI.refreshAccess(); });
 const kiOpen = (s) => (s.aiUntil || 0) > Date.now();
 function kiLeft(until) {
   const min = Math.ceil((until - Date.now()) / 60e3), std = Math.floor(min / 60);
@@ -3004,6 +3010,7 @@ function kiLeft(until) {
 /** Freigeben oder beenden; s.aiUntil ist danach aktuell */
 async function setKi(s, on) {
   if (!canConnectAI()) return toast('Dafür brauchst du eine Verbindung zur Plattform.', 'error');
+  if (on && !await confirmBox('Die verbundene externe KI erhält zwei Stunden Zugriff auf die Präsentation. Ich habe Namen, personenbezogene Angaben und vertrauliche Inhalte entfernt.', 'Freigeben')) return;
   try {
     s.aiUntil = (await api(`/api/surveys/${s.id}/ki`, { method: on ? 'POST' : 'DELETE' })).aiUntil;
     toast(on ? 'Für 2 Stunden für die KI freigegeben' : 'KI-Freigabe beendet', 'ok');
@@ -3402,12 +3409,14 @@ async function dashboard() {
   // „＋ Neu“ direkt am Ordnerpfad: alles, was im offenen Ordner entsteht
   const addBtn = h('button.btn.primary.add-btn', { 'data-tour': 'dash.new', type: 'button', title: 'Neu, importieren oder sichern', 'aria-label': 'Neu, importieren oder sichern', 'aria-haspopup': 'menu' }, h('span.add-plus', { 'aria-hidden': 'true' }, icon('plus')));
   // gegliedert: Erstellen → Sofort spielen → Ordner → dieser Ordner → Sicherung (leise unten)
+  QuizAI.refreshAccess();
   addBtn.onclick = () => {
     const offline = window.lessonStore?.offline();
     const quizzes = data ? data.surveys.filter((s) => !s.folder && (s.dir || null) === dir && s.quiz && s.count) : [];
     const choices = [
       h('div.menu-label', 'Erstellen'),
       { ic: icon('file-pen-line'), label: 'Neue Präsentation', tour: 'new.empty', hint: 'Leer starten im Editor', tone: 'brand', fn: createSurvey },
+      !QuizAI.hasAccess() ? null : { ic: icon('plug'), label: 'KI-Chat', tour: 'new.chat', hint: 'Direkt in QuizE erstellen', tone: 'ai', fn: () => QuizAI.open() },
       { ic: icon('sparkle'), label: 'Mit KI erstellen', tour: 'new.ai', hint: 'Thema nennen, Entwurf erhalten', tone: 'ai', fn: () => aiDialog({ mode: 'new' }) },
       { ic: icon('download'), label: 'Importieren', tour: 'new.import', hint: '.quize-Datei oder Sicherung', tone: 'gray', fn: importDialog },
       h('div.menu-label', 'Sofort spielen'),
@@ -3430,13 +3439,18 @@ async function dashboard() {
     const noServer = onDevice() ? ['new.group', 'new.collect', 'new.league'] : []; // brauchen Inhalte auf dem Server
     if (!window.LocalWork && !offline) return menuAt(addBtn, choices.filter((x) => x && !noServer.includes(x.tour)));
     const available = offline && onDevice() ? ['new.empty', 'new.import', 'new.dir'] : offline ? ['new.empty', 'new.import'] : ['new.empty', 'new.import', 'new.dir', 'new.game'];
-    menuAt(addBtn, choices.filter(x => x && (available.includes(x.tour) || x.dataset?.tour === 'new.backup')));
+    menuAt(addBtn, choices.filter(x => x && (available.includes(x.tour) || (window.LocalWork && window.QuizELocalGuide && x.tour === 'new.ai') || x.tour === 'new.chat' || x.dataset?.tour === 'new.backup')));
   };
   // Fach und Jahrgang: zeigt nur Passendes, auch in Ordnern (curriculum-ui.js)
-  const filter = curFilter(() => drawFiles()), filtering = () => !window.LocalWork && filter.active();
-  curPreset = () => (window.LocalWork || !alive() ? null : filter.preset());
-  const curBox = h('div');
-  const findBox = h('div.dash-find', window.LocalWork ? null : filter.el, search, viewSwitch('ms:view:own', () => drawFiles()));
+  const filter = curFilter(() => drawFiles()), filtering = () => !dir && !window.LocalWork && filter.active();
+  curPreset = () => (dir || window.LocalWork || !alive() ? null : filter.preset());
+  let infoDir = null;
+  const curBox = h('div#folder-info', { hidden:true });
+  const infoBtn = h('button.btn.icon.folder-info-btn', {
+    type:'button', hidden:true, 'data-tour':'dash.info', 'aria-controls':'folder-info',
+    onclick: () => { infoDir = infoDir === dir ? null : dir; drawCur(); }
+  }, icon('info'));
+  const findBox = h('div.dash-find', window.LocalWork ? null : filter.el, infoBtn, search, viewSwitch('ms:view:own', () => drawFiles()));
   const bar = h('div.dash-bar', crumbBox, findBox);
   // Ordnerstruktur links (wie ein Explorer-Baum): auf Wunsch ein-/ausklappbar, Zustand je Gerät gemerkt (auch in Gruppenordnern)
   const filesMain = h('div.files-main', bar, curBox, status, dirBox, grid);
@@ -3455,7 +3469,9 @@ async function dashboard() {
   };
   drawLocal();
   addBtn.hidden = deviceElsewhere();
-  const wrap = h('main.t-wrap.dash-wrap.plastic', snack, adminWarn, localBox, filesPane, histPane);
+  const aiNotice = h('div');
+  if (user.admin && !window.LocalWork) QuizAI.notice(aiNotice);
+  const wrap = h('main.t-wrap.dash-wrap.plastic', snack, adminWarn, user.workOrgId ? null : workOrgPicker(), aiNotice, localBox, filesPane, histPane);
   const noteBtn = h('button.btn.icon.ghost.note-btn', { type: 'button', 'data-tour': 'dash.notes', 'aria-haspopup': 'menu', onclick: () => notesMenu(noteBtn, extra.invites || []) });
   const drawNotes = (n) => {
     const label = n ? `Benachrichtigungen (${n})` : 'Benachrichtigungen';
@@ -3483,6 +3499,8 @@ async function dashboard() {
   // Abgeholt: Ergebnis einer Sitzung oder Präsentation der KI (app/local-org.js). Oder: Speicherort hat sich geändert
   const boxed = (e) => { if (e.detail.kind === 'result') loadResults().catch(() => {}); else if (e.detail.kind === 'folders') reload(); else reloadFiles(); };
   const moved = (e) => { user = { ...user, ...e.detail, local: e.detail.local }; dashCache = null; if (!document.querySelector('.modal-bg')) dashboard(); };
+  document.addEventListener('quize-subjects', refreshFiles);
+  cleanup.push(() => document.removeEventListener('quize-subjects', refreshFiles));
   window.addEventListener('lesson-box', boxed);
   window.addEventListener('lesson-local', moved);
   // Zurück aus dem Chat der verbundenen KI: Neues von dort gleich zeigen
@@ -3616,7 +3634,7 @@ async function dashboard() {
   const curItem = (s) => [icon('book'), 'Fach und Kompetenzen', () => curSurvey(s)];
   /** Struktur Fach > Stufe > Oberthema: Der Server nutzt passende Ordner weiter und ergänzt den Rest */
   async function makeTopics(items, { topic, goals, ...c }, root) {
-    const r = await api('/api/dirs/structure', { body: { curriculum: c, topics: items.map((x) => ({ title: x.text })), gradeName: curGrade(c.grade), root } });
+    const r = await api('/api/dirs/structure', { body: { curriculum: c, topics: items.map((x) => ({ title: x.text, goals: x.goals, content: x.content, misconceptions: x.misconceptions })), gradeName: curGrade(c.grade), root } });
     await reload();
     toast(r.made === 1 ? 'Ordner angelegt' : `${r.made} Ordner angelegt`, 'ok');
     return r;
@@ -3629,7 +3647,7 @@ async function dashboard() {
       // Ordner eines Fachs ohne Stufe: Die Stufe bekommt eine eigene Ebene
       if (eff.subject && Curriculum.same(eff.subject, base.subject) && !eff.grade && base.grade) return makeTopics(items, c, x.id);
       if (['country', 'region', 'school', 'subject', 'grade'].some((k) => base[k] && !Curriculum.same(base[k], eff[k]))) await setDirCur(x, { ...x.curriculum, ...base });
-      try { for (const t of items) data.dirs.push(await api('/api/dirs', { body: { name: t.text.slice(0, 60), parent: x.id, curriculum: { ...base, topic: t.text } } })); }
+      try { for (const t of items) data.dirs.push(await api('/api/dirs', { body: { name: t.text.slice(0, 60), parent: x.id, curriculum: { ...base, topic: t.text, goals: t.goals, content: t.content, misconceptions: t.misconceptions } } })); }
       finally { if (alive()) drawFiles(); }
       toast(items.length === 1 ? 'Ordner angelegt' : `${items.length} Ordner angelegt`, 'ok');
     } });
@@ -3640,7 +3658,15 @@ async function dashboard() {
   }
   function drawCur() {
     const x = dir && !window.LocalWork && !query ? dirs().find((d) => d.id === dir) : null, eff = x && curs().dir(dir);
-    curBox.replaceChildren(...(x ? curPanel({ ...x, kids: dirs().some((d) => d.parent === x.id) }, eff, (id) => data.surveys.filter((s) => s.cur?.goals?.includes(id)).length,
+    if (infoDir !== dir) infoDir = null;
+    infoBtn.hidden = !x || !eff || !(eff.subject || eff.topic || x.curriculum);
+    const open = !infoBtn.hidden && infoDir === dir;
+    infoBtn.title = open ? 'Ordnerinfos ausblenden' : 'Ordnerinfos einblenden';
+    infoBtn.setAttribute('aria-label', infoBtn.title);
+    infoBtn.setAttribute('aria-expanded', String(open));
+    infoBtn.classList.toggle('primary', open);
+    curBox.hidden = !open;
+    curBox.replaceChildren(...(open ? curPanel({ ...x, kids: dirs().some((d) => d.parent === x.id) }, eff, (id) => data.surveys.filter((s) => s.cur?.goals?.includes(id)).length,
       { edit: () => curDir(x), topics: () => loadTopics(x, eff), goals: () => loadGoals(x, eff), make: (goals) => aiDialog({ mode: 'new', cur: { ...eff, goals } }) }) : []));
   }
   /** Nur Passendes zum Filter (für Liste und Ordnerstruktur) */
@@ -3779,15 +3805,13 @@ async function dashboard() {
     const nd = dirs().filter((y) => y.parent === x.id).length + data.folders.filter((f) => f.parent === x.id).length;
     return [nd ? nOf(nd, 'Ordner', 'Ordner') : '', ns ? nOf(ns, 'Präsentation', 'Präsentationen') : ''].filter(Boolean).join(' · ') || 'leer';
   }
-  /** Angaben eines Ordners, die nicht schon aus dem Ordner darüber oder seinem Namen hervorgehen */
-  const curTile = (x) => { const c = Curriculum.own({ ...x.curriculum, goals: undefined }, x.parent ? Curriculum.ofDir(dirs(), x.parent) : null); if (c && Curriculum.same(c.topic, x.name)) delete c.topic; return curLine(c); };
   function tile(x, group, i, path) {
     const open = () => go(group ? '#/folder/' + x.id : dirHash(x.id));
     const meta = group ? `${nOf(x.count, 'Präsentation', 'Präsentationen')}${x.open ? '' : ' · geschlossen'}` : dirLabel(x);
     const el = h('div.dir-tile' + (group ? '.group' : '') + (group && !x.open ? '.closed' : ''), { 'data-tour': group ? 'dash.group' : 'dash.dir', style: { '--i': Math.min(i, 12) } },
       h('button.dir-open', { type: 'button', onclick: open, title: group ? 'Gruppenordner öffnen – ‹Schülergruppen› erstellen hier eigene Präsentationen' : 'Ordner öffnen' },
         folderIcon(group),
-        h('span.dir-txt', h('b', x.name), h('small', group ? h('span.dir-kind', 'Gruppenordner · ') : null, meta), curTile(x))),
+        h('span.dir-txt', h('b', x.name), h('small', group ? h('span.dir-kind', 'Gruppenordner · ') : null, meta))),
       path,
       h('button.btn.icon.ghost.more', { type: 'button', title: 'Mehr', 'aria-label': `„${x.name}“: weitere Aktionen`, 'aria-haspopup': 'menu', onclick: (e) => menuAt(e.currentTarget, group ? groupMenu(x) : dirMenu(x)) }, icon('ellipsis')));
     dragSrc(el, group ? { folders: [x.id] } : { dirs: [x.id] });
@@ -3809,7 +3833,6 @@ async function dashboard() {
       cover,
       h('h3', { onclick: open }, plain(s.title) || (s.local ? 'Ohne Titel' : '')),
       path,
-      curLine(s.cur),
       storageLabel(s),
       h('div.meta', s.folder ? [icon('people'), ` ${s.group} ·`] : '', lvDots(s.levels), `${contentLabel(s)} · ${relTime(s.updatedAt)}`),
       h('div.actions',
@@ -3839,7 +3862,11 @@ async function dashboard() {
       setHome('#/');
       history.replaceState(null, '', '#/');
     }
-    if (!window.LocalWork) filter.draw(data);
+    if (!window.LocalWork) {
+      discoverSubjects(data,refreshFiles);
+      filter.el.hidden = !!dir;
+      if (dir) filter.shut(); else filter.draw(data);
+    }
     crumbs();
     drawTree();
     drawCur();
@@ -3883,7 +3910,6 @@ async function dashboard() {
         if (s.local) return;
         const p = pathOfSurvey(s);
         if (p) row.querySelector('.st-title').append(p);
-        if (curText(s.cur)) row.querySelector('.st-sub').before(curLine(s.cur));
         const ki = kiBadge(s, drawFiles);
         if (ki) row.querySelector('.st-sub').before(ki);
         if (s.folder) row.querySelector('.st-sub').prepend(icon('people'), ' ' + s.group + ' · ');
@@ -5816,6 +5842,7 @@ async function editor(id) {
   const kiSlot = h('span.ki-slot');
   const drawKi = () => kiSlot.replaceChildren(...[canKi ? kiBadge(ki, drawKi) : null].filter(Boolean));
   drawKi();
+  QuizAI.refreshAccess();
   if (canKi) loadKiLinked();
   // Schwierigkeitsstufen: je Stufe eine eigene Liste (pools); survey.questions ist immer die Liste der offenen Stufe lv
   let pools = null, lv = 0;
@@ -6265,7 +6292,7 @@ async function editor(id) {
       // Minispiele erst beim Öffnen des Reiters bauen und danach wieder entfernen: Ihre bewegten Bilder kosten viel Leistung
       const minis = () => h('div', { 'data-tour': 'add.mini' },
         h('div', { 'data-tour': 'add.mini-open' }, h('div.type-sec', 'Spiel noch offen'), MiniDemo.buttons(pick, false, ['random', 'vote'])),
-        h('div.type-sec', 'Einzeln oder im Team'), MiniDemo.buttons(pick, false, MiniDemo.keys(true)),
+        h('div.type-sec', 'Einzeln oder im Team'), MiniDemo.buttons(k => k === 'sprint' ? sprintMode(pick) : pick(k), false, MiniDemo.keys(true)),
         h('div.type-sec', 'Team gegen Team'), MiniDemo.buttons(pick, false, MiniDemo.keys().filter(ArcadeRules.isTeam)),
         h('div.type-sec', '👑 Mit Spielleitung'), MiniDemo.buttons(pick, false, MiniDemo.keys().filter(ArcadeRules.isLeader)),
         h('div.type-sec', 'Weitere Live-Minispiele'), MiniDemo.buttons(pick, false, MiniDemo.keys().filter((k) => Object.hasOwn(ArcadeRules.games, k) && !ArcadeRules.isLive(k))));
@@ -8467,6 +8494,10 @@ async function editor(id) {
     const own = !pupil && !access.shared && !onDevice(); // lokale Organisation: Teilen geht nur als Datei
     const join = pupil ? null : sessionJoinItem(btn, flush), free = canKi ? kiItem(ki, drawKi) : null;
     return [
+      !QuizAI.hasAccess() || (pupil && !window.LocalWork) || survey.folder || access.shared ? null : { ic: icon('plug'), label: 'KI-Chat', hint: 'Entwürfe prüfen und übernehmen', tone:'ai', fn: () => QuizAI.open({
+        append: appendItems, read: () => Q(), selected: () => sel, index: sel,
+        replace: item => { commit(); Q()[sel] = { ...blankQuestion(item.type), ...item, id: Q()[sel].id }; changed(); drawAll(); }
+      }) },
       pupil ? null : { ic: icon('sparkle'), label: 'Mit KI ergänzen', hint: 'Folien oder Fragen entwerfen', tone: 'ai', tour: 'ed.ai', fn: () => aiDialog({ mode: 'append', slides: hasSlides(), onItems: appendItems, cur: survey.curriculum }) },
       pupil || window.LocalWork ? null : { ic: icon('book'), label: 'Fach und Kompetenzen', hint: curText(survey.curriculum) || 'Für Filter und Diagnose', tone: 'blue', tour: 'ed.cur', fn: () => curDialog({ title: plain(survey.title), cur: survey.curriculum, save: (c) => { survey.curriculum = c; Curriculum.link(c, fullQ()); drawInspector(); changed({ list: false }); } }) },
       own ? { ic: icon('share-2'), label: 'Teilen', hint: 'Gemeinsam bearbeiten oder Kopie', tone: 'blue', tour: 'ed.share', fn: async () => { await flush(); shareDialog({ ...survey, questions: fullQ() }); } } : null,
@@ -8959,17 +8990,29 @@ const AI_CHATS = [
   { key: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/', app: /chatgpt|openai/i },
   { key: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', app: /gemini(?!.*cli)/i },
 ];
+/** Übergabe ohne Auftragsdaten in der URL. Der externe Chat entscheidet über das Absenden. */
+function openAiChat(chat, read, close) {
+  return h('a.btn.primary', { href:chat.url, target:'_blank', rel:'noopener noreferrer', onclick: e => {
+    const text = read();
+    if (!text) { e.preventDefault(); return; }
+    if (!navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(text).then(close, () => toast('Kopieren nicht möglich – bitte markieren und kopieren.', 'error'));
+  } }, 'Auftrag kopieren', ' · ', chat.name, icon('arrow-up-right'));
+}
 /** Hinweis in „Mit KI erstellen“: Ist eine KI verbunden, geht es direkt in ihrem Chat (leer, wenn keine verbunden ist) */
 function linkedHint(close, cur = null) {
   if (!canConnectAI() || !kiLinked) return [];
   const chats = AI_CHATS.filter((c) => kiApps.some((a) => c.app.test(a)));
+  const instruction = curAsk(cur, lastDir);
+  const prompt = ask => chatExample(ask, instruction).slice(1,-1);
+  const example = chatExample(chats.length === 1 ? AIS[chats[0].key].ask : '', instruction);
   return [h('div.ai-step.ai-linked', { 'data-tour': 'ai.linked' },
     h('h3', icon('plug'), 'Deine KI ist verbunden'),
-    h('p', 'Wechsle in den Chat deiner KI und erstelle die Präsentation direkt dort. Das Ergebnis landet automatisch in deiner Übersicht, ganz ohne Kopieren.'),
-    h('p', h('b', 'Schreibe zum Beispiel: '), chatExample(chats.length === 1 ? AIS[chats[0].key].ask : '', curAsk(cur))),
-    chats.length ? h('div.ai-open', chats.map((c) => h('a.btn.primary', { href: c.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(close) }, `Zum Chat mit ${c.name}`, icon('arrow-up-right'))))
-      : h('p.muted', `Verbunden: ${kiApps.join(', ')}`),
-    h('p.muted', 'Kann deine KI in QuizE nichts anlegen, geht es unten mit Kopieren und Einfügen.'))];
+    h('p', instruction ? 'Füge den Auftrag in deinen KI-Chat ein. Die KI prüft den Ordner und meldet dir den Ablageort.' : 'Wechsle in den Chat deiner KI und erstelle die Präsentation direkt dort. Das Ergebnis landet automatisch in deiner Übersicht, ganz ohne Kopieren.'),
+    h('p', h('b', 'Schreibe zum Beispiel: '), example),
+    instruction ? h('div.ai-open', copyButton(() => example.slice(1,-1),'Auftrag kopieren')) : null,
+    chats.length ? h('div.ai-open', chats.map((c) => instruction ? openAiChat(c, () => prompt(AIS[c.key].ask), close) : h('a.btn.primary', { href: c.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => setTimeout(close) }, `Zum Chat mit ${c.name}`, icon('arrow-up-right'))))
+      : h('p.muted', `Verbunden: ${kiApps.join(', ')}`))];
 }
 async function connectDialog() {
   const hint = 'Für „KI verbinden“ bitte an einer erreichbaren Plattform anmelden.';
@@ -8985,9 +9028,33 @@ async function connectDialog() {
     const copy = copyButton(() => urlInput.value);
     copy.classList.add('primary');
     const howTo = h('div.ai-step', { 'data-tour': 'con.how' });
+    const tutorial = h('div.ai-tutorial');
+    function showTutorial() {
+      if (tutorial.dataset.ai === ai) return;
+      tutorial.dataset.ai = ai;
+      tutorial.querySelector('video')?.pause();
+      tutorial.replaceChildren();
+      tutorial.hidden = !['chatgpt', 'claude', 'gemini'].includes(ai);
+      if (tutorial.hidden) return;
+      const path = '/tutorials/ki/' + ai;
+      const title = 'QuizE mit ' + AIS[ai].name + ' verbinden';
+      const player = h('video', { controls: true, playsinline: true, preload: 'none',
+        src: path + '.mp4', poster: path + '.jpg', 'aria-label': title, hidden: true });
+      const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick() {
+        player.hidden = !player.hidden;
+        toggle.setAttribute('aria-expanded', String(!player.hidden));
+        toggle.textContent = player.hidden ? label : 'Video schließen';
+        if (player.hidden) player.pause();
+        else player.play().catch(() => {}); // Wiedergabe auch über die nativen Steuerelemente
+      } });
+      const label = '▶ ' + AIS[ai].name + ' einrichten · 1:11 Min. · ohne Ton';
+      toggle.textContent = label;
+      tutorial.append(toggle, player);
+    }
     const example = h('div.ai-step', { 'data-tour': 'con.example' });
     function draw() {
       const a = AIS[ai];
+      showTutorial();
       const cmd = `gemini mcp add --transport http quize ${urlInput.value}`;
       howTo.replaceChildren(
         h('h3', h('i', '2'), a.title),
@@ -9030,6 +9097,7 @@ async function connectDialog() {
       h('p.muted', `Danach erstellt die KI Präsentationen, Quizze und Abstimmungen direkt in deinem Konto – mit ${{ school: 'Lehrplan-Recherche', uni: 'Recherche in Fachquellen, passend zu Studienphase und Veranstaltung' }[Words.kind] || 'Recherche'}, Skizzen und Formeln. Kein Kopieren mehr.`),
       QZ.https ? null : h('p.ai-err', 'KI-Apps verbinden sich nur über HTTPS. Auf dem Server mit SSL-Zertifikat klappt es.'),
       h('div.ai-pick', { 'data-tour': 'con.pick' }, h('span.muted', 'Deine KI'), seg(Object.entries(AIS).map(([k, a]) => [k, a.name]), ai, (k) => { ai = k; store.set('ms:ai', k); draw(); })),
+      tutorial,
       h('div.ai-steps',
         h('div.ai-step', { 'data-tour': 'con.url' }, h('h3', h('i', '1'), 'Adresse kopieren'), h('div.share-link', urlInput, copy)),
         howTo,
@@ -9043,7 +9111,7 @@ async function connectDialog() {
       h('h3', { style: { margin: '18px 0 8px' } }, 'Verbundene Apps'),
       list,
       h('p.muted', { 'data-tour': 'con.rules', style: { marginTop: '12px' } }, 'Neue Präsentationen legt die KI jederzeit an und kann sie 2 Stunden lang nachbessern. Vorhandene sieht und ändert sie nur, wenn du sie über ⋯ → „Für KI freigeben“ für 2 Stunden freigibst. Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann sie nicht abrufen.'),
-      h('p.adm-hint', '🔒 Datenschutz: An den KI-Anbieter (oft in den USA) gehen dein Chat in der KI-App, freigegebene Präsentationen (ohne Notizen) und die Bilder in der Bilder-Ablage. Dort dürfen keine Namen, Noten oder anderen persönlichen Daten von ‹Schülerinnen und Schülern› stehen. Nutze nur KI-Dienste, die die ‹Schule› zulässt. ', h('a', { href: '/datenschutz#ki', target: '_blank', rel: 'noopener' }, 'Was die KI sieht und darf')),
+      h('p.adm-hint', '🔒 Datenschutz: An den KI-Anbieter (oft in den USA) gehen dein Chat in der KI-App, eigene Ordnerpfade und fachliche Ordnerangaben, freigegebene Präsentationen (ohne Notizen) und die Bilder in der Bilder-Ablage. Dort dürfen keine Namen, Noten oder anderen persönlichen Daten von ‹Schülerinnen und Schülern› stehen. Nutze nur KI-Dienste, die die ‹Schule› zulässt. ', h('a', { href: '/datenschutz#ki', target: '_blank', rel: 'noopener' }, 'Was die KI sieht und darf')),
     ];
   }, { wide: true, tour: 'connect', x: true });
 }
@@ -9173,15 +9241,20 @@ const FAECHER = ['Mathematik', 'Deutsch', 'Englisch', 'Französisch', 'Latein', 
   'Sachunterricht', 'Technik', 'Natur und Technik'];
 const STUDIENFAECHER = ['Architektur', 'Betriebswirtschaftslehre', 'Biologie', 'Chemie', 'Elektrotechnik', 'Erziehungswissenschaft', 'Geographie', 'Germanistik', 'Geschichte', 'Informatik', 'Jura', 'Linguistik', 'Maschinenbau', 'Mathematik', 'Medizin', 'Philosophie', 'Physik', 'Politikwissenschaft', 'Psychologie', 'Soziale Arbeit', 'Soziologie', 'Statistik', 'Volkswirtschaftslehre'];
 let aiMeta = null;
-/** focus: { title, text } – Fehler und Fehlvorstellungen aus dem Fehlerheft, zu denen neue Aufgaben entstehen sollen */
-function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = null } = {}) {
+/** focus: { title, text, known, left, one, small } – Fehlvorstellungen, Kompetenzen und Fehler aus dem Fehlerheft (QuizAIProvider.brief), zu denen neue Aufgaben entstehen sollen */
+function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = null, styleFrom = null } = {}) {
   // Bekannt aus Präsentation, Fehlerheft oder offenem Ordner: Fach, Jahrgang, Land und Kompetenzen
   if (!cur && mode === 'new') cur = Curriculum.merge(curPreset(), dashCache && lastDir ? Curriculum.ofDir(dashCache.dirs, lastDir) : null);
-  const last = { ...store.get('ai-form', {}) }, saved = { ...last };
+  cur = curDefaults(cur);
+  const formKey = aiFormKey();
+  const last = { ...store.get(formKey, {}) }, saved = { ...last };
   if (cur) { if (cur.subject) last.fach = cur.subject; if (cur.grade) last.klasse = cur.grade; if (cur.school) last.schulart = cur.school; if (cur.region || cur.country) { last.staat = cur.country || /*@staat*/'Deutschland'; last.land = cur.region || ''; } }
   const goalPick = (cur?.goals || []).map((g) => ({ ...g, on: true }));
   const f = { art: mode === 'append' ? (slides ? 'presentation' : 'quiz') : focus ? 'quiz' : last.art || 'presentation', niveau: last.niveau || 'mittel' };
   if (Words.kind === 'other') f.niveau = last.niveau || 'auto'; else if (f.niveau === 'auto') f.niveau = 'mittel';
+  const follow = focus?.follow;
+  let direct = null, useErrors = !!focus?.text;
+  if (follow) f.niveau = 'mittel';
   modal((close) => {
     const sel = (label, opts, value) => h('select.input', { 'aria-label': label }, h('option', { value: '' }, label), opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
     // Land wählen: danach richten sich die Regionen, ohne Liste ein freies Feld
@@ -9203,11 +9276,11 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = nu
     const kind = Words.kind, school = kind === 'school', uni = kind === 'uni';
     const phase = sel('Studienphase', [], last.phase);
     const group = h('input.input', { placeholder: uni ? 'Studiengang (optional)' : 'Für wen und wofür? (optional)', 'aria-label': uni ? 'Studiengang' : 'Zielgruppe', maxlength: 120, value: last.zielgruppe || '' });
-    const fach = h('input.input', { placeholder: school ? 'Fach, z. B. Mathematik' : 'Fach, z. B. Statistik', 'aria-label': 'Fach', ...(school || uni ? { list: 'ai-faecher' } : {}), value: last.fach || '' });
+    const fach = h('input.input', { placeholder: school ? 'Fach, z. B. Mathematik' : 'Fach, z. B. Statistik', 'aria-label': 'Fach', list:'ai-faecher', value: subjectHidden(last.fach) ? '' : last.fach || '' });
     const event = sel('Veranstaltung (optional)', [], last.veranstaltung);
     // Sprache des Materials: anfangs die Sprache der Oberfläche
     const lang = h('select.input', { 'aria-label': 'Sprache des Materials' });
-    const faecher = school || uni ? h('datalist#ai-faecher', (school ? FAECHER : STUDIENFAECHER).map((x) => h('option', { value: x }))) : null;
+    const faecher = h('datalist#ai-faecher', (window.LocalWork ? (school ? FAECHER : STUDIENFAECHER) : activeSubjects()).map((x) => h('option', { value: x })));
     const topic = h('input.input', { 'data-tour': 'ai.topic', placeholder: school ? 'Thema, z. B. Satz des Pythagoras' : uni ? 'Thema, z. B. Lineare Regression' : 'Thema, z. B. Erste Hilfe', 'aria-label': 'Thema', autofocus: true, value: focus ? focus.title : goalPick.length === 1 && mode === 'new' ? goalPick[0].text : mode === 'new' && cur?.topic || '' });
     const count = h('select.input', { 'aria-label': 'Anzahl' }, [...(school || uni ? [] : [0]), 6, 8, 10, 12, 15, 20].map((n) => h('option', { value: n, selected: n === (last.anzahl ?? (school || uni ? 12 : 0)) }, n ? `${n} Elemente` : 'Umfang: Automatisch')));
     // Video-Quiz: Link statt Anzahl (die Zahl der Stopps folgt aus dem Video), das Thema ist freiwillig
@@ -9220,115 +9293,218 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = nu
       drawLand(last.land); fill(schulart, m.schularten, last.schulart); fill(phase, m.phasen, last.phase); fill(event, m.veranstaltungen, last.veranstaltung);
       lang.append(...m.sprachen.map((c) => h('option', { value: c, selected: c === (last.sprache || Lang.now) }, `Material: ${Lang.name(c, Lang.now)}`)));
     };
-    if (aiMeta && aiMeta.kind === kind) fillMeta(aiMeta); else api('/api/ai/meta').then((m) => { aiMeta = { ...m, kind }; fillMeta(m); }).catch(() => {});
+    if (aiMeta && aiMeta.kind === kind) fillMeta(aiMeta);
+    else api('/api/ai/meta').then((m) => { aiMeta = { ...m, kind }; fillMeta(m); later(); }).catch(() => {});
 
-    // Niveau: eine Stufe – oder „4 Stufen“ (Grundlegend bis Schwer in einem Quiz, Lehrkraft wählt beim Start); Präsentationen haben keine Schwierigkeit
-    const lvlHint = h('p.muted.ai-lvl-hint', 'Die KI erstellt vier gut abgestufte Fassungen: Grundlegend · Leicht · Mittel · Schwer (Hilfen/Scaffolding erst ab Mittel). Inhalt und Umfang der Aufgaben wachsen mit der Stufe. Beim Starten wählst du, welche Stufe ‹der Kurs› spielt. Die Anzahl gilt je Stufe.');
-    const lvlWrap = h('span');
+    const gradeIds = ['grundlegend', 'leicht', 'mittel', 'schwer'];
+    const multi = () => !follow && ['quiz', 'presentation'].includes(f.art);
+    const lvlHint = h('p.muted.ai-lvl-hint', 'Die Anzahl gilt je Stufe. Beim Start wählst du die gewünschte Fassung.');
+    const lvlSeg = h('div.ai-level-field');
+    const summary = h('summary.input');
+    const boxes = gradeIds.map(id => h('input', { type: 'checkbox', value: id, checked: true }));
+    const selectedLevels = () => gradeIds.filter((_, i) => boxes[i].checked);
+    const levelParams = () => {
+      if (!multi()) return { niveau: f.niveau };
+      const stufen = selectedLevels();
+      return { stufen, niveau: stufen.length > 1 ? 'gestuft' : stufen[0] };
+    };
+    const menu = h('details.ai-level-select', summary,
+      h('div', { role: 'group', 'aria-label': 'Niveau' }, boxes.map((box, i) => h('label', box, LEVEL_LABELS[i]))));
+    const showSelection = () => {
+      const n = selectedLevels().length;
+      summary.textContent = n === 4 ? 'Alle 4 Stufen' : LEVEL_LABELS.filter((_, i) => boxes[i].checked).join(', ');
+      boxes.forEach(box => { box.disabled = n === 1 && box.checked; });
+      lvlHint.hidden = !multi() || n < 2;
+    };
+    boxes.forEach(box => box.addEventListener('change', () => { showSelection(); later(); }));
     const drawLvl = () => {
       video.hidden = videoHint.hidden = f.art !== 'video'; count.hidden = f.art === 'video';
-      if (['survey', 'slides', 'video'].includes(f.art) && f.niveau === 'gestuft') f.niveau = school || uni ? 'mittel' : 'auto';
-      lvlWrap.replaceChildren(seg([...(school || uni ? [] : [['auto', 'Automatisch']]), ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer'], ...(['survey', 'slides', 'video'].includes(f.art) ? [] : [['gestuft', '4 Stufen']])], f.niveau, (v) => { f.niveau = v; drawLvl(); later(); }));
-      lvlHint.hidden = f.niveau !== 'gestuft';
+      if (f.niveau === 'gestuft') f.niveau = school || uni ? 'mittel' : 'auto';
+      if (multi()) lvlSeg.replaceChildren(menu);
+      else {
+        const single = h('select.input', { 'aria-label': 'Niveau' },
+          school || uni ? null : h('option', { value: 'auto' }, 'Automatisch'),
+          gradeIds.map((id, i) => h('option', { value: id }, LEVEL_LABELS[i])));
+        single.value = f.niveau;
+        single.addEventListener('change', () => { f.niveau = single.value; later(); });
+        lvlSeg.replaceChildren(single);
+      }
+      showSelection();
     };
-    const lvlSeg = lvlWrap;
     drawLvl();
-    const params = () => ({ ...(focus ? { diagnose: focus.text } : {}), art: f.art, niveau: f.niveau, ...(school ? { staat: staat.value, land: land.value.trim(), schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), oberthema: oberthema.value.trim(), kompetenzen: goalPick.filter((g) => g.on).map(({ id, text, note }) => ({ id, text, note })), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
+    const focusBox = focus ? h('textarea.input', { rows: 9, maxlength: 5900, 'aria-label': 'Grundlage' }, focus.text || focus.context || '') : null;
+    const variants = follow ? seg([...(focus.text ? [['errors', 'Häufigste Fehler']] : []), ['leicht', 'Leichter'], ['schwer', 'Schwerer'], ['video', 'Video-Quiz']], useErrors ? 'errors' : 'leicht', (v) => {
+      if (useErrors) focus.text = focusBox.value; else focus.context = focusBox.value;
+      useErrors = v === 'errors';
+      focusBox.value = (useErrors ? focus.text : focus.context) || '';
+      f.art = v === 'video' ? 'video' : 'quiz';
+      f.niveau = ['leicht','schwer'].includes(v) ? v : 'mittel';
+      drawLvl(); later();
+      if (v === 'video') video.focus();
+    }) : null;
+    if (follow && !useErrors) { f.niveau = 'leicht'; drawLvl(); }
+    const params = () => ({ ...(focus ? { [useErrors ? 'diagnose' : 'kontext']: focusBox.value.trim(), einzeln: !!focus.one } : {}), art: f.art, ...levelParams(), ...(school ? { staat: staat.value, land: land.value.trim(), schulart: schulart.value, klasse: klasse.value } : { ...(uni ? { phase: phase.value, veranstaltung: event.value } : {}), zielgruppe: group.value.trim() }), sprache: lang.value, fach: school || uni ? fach.value.trim() : '', thema: topic.value.trim(), oberthema: oberthema.value.trim(), ordnerkontext: cur?.topic && Curriculum.same(cur.topic, oberthema.value) && (!cur.subject || Curriculum.same(cur.subject, fach.value)) && (!school || !cur.grade || Curriculum.same(cur.grade, klasse.value)) ? { topic:cur.topic, content:cur.content, misconceptions:cur.misconceptions } : undefined, kompetenzen: goalPick.filter((g) => g.on).map(({ id, text, note }) => ({ id, text, note })), ...(f.art === 'video' ? { video: video.value.trim() } : { anzahl: count.value }), hinweise: wishes.value.trim() });
     // Prompt schon beim Ausfüllen holen, damit "Kopieren" sofort klappt (Safari erlaubt das Kopieren nur direkt nach dem Klick)
     let promptText = '', version = 0, rt = null;
     const refresh = () => {
       const v = ++version;
       return api('/api/ai/prompt', { body: params() }).then((r) => { if (v === version) promptText = r.prompt; }).catch(() => {});
     };
-    const later = () => { promptText = ''; clearTimeout(rt); rt = setTimeout(refresh, 250); };
+    const later = () => { version++; promptText = ''; clearTimeout(rt); rt = setTimeout(refresh, 250); };
     for (const el of [oberthema, schulart, klasse, phase, event, group, lang, fach, topic, video, count, wishes]) { el.addEventListener('input', later); el.addEventListener('change', later); }
+    focusBox?.addEventListener('input', later);
     refresh();
 
     const promptBox = h('textarea.input', { readonly: true, hidden: true, rows: 6, 'aria-label': 'Prompt' });
     const formErr = h('div.ai-err');
     const copyBtn = h('button.btn.primary', { 'data-tour': 'ai.copy', type: 'button' }, icon('clipboard-list'), ' Prompt kopieren');
-    copyBtn.addEventListener('click', async () => {
+    /** Pflichtangaben vorhanden? Merkt sich dann die Auswahl fürs nächste Mal */
+    const ready = () => {
       const p = params();
-      const missing = [f.art === 'video' && !videoSource(p.video) && 'gültiger Video-Link', f.art !== 'video' && !p.thema && 'Thema', (school || uni) && !p.fach && 'Fach', school && !p.klasse && 'Jahrgangsstufe', school && !p.land && aiMeta?.regionen?.[p.staat] && land.getAttribute('aria-label'), uni && !p.phase && 'Studienphase'].filter(Boolean);
+      const missing = [f.art === 'video' && !videoSource(p.video) && 'gültiger Video-Link', f.art !== 'video' && !p.thema && 'Thema', !follow && (school || uni) && !p.fach && 'Fach', !follow && school && !p.klasse && 'Jahrgangsstufe', !follow && school && !p.land && aiMeta?.regionen?.[p.staat] && land.getAttribute('aria-label'), !follow && uni && !p.phase && 'Studienphase'].filter(Boolean);
       formErr.textContent = missing.length ? `Bitte noch angeben: ${missing.join(', ')}` : '';
-      if (missing.length) return;
-      store.set('ai-form', { ...saved, art: f.art, niveau: f.niveau, ...(school ? { staat: p.staat, land: p.land, schulart: p.schulart, klasse: p.klasse } : { zielgruppe: p.zielgruppe, ...(uni ? { phase: p.phase, veranstaltung: p.veranstaltung } : {}) }), sprache: p.sprache, fach: p.fach, anzahl: Number(count.value) });
+      if (missing.length) { settings.open = true; return false; }
+      if (!follow) store.set(formKey, { ...saved, art: f.art, niveau: f.niveau, ...(school ? { staat: p.staat, land: p.land, schulart: p.schulart, klasse: p.klasse } : { zielgruppe: p.zielgruppe, ...(uni ? { phase: p.phase, veranstaltung: p.veranstaltung } : {}) }), sprache: p.sprache, fach: p.fach, anzahl: Number(count.value) });
+      return true;
+    };
+    copyBtn.addEventListener('click', async () => {
+      if (!ready()) return;
       if (!promptText) { clearTimeout(rt); await refresh(); }
       promptBox.value = promptText;
       try { await navigator.clipboard.writeText(promptText); copyBtn.replaceChildren(icon('check'), ' Kopiert'); setTimeout(() => { copyBtn.replaceChildren(icon('clipboard-list'), ' Prompt kopieren'); }, 2000); }
       catch { promptBox.hidden = false; promptBox.select(); }
     });
-    const answer = h('textarea.input', { placeholder: 'Antwort der KI hier einfügen …', rows: 6, 'aria-label': 'Antwort der KI' });
-    const info = h('div', { style: { minHeight: '1.3em', fontWeight: 700 } });
-    const hintBox = h('ul.ai-hints');
-    const applyBtn = h('button.btn.primary', { type: 'button', disabled: true }, 'Übernehmen');
-    let parsed = null;
-    const check = () => {
-      parsed = null;
-      hintBox.replaceChildren();
-      if (!answer.value.trim()) { info.textContent = ''; applyBtn.disabled = true; return; }
-      try {
-        parsed = parseAiJson(answer.value);
-        arrangeQuizOptions(parsed.items);
-        const gone = aiSourced(parsed);
-        hintBox.replaceChildren(...[...(gone ? [gone === 1 ? '1 Fehlvorstellung ohne Quelle wurde entfernt.' : `${gone} Fehlvorstellungen ohne Quelle wurden entfernt.`] : []), ...aiQualityHints(parsed.items)].map((t) => h('li', t)));
-        const pics = parsed.items.filter((q) => q && (q.svg || q.imageUrl || q.image)).length;
-        const lvls = new Set(parsed.items.map(levelIdx).filter((x) => x != null));
-        info.textContent = `✓ ${parsed.items.length} Elemente erkannt` + (lvls.size ? ` in ${lvls.size} ${lvls.size === 1 ? 'Stufe' : 'Stufen'}` : '') + (pics ? `, ${pics} mit Bild` : '');
-        info.style.color = 'var(--green)'; applyBtn.disabled = false;
-      } catch (e) { info.textContent = e.message; info.style.color = 'var(--red)'; applyBtn.disabled = true; }
+    // Getrennte Antworten: Auch eine verspätete API-Antwort darf den eingefügten Text nicht ersetzen.
+    function review(number) {
+      const answer = h('textarea.input', { placeholder: 'Antwort der KI hier einfügen …', rows: 6, 'aria-label': 'Antwort der KI' });
+      const info = h('div', { style: { minHeight: '1.3em', fontWeight: 700 } });
+      const preview = h('ol.ai-preview');
+      const rawAnswer = h('details', { open:true }, h('summary', 'Antwort der KI'), answer);
+      const hintBox = h('ul.ai-hints');
+      const applyBtn = h('button.btn.primary', { type: 'button', disabled: true }, 'Übernehmen');
+      let parsed = null;
+      const check = () => {
+        parsed = null;
+        preview.replaceChildren();
+        hintBox.replaceChildren();
+        if (!answer.value.trim()) { info.textContent = ''; applyBtn.disabled = true; return; }
+        try {
+          parsed = parseAiJson(answer.value);
+          aiKnown(parsed, focus?.known);
+          arrangeQuizOptions(parsed.items);
+          const gone = aiSourced(parsed);
+          hintBox.replaceChildren(...[...(gone ? [gone === 1 ? '1 Fehlvorstellung ohne Quelle wurde entfernt.' : `${gone} Fehlvorstellungen ohne Quelle wurden entfernt.`] : []), ...aiQualityHints(parsed.items)].map((t) => h('li', t)));
+          const pics = parsed.items.filter((q) => q && (q.svg || q.imageUrl || q.image)).length;
+          const lvls = new Set(parsed.items.map(levelIdx).filter((x) => x != null));
+          info.textContent = `✓ ${parsed.items.length} Elemente erkannt` + (lvls.size ? ` in ${lvls.size} ${lvls.size === 1 ? 'Stufe' : 'Stufen'}` : '') + (pics ? `, ${pics} mit Bild` : '');
+          preview.replaceChildren(...parsed.items.map(q => h('li',
+            h('b', String(q?.title || q?.type || '')),
+            q?.text ? h('div', String(q.text)) : null,
+            Array.isArray(q?.options) ? q.options.map((x,i) => h('div', (Array.isArray(q.correct) && q.correct.includes(i) ? '✓ ' : '– ') + String(x))) : null)));
+          info.style.color = 'var(--green)'; applyBtn.disabled = false;
+        } catch (e) { info.textContent = e.message; info.style.color = 'var(--red)'; applyBtn.disabled = true; }
+      };
+      answer.addEventListener('input', check);
+      applyBtn.addEventListener('click', async () => {
+        if (!parsed) return;
+        applyBtn.disabled = true;
+        applyBtn.replaceChildren(icon('hourglass'), ' Wird übernommen …');
+        try {
+          // Angaben aus dem Formular gelten vor denen der KI, ihre Kompetenzen behalten unsere Erklärungen
+          const p = params(), ai = parsed.data.curriculum || {}, form = Object.entries({ subject: p.fach, topic: p.oberthema, grade: school ? p.klasse : '', country: p.staat, region: p.land, school: p.schulart }).filter(([, v]) => v);
+          const mine = goalPick.filter((g) => g.on), named = Array.isArray(ai.goals) && ai.goals.length ? ai.goals.map((g) => { const k = mine.find((x) => x.id === g?.id || Curriculum.same(x.text, g?.text ?? g)); return k ? { id: k.id, text: k.text, note: k.note } : g; }) : mine.map(({ id, text, note }) => ({ id, text, note }));
+          const curriculum = { ...ai, ...Object.fromEntries(form), goals: named };
+          if (mode === 'append') { await onItems(parsed.items, parsed.data.misconceptions, curriculum); close(); return; }
+          const body = { ...parsed.data, curriculum };
+          if (styleFrom) Object.assign(body, styleFrom);
+          if (!body.title) body.title = topic.value.trim() || 'KI-Entwurf';
+          const s = await api('/api/surveys', { body: { ...body, dir: lastDir } });
+          close();
+          if (s.warnings && s.warnings.length) imageWarnings(s.warnings);
+          go('#/edit/' + s.id);
+        } catch (e) { info.textContent = e.message; info.style.color = 'var(--red)'; applyBtn.disabled = false; applyBtn.textContent = 'Übernehmen'; }
+      });
+      const el = h('div.ai-step', { 'data-tour': 'ai.answer' }, h('h3', h('i', number), 'Antwort prüfen'),
+        info, preview, rawAnswer, hintBox, applyBtn, h('p.muted', 'Vor dem Einsatz bitte prüfen – auch eine KI macht Fehler.'));
+      return { el, receive(text) { answer.value = text; check(); rawAnswer.open = applyBtn.disabled; } };
+    }
+    const manual = review('3'), generated = review('2');
+    const copyStep = h('div.ai-step', { 'data-tour': 'ai.open' });
+    const settings = h('details.ai-focus', { open: !follow && ((school || uni) && !fach.value || school && !klasse.value) },
+      h('summary', 'Fach, Stufe und weitere Einstellungen'),
+      h('div.ai-grid', { 'data-tour': 'ai.school' }, ...(school ? [staat, landBox, schulart, klasse] : uni ? [phase, event, group] : [group]), school || uni ? fach : null, faecher),
+      oberthema, goalBox, h('div.ai-grid', { 'data-tour': 'ai.level' }, follow ? null : h('div.ai-lvl', h('span.muted', 'Niveau'), lvlSeg), count, lang), lvlHint);
+    // Im Editor und im Fehlerheft fehlt dem externen Chat die Grundlage.
+    const mcp = mode === 'new' && !focus && canConnectAI();
+    const picker = glideSegs(h('div.ai-method')), linked = h('div'), setup = h('div.ai-step');
+    const form = h('div.ai-steps'), result = h('div');
+    const actions = h('div'), fallback = h('div', promptBox);
+    let available = false, chosen = null, active, hasReply = false;
+    const show = (method) => {
+      active = method;
+      const apiMode = method === 'api', copying = method === 'prompt';
+      linked.hidden = method !== 'mcp';
+      setup.hidden = !apiMode || available;
+      form.hidden = !copying && !(apiMode && available);
+      actions.hidden = !apiMode;
+      copyBtn.hidden = copyStep.hidden = !copying;
+      fallback.hidden = !copying;
+      result.replaceChildren(copying ? manual.el : generated.el);
+      result.hidden = !copying && !hasReply;
     };
-    answer.addEventListener('input', check);
-    applyBtn.addEventListener('click', async () => {
-      if (!parsed) return;
-      applyBtn.disabled = true;
-      applyBtn.replaceChildren(icon('hourglass'), ' Wird übernommen …');
-      try {
-        // Angaben aus dem Formular gelten vor denen der KI, ihre Kompetenzen behalten unsere Erklärungen
-        const p = params(), ai = parsed.data.curriculum || {}, form = Object.entries({ subject: p.fach, topic: p.oberthema, grade: school ? p.klasse : '', country: p.staat, region: p.land, school: p.schulart }).filter(([, v]) => v);
-        const mine = goalPick.filter((g) => g.on), named = Array.isArray(ai.goals) && ai.goals.length ? ai.goals.map((g) => { const k = mine.find((x) => x.id === g?.id || Curriculum.same(x.text, g?.text ?? g)); return k ? { id: k.id, text: k.text, note: k.note } : g; }) : mine.map(({ id, text, note }) => ({ id, text, note }));
-        const curriculum = { ...ai, ...Object.fromEntries(form), goals: named };
-        if (mode === 'append') { await onItems(parsed.items, parsed.data.misconceptions, curriculum); close(); return; }
-        const body = { ...parsed.data, curriculum };
-        if (!body.title) body.title = topic.value.trim() || 'KI-Entwurf';
-        const s = await api('/api/surveys', { body: { ...body, dir: lastDir } });
-        close();
-        if (s.warnings && s.warnings.length) imageWarnings(s.warnings);
-        go('#/edit/' + s.id);
-      } catch (e) { info.textContent = e.message; info.style.color = 'var(--red)'; applyBtn.disabled = false; applyBtn.textContent = 'Übernehmen'; }
-    });
-    // Verbundene KI: Hinweis auf den direkten Weg. Aus dem Fehlerheft und im Editor nicht, dort kennt der Chat die Grundlage nicht
-    const linked = h('div'), more = h('p.muted');
-    const drawLinked = () => {
-      linked.replaceChildren(...(mode === 'new' && !focus ? linkedHint(close, cur) : []));
-      more.hidden = kiLinked || !canConnectAI();
-    };
-    more.append('Noch bequemer: ', h('button.linklike', { type: 'button', onclick: () => { close(); connectDialog(); } }, 'QuizE direkt mit deiner KI verbinden'), ' – dann entfällt das Kopieren.');
-    drawLinked();
-    const known = kiApps.join();
-    loadKiLinked().then(() => { if (kiApps.join() !== known) drawLinked(); });
+    function drawMethods() {
+      if (direct) (available ? actions : setup).replaceChildren(direct.el);
+      const methods = [];
+      if (mcp) methods.push(['mcp', 'MCP', kiLinked]);
+      if (direct && (!window.LocalWork || available)) methods.push(['api', 'API', available]);
+      methods.push(['prompt', 'Prompt', true]);
+      methods.sort((a, b) => Number(b[2]) - Number(a[2]));
+      picker.hidden = methods.length === 1;
+      const selected = methods.some(([key]) => key === chosen) ? chosen : methods[0][0];
+      picker.replaceChildren(seg(methods, selected, key => { chosen = key; show(key); }));
+      if (mcp) linked.replaceChildren(...(kiLinked ? linkedHint(close, cur) : [
+        h('div.ai-step', h('button.btn.primary', { type: 'button', onclick: () => { close(); connectDialog(); } }, icon('plug'), ' QuizE mit deiner KI verbinden'))
+      ]));
+      show(selected);
+    }
+    direct = (window.LocalWork ? window.QuizELocalGuide : user?.id && !user.pupil && !user.ephemeral) ? QuizAI.task({ ready, params,
+      prompt: async (body) => (await api('/api/ai/prompt', { body })).prompt,
+      onList: (some) => { available = some; if (direct) drawMethods(); },
+      onText: (text) => {
+        generated.receive(text);
+        hasReply = true;
+        if (active === 'api') { show(active); generated.el.scrollIntoView({ block: 'nearest' }); }
+      } }) : null;
+    drawMethods();
+    if (mcp) loadKiLinked().then(drawMethods);
     return [
-      h('h2', icon('sparkle'), ' Mit KI erstellen'),
-      linked,
-      focus ? h('details.ai-focus', h('summary', 'Grundlage: Fehler und Fehlvorstellungen aus dem Fehlerheft, ohne Namen'), h('pre', focus.text)) : null,
-      h('div.ai-steps',
+      h('h2', icon('sparkle'), follow ? ' Folgequiz erstellen' : ' Mit KI erstellen'),
+      picker, linked, setup,
+      fillStep(form,
+        focus ? h('details.ai-focus', { open: !follow, 'data-tour': 'ai.focus' }, h('summary', follow ? 'Grundlage prüfen und ändern' : 'Grundlage: Fehlvorstellungen, Kompetenzen und Fehler aus dem Fehlerheft, ohne Namen'), focusBox,
+        h('small', focus.small ? 'Du kannst den Text ändern. Bei weniger als zehn Personen gibt QuizE keine Anzahl weiter. Prüfe trotzdem, ob jemand erkennbar ist.' : 'Du kannst den Text ändern. Prüfe, dass keine Namen darin stehen.'),
+        focus.left ? h('small', focus.left === 1 ? '1 Zeile fehlt, weil sie zu lang war oder nach persönlichen Angaben aussah.' : `${focus.left} Zeilen fehlen, weil sie zu lang waren oder nach persönlichen Angaben aussahen.`) : null) : null,
         h('div.ai-step', h('h3', h('i', '1'), 'Was soll entstehen?'),
-          mode === 'append' ? null : tourMark('ai.kind', seg([['presentation', 'Folien + Quiz'], ['slides', 'Nur Folien'], ['quiz', 'Nur Quiz'], ['survey', 'Nur Abstimmung'], ['video', 'Video-Quiz']], f.art, (v) => { f.art = v; drawLvl(); later(); })),
-          h('div.ai-grid', { 'data-tour': 'ai.school' }, ...(school ? [staat, landBox, schulart, klasse] : uni ? [phase, event, group] : [group]), school || uni ? fach : null, faecher),
-          video, topic, oberthema, goalBox,
-          h('div.ai-grid', { 'data-tour': 'ai.level' }, h('div.ai-lvl', h('span.muted', 'Niveau'), lvlSeg), count, lang),
-          lvlHint, videoHint,
-          wishes, formErr, copyBtn, promptBox),
-        h('div.ai-step', { 'data-tour': 'ai.open' }, h('h3', h('i', '2'), 'In deine KI einfügen'),
+          variants,
+          mode === 'append' || follow ? null : tourMark('ai.kind', seg([['presentation', 'Folien + Quiz'], ['slides', 'Nur Folien'], ['quiz', 'Nur Quiz'], ['survey', 'Nur Abstimmung'], ['video', 'Video-Quiz']].filter(([k]) => !focus || ['presentation', 'quiz'].includes(k)), f.art, (v) => { f.art = v; drawLvl(); later(); })),
+          video, videoHint, topic, wishes, settings, formErr, actions, copyBtn, fallback),
+        fillStep(copyStep, h('h3', h('i', '2'), 'In deine KI einfügen'),
           h('p.muted', `Die Websuche muss eingeschaltet sein: Die KI recherchiert zuerst ${school ? 'Lehrplan und typische Fehler' : uni ? 'Fachquellen und typische Fehler' : 'das Thema'} (dauert 1–3 Minuten).`),
           h('p.adm-hint', '🔒 Datenschutz: Keine Namen, Noten, Fotos oder andere persönlichen Daten von ‹Schülerinnen und Schülern› in den Auftrag oder die Wünsche schreiben – der KI-Anbieter (oft in den USA) bekommt alles, was du einfügst. Bitte nur KI-Dienste nutzen, die die ‹Schule› zulässt.'),
           h('div.ai-open',
-            AI_CHATS.map((c) => h('a.btn', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.name + ' ', icon('arrow-up-right')))),
-          more),
-        h('div.ai-step', { 'data-tour': 'ai.answer' }, h('h3', h('i', '3'), 'Antwort einfügen'), answer, info, hintBox, applyBtn,
-          h('p.muted', 'Vor dem Einsatz bitte prüfen – auch eine KI macht Fehler.'))),
+            AI_CHATS.map((c) => h('a.btn', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.name + ' ', icon('arrow-up-right'))))),
+        result),
     ];
-  }, { wide: true, tour: 'ai', x: true });
+  }, { wide: true, tour: 'ai', x: true, firm: !!focus, onClose: () => direct?.stop() });
+}
+const fillStep = (el, ...children) => { el.append(...children.filter(Boolean)); return el; };
+/** Fehlvorstellungen aus dem Fehlerheft wieder im Wortlaut und mit Quelle samt Link, damit das nächste Fehlerheft sie als dieselben erkennt */
+function aiKnown({ data, items }, known) {
+  if (!known?.length) return;
+  const find = (t) => known.find((k) => errKey(k.sent) === errKey(t) || errKey(k.text) === errKey(t));
+  const fix = (x) => { const k = find(x && typeof x === 'object' ? x.text : x); return !k ? x : x && typeof x === 'object' ? { ...x, text: k.text, source: k.source || x.source } : k.text; };
+  if (Array.isArray(data.misconceptions)) data.misconceptions = data.misconceptions.map(fix);
+  for (const q of items) for (const key of ['misconceptions', 'fehlvorstellungen']) if (q?.[key] != null) q[key] = [].concat(q[key]).map(fix);
 }
 
 // ===================================================== Bilder vorbereiten
@@ -9919,7 +10095,23 @@ async function present(code, deck = null) {
   // Ein Knopf pro Sitzung behält seinen Fortschritt auch bei Live-Aktualisierungen.
   let finalPdf;
   const errButton = () => h('button.btn.err-open', { type: 'button', title: 'Häufigste Fehler und mögliche Fehlvorstellungen', onclick: () => errDialog(code, null, P.st?.title) }, icon('clipboard-list'), ' Fehlerheft');
+  async function nextQuiz(st, btn) {
+    btn.disabled = true;
+    try {
+      const result = st.finalResults;
+      const report = !st.errors ? {} : result ? {
+        list:result.errors, slips:result.errorSlips, goals:result.errorGoals, curriculum:result.curriculum,
+      } : await api('/api/sessions/' + code + '/errors?summary=1');
+      if (P.st?.phase !== 'ended') return;
+      const focus = QuizAIProvider.followUp(st, report);
+      aiDialog({ focus, cur: report.curriculum || st.curriculum || {}, styleFrom: { theme:st.theme, design:st.design, pinDefault:st.pinDefault, bgDefault:st.bgDefault, blurDefault:st.blurDefault } });
+    } catch (e) { toast(e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
   function showReport(st, actions) {
+    if (!deck && !st.game && !st.test && st.hasQuiz && st.phase === 'ended' && (window.LocalWork ? window.QuizELocalGuide : user?.id && !user.pupil && !user.ephemeral) && !actions.querySelector('.next-quiz')) {
+      actions.append(h('button.btn.primary.next-quiz', { type:'button', onclick:e => nextQuiz(st,e.currentTarget) }, icon('sparkle'), ' Folgequiz erstellen'));
+    }
     if (!deck && st.errors && st.phase === 'ended' && !actions.querySelector('.err-open')) actions.append(errButton());
     if (deck || st.game || st.test || st.phase !== 'ended') return;
     const thanks = root.querySelector('.ended-screen > div');
@@ -10365,7 +10557,7 @@ async function present(code, deck = null) {
     if (deck && /^[lLqQpPrR]$/.test(k)) return;
     if (deck && k === 'Escape' && !st.taskBig && !drawerKind) return route();
     const mini = miniKey(st, k);
-    if (mini) { e.preventDefault(); return ctl('miniPick', { qid: st.questions[st.index].id, game: mini }); }
+    if (mini) { e.preventDefault(); return pickMini(st, ctl, mini); }
     if (srcKey) return showSources();
     if (st.teamPace && st.world) { if (/^[fF]$/.test(k)) Full.toggle(); return; }
     // 2D-Team-Pace: kein Blättern, keine Ergebnisse/Bestenliste/Folienliste – die Teams gehen selbst weiter
@@ -11302,7 +11494,7 @@ async function remote(code, key) {
     if (P.st?.teamPace || $('.modal-bg') || isTyping(e)) return;
     if (e.target.closest?.('.mg-break') && [' ', 'Enter'].includes(e.key)) return;
     const mini = P.st && miniKey(P.st, e.key);
-    if (mini) { e.preventDefault(); return ctl('miniPick', { qid: P.st.questions[P.st.index].id, game: mini }); }
+    if (mini) { e.preventDefault(); return pickMini(P.st, ctl, mini); }
     if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); nav.next(); }
     else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); nav.prev(); }
   });
@@ -11376,7 +11568,7 @@ async function remote(code, key) {
 
 // ===================================================== Router
 // ===================================================== Konto & Verwaltung
-/** Konto löschen (unter „Mein Konto“): Kann der Server E-Mails senden, gibt ein Code das Löschen frei, sonst reicht die Bestätigung */
+/** Konto löschen (unter „Mein Profil“): Kann der Server E-Mails senden, gibt ein Code das Löschen frei, sonst reicht die Bestätigung */
 function deleteOwnAccount(done) {
   modal(close => {
     const code = h('input.input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, placeholder: '123 456' });
@@ -11513,9 +11705,11 @@ function accountMenu(btn) {
     { ic: icon('qr'), label: 'Sitzung beitreten', hint: 'Mit Code oder QR-Code', tone: 'brand', fn: () => joinSession(btn) },
     ...helpItem(btn),
     ...(window.lessonStore?.refresh() ? [{ ic: icon('refresh-cw'), label: 'Abgleichen', hint: 'Mit dem Server', tone: 'teal', fn: lessonStore.refresh() }] : []),
-    { ic: icon('person'), label: 'Mein Konto', hint: 'Profil, Passwort und Geräte', tone: 'blue', fn: accountDialog },
+    { ic: icon('person'), label: 'Mein Profil', hint: 'Profil, Passwort und Geräte', tone: 'blue', fn: () => go('#/profil') },
+    ...(!user.pupil && !window.LocalWork && user.orgs?.some(o => o.courses) ? [{ ic: icon('groups'), label: 'Meine Kurse', hint: 'Anfragen und Mitglieder', tone: 'teal', fn: () => go('#/courses') }] : []),
+    ...(!user.pupil && !window.LocalWork ? [{ ic: icon('book'), label: 'Fächer', hint: 'Fächer aktivieren oder eigene hinzufügen', tone: 'teal', fn: () => subjectsDialog() }] : []),
     ...langItem(btn),
-    ...(canConnectAI() ? [{ ic: icon('plug'), label: 'KI verbinden', hint: 'Claude, ChatGPT, Gemini oder andere', tone: 'ai', fn: connectDialog }] : []),
+    ...(!user.pupil ? [{ ic: icon('plug'), label: 'KI verbinden', hint: 'Eigene KI, Organisation oder externer Chat', tone: 'ai', fn: () => QuizAI.open() }] : []),
     themeSwitch(),
     barSwitch(),
     ...(user.admin ? [{ ic: icon('settings'), label: 'Verwaltung', hint: 'Konten, Server und Sicherheit', tone: 'pink', fn: () => go('#/admin') }] : []),
@@ -11650,177 +11844,214 @@ function reportDialog() {
   }, { tour: 'report', small: true, onClose: () => { reportOpen = false; setTimeout(() => Splash.then(reportDialog), 300); } });
 }
 /** Eigenes Profil (Vor-/Nachname, E-Mail), Passwort und gemerkte Geräte */
-function accountDialog() {
-  modal((close) => {
-    // Profil: Namen jederzeit, E-Mail nur mit Passwort
-    const perr = h('div.error-msg', { role: 'alert' });
-    const pf = (label, name, attrs) => h('label.field', h('span', label), h('input', { name, ...attrs }));
-    const pwBox = h('div', { hidden: true }, pf('Passwort (zum Ändern der E-Mail)', 'current', { type: 'password', autocomplete: 'current-password' }));
-    // So erscheint man selbst in 2D-Sitzungen: kompakt in einer Zeile, Figur und Farbe klappen beim Klick auf das Bild auf
-    const lookBtn = h('button.look-btn', { type: 'button', title: 'Avatar und Farbe wählen', 'aria-label': 'Avatar und Farbe wählen', 'aria-expanded': 'false', 'aria-controls': 'look-pick', onclick: () => {
-      const open = look.el.hidden; look.el.hidden = !open; lookBtn.setAttribute('aria-expanded', String(open));
-    } });
-    const look = avatarChooser(isEmojiAva(user.play?.avatar) ? user.play.avatar : nameAvatar(user.name), null, true, (a) => lookBtn.replaceChildren(avatarPic(a, '.avatar'), h('i', { 'aria-hidden': 'true' }, icon('edit'))));
-    Object.assign(look.el, { id: 'look-pick', hidden: true });
-    const look0 = JSON.stringify(look.value);
-    const profile = h('form.profile-form', { novalidate: true },
-      h('div.look', { 'data-tour': 'acc.look' },
-        h('div.look-row', lookBtn, pf('Spitzname (freiwillig)', 'nick', { value: user.play?.nick || '', autocomplete: 'off', maxlength: 20, placeholder: 'Für deine Teilnahme an 2D-Sitzungen' })),
-        look.el),
-      h('div.name-row',
-        pf('Vorname', 'firstName', { value: firstName(user), autocomplete: 'given-name', required: true, maxlength: 40 }),
-        pf('Nachname', 'lastName', { value: user.lastName != null ? user.lastName : String(user.name || '').trim().split(/\s+/).slice(1).join(' '), autocomplete: 'family-name', required: true, maxlength: 40 })),
-      pf('E-Mail', 'email', { type: 'email', value: user.email, autocomplete: 'email', required: true, maxlength: 120 }),
-      pwBox, perr,
-      h('div.row-between', { style: { justifyContent: 'flex-end' } }, h('button.btn.primary', { type: 'submit' }, 'Profil speichern')));
-    profile.email.addEventListener('input', () => { pwBox.hidden = profile.email.value.trim().toLowerCase() === user.email; });
-    profile.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(profile));
-      d.firstName = d.firstName.trim(); d.lastName = d.lastName.trim(); d.email = d.email.trim();
-      if (JSON.stringify(look.value) !== look0) d.avatar = look.value; // unverändert: weiter die Figur aus dem Namen
-      if (!d.firstName || !d.lastName) { perr.textContent = 'Bitte Vor- und Nachnamen angeben.'; return; }
-      const btn = profile.querySelector('button[type=submit]');
-      btn.disabled = true;
-      try {
-        const r = await api('/api/me', { method: 'PUT', body: d });
-        Object.assign(user, r);
-        perr.textContent = '';
-        pwBox.hidden = true; profile.current.value = '';
-        headName.textContent = `${user.name} · ${user.email}${user.admin ? ' · Admin' : ''}`;
-        document.querySelector('.t-top .acct-btn .avatar')?.replaceWith(avatar(user.name, user.play?.avatar));
-        toast('Profil gespeichert.', 'ok');
-        if (!location.hash || location.hash === '#/') dashboard(); // Begrüßung und Kopfzeile aktualisieren
-      } catch (er) { perr.textContent = er.message; }
-      btn.disabled = false;
-    });
-    const headName = h('p.muted', `${user.name} · ${user.email}${user.admin ? ' · Admin' : ''}`);
-    const err = h('div.error-msg', { role: 'alert' });
-    const f = (label, name, ac) => h('label.field', h('span', label), h('input', { name, type: 'password', autocomplete: ac, required: true }));
-    const form = h('form', { novalidate: true },
-      f('Bisheriges Passwort', 'current', 'current-password'),
-      f('Neues Passwort (mind. 8 Zeichen)', 'password', 'new-password'),
-      f('Neues Passwort wiederholen', 'repeat', 'new-password'),
-      err,
-      h('div.row-between', { style: { justifyContent: 'flex-end' } },
-        h('button.btn.primary', { type: 'submit' }, 'Passwort ändern')));
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(form));
-      if (d.password.length < 8) { err.textContent = 'Das neue Passwort muss mindestens 8 Zeichen haben.'; return; }
-      if (d.password !== d.repeat) { err.textContent = 'Die beiden neuen Passwörter sind verschieden.'; return; }
-      try {
-        await api('/api/password', { body: { current: d.current, password: d.password } });
-        close();
-        toast('Passwort geändert. Andere Geräte und KI-Verbindungen sind jetzt abgemeldet.', 'ok');
-      } catch (er) { err.textContent = er.message; }
-    });
-    // gemerkte Geräte (365 Tage angemeldet, ohne E-Mail-Code)
-    const devBox = h('div.dev-list', h('div.spinner'));
-    const ago = (t) => (t ? relTime(t) : '–');
-    async function loadDevices() {
-      let r;
-      try { r = await api('/api/devices'); } catch (er) { devBox.replaceChildren(h('p.error-msg', er.message)); return; }
-      devBox.replaceChildren(
-        h('p.muted.dev-hint', r.app ? 'Auf neuen Geräten fragt QuizE nach Passwort und einem Code aus deiner Authenticator-App. Gemerkte Geräte bleiben 365 Tage angemeldet.'
-          : r.code ? 'Auf neuen Geräten fragt QuizE nach Passwort und einem Code per E-Mail. Gemerkte Geräte bleiben 365 Tage angemeldet.'
-          : 'Gemerkte Geräte bleiben 365 Tage angemeldet. Ist der E-Mail-Versand eingerichtet, brauchen neue Geräte zusätzlich einen Code per E-Mail.'),
-        r.devices.length ? h('ul.dev-items', ...r.devices.map((d) => h('li.dev-item' + (d.current ? '.cur' : ''),
-          h('span.dev-ic', /iPhone|Handy/.test(d.label) ? icon('phone') : /iPad|Tablet/.test(d.label) ? icon('tablet') : icon('laptop')),
-          h('div.dev-txt',
-            h('b', d.label, d.current ? h('span.dev-badge', 'dieses Gerät') : null, d.out ? h('span.dev-badge.off', 'abgemeldet') : null),
-            h('small', `gemerkt ${dayDE(d.createdAt)} · zuletzt ${ago(d.lastUsedAt)} · bis ${dayDE(d.expiresAt)}`)),
-          h('button.btn.small', { type: 'button', title: d.current ? 'Dieses Gerät vergessen (du bleibst bis zum Schließen des Browsers angemeldet)' : 'Gerät abmelden und vergessen',
-            onclick: async () => { try { await api('/api/devices/' + d.id, { method: 'DELETE' }); toast(d.current ? 'Dieses Gerät wird nicht mehr gemerkt.' : 'Gerät abgemeldet.', 'ok'); loadDevices(); } catch (er) { toast(er.message, 'error'); } } },
-          d.current ? 'Vergessen' : 'Abmelden'))))
-          : h('p.muted', 'Keine gemerkten Geräte.'),
-        h('button.btn.block', { type: 'button', style: { marginTop: '10px' },
-          onclick: async () => { try { await api('/api/devices/logout-others', { body: {} }); toast('Alle anderen Geräte sind abgemeldet.', 'ok'); loadDevices(); } catch (er) { toast(er.message, 'error'); } } },
-        icon('log-out'), ' Überall sonst abmelden'),
-      );
-    }
-    loadDevices();
-    // zweite E-Mail-Adresse (Notfall, für Admins Pflicht)
-    const recBox = h('div.rec-box');
-    function drawRec() {
-      recBox.replaceChildren(
-        user.recoveryEmail
-          ? h('p.rec-cur', h('b', user.recoveryEmail), h('span.dev-badge' + (user.recoveryOk ? '' : '.off'), user.recoveryOk ? 'bestätigt' : 'noch nicht bestätigt'))
-          : h('p' + (user.admin ? '.error-msg' : '.muted'), user.admin ? [icon('warning'), ' Fehlt – für Admins Pflicht.'] : 'Noch keine eingetragen.'),
-        h('p.muted.dev-hint', 'Über diese Adresse kannst du dein Passwort zurücksetzen, falls deine Anmelde-E-Mail nicht mehr erreichbar ist.'),
-        h('div.adm-acts',
-          h('button.btn', { type: 'button', onclick: () => recoveryDialog({ onDone: () => { drawRec(); show(cur); } }) }, user.recoveryEmail ? (user.recoveryOk ? 'Ändern' : 'Bestätigen oder ändern') : 'Eintragen'),
-          !user.admin && user.recoveryEmail ? h('button.btn.ghost', { type: 'button', onclick: async () => {
-            try { Object.assign(user, await api('/api/me/recovery', { method: 'DELETE' })); drawRec(); toast('Zweite E-Mail-Adresse entfernt.'); } catch (er) { toast(er.message, 'error'); }
-          } }, 'Entfernen') : null));
-    }
-    drawRec();
-    // Anmeldecode (zweiter Faktor): E-Mail-Code oder Authenticator-App
-    const tfaBox = h('div.tfa-box', h('div.spinner'));
-    async function loadTfa() {
-      let r;
-      try { r = await api('/api/me/2fa'); } catch (er) { tfaBox.replaceChildren(h('p.error-msg', er.message)); return; }
-      drawTfa(r);
-    }
-    function drawTfa(r) {
-      const opt = (on, ic, title, text) => h('div.tfa-opt' + (on ? '.on' : ''), h('span.tfa-ic', icon(ic)),
-        h('div', h('b', title, on ? h('span.dev-badge', 'aktiv') : null), h('small', text)));
-      tfaBox.replaceChildren(
-        h('p.muted.dev-hint', 'Auf neuen Geräten fragt QuizE zusätzlich zum Passwort nach einem Code. Gemerkte Geräte brauchen keinen.'),
-        opt(!r.app && r.mail, 'mail', 'Code per E-Mail', r.mail ? 'Bei jeder Anmeldung auf einem neuen Gerät kommt ein Code an deine Anmelde-E-Mail.'
-          : '‹An deiner Schule› ist der E-Mail-Versand noch nicht eingerichtet – ohne Authenticator-App reicht im Moment das Passwort.'),
-        opt(r.app, 'phone', 'Authenticator-App', r.app
-          ? `Eingerichtet ${dayDE(r.since)} · noch ${r.backupLeft} von 8 Notfall-Codes übrig.`
-          : 'Den Code zeigt eine App auf deinem Handy, z. B. Google Authenticator, Microsoft Authenticator oder 2FAS. Klappt auch ohne E-Mail.'),
-        r.app && r.backupLeft <= 2 ? h('p.error-msg', icon('warning'), r.backupLeft ? ` Nur noch ${r.backupLeft} Notfall-Codes – erzeuge neue.` : ' Keine Notfall-Codes mehr – erzeuge neue.') : null,
-        h('div.adm-acts',
-          r.app ? [
-            h('button.btn', { type: 'button', onclick: () => totpDialog({ mode: 'backup', onDone: drawTfa }) }, icon('key-round'), ' Neue Notfall-Codes'),
-            h('button.btn.ghost', { type: 'button', onclick: () => totpDialog({ mode: 'off', mail: r.mail, onDone: drawTfa }) }, r.mail ? 'Zurück zum E-Mail-Code' : 'Authenticator-App abschalten'),
-          ] : h('button.btn.primary', { type: 'button', onclick: () => totpDialog({ mode: 'setup', onDone: drawTfa }) }, icon('phone'), ' Authenticator-App einrichten')));
-    }
-    loadTfa();
-    // Tabs (wie in der Verwaltung): Profil · Passwort · Anmeldecode · Passkeys · Zweite E-Mail · Geräte – der Dialog bleibt kurz
-    const panes = {
-      profil: h('div.acc-pane', h('div', { 'data-tour': 'acc.p1' }, profile),
-        h('div.acc-delete', { 'data-tour': 'acc.del' }, h('small.muted', 'Entfernt dein Konto mit allen Präsentationen und Ergebnissen.'),
-          h('button.btn.small.danger', { type: 'button', onclick: () => deleteOwnAccount(close) }, icon('trash'), ' Mein Konto löschen'))),
-      passwort: h('div.acc-pane', { 'data-tour': 'acc.p2' }, form),
-      code: h('div.acc-pane', { 'data-tour': 'acc.p5' }, tfaBox),
-      passkeys: h('div.acc-pane', { 'data-tour': 'acc.p6' }, Passkey.pane()),
-      notfall: h('div.acc-pane', { 'data-tour': 'acc.p3' }, recBox),
-      geraete: h('div.acc-pane', { 'data-tour': 'acc.p4' }, devBox),
-    };
-    const tabs = [['profil', 'person', 'Profil', 'acc.t1'], ['passwort', 'key-round', 'Passwort', 'acc.t2'], ['code', 'lock-keyhole', 'Anmeldecode', 'acc.t5'], ['passkeys', 'fingerprint', 'Passkeys', 'acc.t6'], ['notfall', 'life-buoy', 'Zweite E-Mail', 'acc.t3'], ['geraete', 'laptop', 'Geräte', 'acc.t4']];
-    const tabBar = h('div.adm-tabs.acc-tabs', { role: 'tablist', 'aria-label': 'Bereiche von Mein Konto' });
-    let cur = 'profil';
-    function show(k) {
-      cur = k;
-      for (const [key, el] of Object.entries(panes)) el.hidden = key !== k;
-      tabBar.replaceChildren(...tabs.map(([key, ic, label, tour]) => h('button' + (key === k ? '.on' : ''), {
-        type: 'button', role: 'tab', 'data-tour': tour, 'aria-selected': String(key === k), tabindex: key === k ? '0' : '-1', onclick: () => show(key),
-      }, h('span.adm-ic', { 'aria-hidden': 'true' }, icon(ic)), h('span', label),
-      // Admins ohne bestätigte zweite E-Mail: Hinweis am Tab
-      key === 'notfall' && user.admin && !user.recoveryOk ? h('span.adm-dot.off', { title: 'Zweite E-Mail-Adresse fehlt oder ist nicht bestätigt' }) : null)));
-    }
-    tabBar.addEventListener('keydown', (e) => {
-      const i = tabs.findIndex(([k]) => k === cur);
-      const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (j == null) return;
-      e.preventDefault();
-      show(tabs[(j + tabs.length) % tabs.length][0]);
-      tabBar.querySelector('.on').focus();
-    });
-    show('profil');
-    return [
-      h('div.acc-head',
-        h('div', h('h2', icon('person'), ' Mein Konto'), headName),
-        tourBtn('account'),
-        h('button.btn.icon.ghost.sd-x', { type: 'button', onclick: close, 'aria-label': 'Mein Konto schließen', title: 'Schließen (Esc)' }, icon('close'))),
-      tabBar,
-      ...Object.values(panes),
-    ];
+function workOrgPicker() {
+  if (!(user?.orgs?.length > 1)) return null;
+  const select = h('select.input', { name: 'workOrg' },
+    h('option', { value: '', disabled: true, selected: !user.workOrgId }, 'Organisation wählen'),
+    user.orgs.map((o) => h('option', { value: o.id, selected: o.id === user.workOrgId }, o.name)));
+  const save = h('button.btn.primary', { type: 'button', disabled: true, onclick: async () => {
+    save.disabled = select.disabled = true;
+    try {
+      await api('/api/me/work-org', { method: 'PUT', body: { id: select.value } });
+      user = await api('/api/me');
+      aiMeta = null;
+      toast('Gespeichert.', 'ok');
+      if (!location.hash || location.hash === '#/') dashboard();
+    } catch (e) { toast(e.message, 'error'); }
+    finally { select.disabled = false; save.disabled = !select.value || select.value === user.workOrgId; }
+  } }, 'Speichern');
+  select.onchange = () => { save.disabled = !select.value || select.value === user.workOrgId; };
+  return h('div.org-pane', h('label.field', h('span', 'Meine Standardorganisation'), select,
+    h('small.muted', 'Diese Organisation bestimmt deine Vorgaben für Unterricht, Bezeichnungen und Sprache.')), save);
+}
+
+function accountView(section) {
+  // Profil: Namen jederzeit, E-Mail nur mit Passwort
+  const perr = h('div.error-msg', { role: 'alert' });
+  const pf = (label, name, attrs) => h('label.field', h('span', label), h('input', { name, ...attrs }));
+  const pwBox = h('div', { hidden: true }, pf('Passwort (zum Ändern der E-Mail)', 'current', { type: 'password', autocomplete: 'current-password' }));
+  // So erscheint man selbst in 2D-Sitzungen: kompakt in einer Zeile, Figur und Farbe klappen beim Klick auf das Bild auf
+  const lookBtn = h('button.look-btn', { type: 'button', title: 'Avatar und Farbe wählen', 'aria-label': 'Avatar und Farbe wählen', 'aria-expanded': 'false', 'aria-controls': 'look-pick', onclick: () => {
+    const open = look.el.hidden; look.el.hidden = !open; lookBtn.setAttribute('aria-expanded', String(open));
+  } });
+  const look = avatarChooser(isEmojiAva(user.play?.avatar) ? user.play.avatar : nameAvatar(user.name), null, true, (a) => lookBtn.replaceChildren(avatarPic(a, '.avatar'), h('i', { 'aria-hidden': 'true' }, icon('edit'))));
+  Object.assign(look.el, { id: 'look-pick', hidden: true });
+  let look0 = JSON.stringify(look.value);
+  const profile = h('form.profile-form', { novalidate: true },
+    h('div.look', { 'data-tour': 'acc.look' },
+      h('div.look-row', lookBtn, pf('Spitzname (freiwillig)', 'nick', { value: user.play?.nick || '', autocomplete: 'off', maxlength: 20, placeholder: 'Für deine Teilnahme an 2D-Sitzungen' })),
+      look.el),
+    h('div.name-row',
+      pf('Vorname', 'firstName', { value: firstName(user), autocomplete: 'given-name', required: true, maxlength: 40 }),
+      pf('Nachname', 'lastName', { value: user.lastName != null ? user.lastName : String(user.name || '').trim().split(/\s+/).slice(1).join(' '), autocomplete: 'family-name', required: true, maxlength: 40 })),
+    pf('E-Mail', 'email', { type: 'email', value: user.email, autocomplete: 'email', required: true, maxlength: 120 }),
+    pwBox, perr,
+    h('div.row-between', { style: { justifyContent: 'flex-end' } }, h('button.btn.primary', { type: 'submit' }, 'Profil speichern')));
+  profile.email.addEventListener('input', () => { pwBox.hidden = profile.email.value.trim().toLowerCase() === user.email; });
+  profile.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(profile));
+    d.firstName = d.firstName.trim(); d.lastName = d.lastName.trim(); d.email = d.email.trim();
+    if (JSON.stringify(look.value) !== look0) d.avatar = look.value; // unverändert: weiter die Figur aus dem Namen
+    if (!d.firstName || !d.lastName) { perr.textContent = 'Bitte Vor- und Nachnamen angeben.'; return; }
+    const btn = profile.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const r = await api('/api/me', { method: 'PUT', body: d });
+      Object.assign(user, r);
+      if (d.avatar) look0 = JSON.stringify(d.avatar);
+      perr.textContent = '';
+      pwBox.hidden = true; profile.current.value = '';
+      headName.textContent = `${user.name} · ${user.email}${user.admin ? ' · Admin' : ''}`;
+      top.querySelector('.acct-btn .avatar')?.replaceWith(avatar(user.name, user.play?.avatar));
+      toast('Profil gespeichert.', 'ok');
+      top.querySelector('.acct-btn .hide-sm').textContent = firstName(user) || 'Konto';
+    } catch (er) { perr.textContent = er.message; }
+    btn.disabled = false;
   });
+  const headName = h('p.muted', `${user.name} · ${user.email}${user.admin ? ' · Admin' : ''}`);
+  const err = h('div.error-msg', { role: 'alert' });
+  const f = (label, name, ac) => h('label.field', h('span', label), h('input', { name, type: 'password', autocomplete: ac, required: true }));
+  const form = h('form', { novalidate: true },
+    f('Bisheriges Passwort', 'current', 'current-password'),
+    f('Neues Passwort (mind. 8 Zeichen)', 'password', 'new-password'),
+    f('Neues Passwort wiederholen', 'repeat', 'new-password'),
+    err,
+    h('div.row-between', { style: { justifyContent: 'flex-end' } },
+      h('button.btn.primary', { type: 'submit' }, 'Passwort ändern')));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form));
+    if (d.password.length < 8) { err.textContent = 'Das neue Passwort muss mindestens 8 Zeichen haben.'; return; }
+    if (d.password !== d.repeat) { err.textContent = 'Die beiden neuen Passwörter sind verschieden.'; return; }
+    try {
+      await api('/api/password', { body: { current: d.current, password: d.password } });
+      form.reset(); err.textContent = '';
+      loadDevices();
+      toast('Passwort geändert. Andere Geräte und KI-Verbindungen sind jetzt abgemeldet.', 'ok');
+    } catch (er) { err.textContent = er.message; }
+  });
+  // gemerkte Geräte (365 Tage angemeldet, ohne E-Mail-Code)
+  const devBox = h('div.dev-list', h('div.spinner'));
+  const ago = (t) => (t ? relTime(t) : '–');
+  async function loadDevices() {
+    let r;
+    try { r = await api('/api/devices'); } catch (er) { devBox.replaceChildren(h('p.error-msg', er.message)); return; }
+    devBox.replaceChildren(
+      h('p.muted.dev-hint', r.app ? 'Auf neuen Geräten fragt QuizE nach Passwort und einem Code aus deiner Authenticator-App. Gemerkte Geräte bleiben 365 Tage angemeldet.'
+        : r.code ? 'Auf neuen Geräten fragt QuizE nach Passwort und einem Code per E-Mail. Gemerkte Geräte bleiben 365 Tage angemeldet.'
+        : 'Gemerkte Geräte bleiben 365 Tage angemeldet. Ist der E-Mail-Versand eingerichtet, brauchen neue Geräte zusätzlich einen Code per E-Mail.'),
+      r.devices.length ? h('ul.dev-items', ...r.devices.map((d) => h('li.dev-item' + (d.current ? '.cur' : ''),
+        h('span.dev-ic', /iPhone|Handy/.test(d.label) ? icon('phone') : /iPad|Tablet/.test(d.label) ? icon('tablet') : icon('laptop')),
+        h('div.dev-txt',
+          h('b', d.label, d.current ? h('span.dev-badge', 'dieses Gerät') : null, d.out ? h('span.dev-badge.off', 'abgemeldet') : null),
+          h('small', `gemerkt ${dayDE(d.createdAt)} · zuletzt ${ago(d.lastUsedAt)} · bis ${dayDE(d.expiresAt)}`)),
+        h('button.btn.small', { type: 'button', title: d.current ? 'Dieses Gerät vergessen (du bleibst bis zum Schließen des Browsers angemeldet)' : 'Gerät abmelden und vergessen',
+          onclick: async () => { try { await api('/api/devices/' + d.id, { method: 'DELETE' }); toast(d.current ? 'Dieses Gerät wird nicht mehr gemerkt.' : 'Gerät abgemeldet.', 'ok'); loadDevices(); } catch (er) { toast(er.message, 'error'); } } },
+        d.current ? 'Vergessen' : 'Abmelden'))))
+        : h('p.muted', 'Keine gemerkten Geräte.'),
+      h('button.btn.block', { type: 'button', style: { marginTop: '10px' },
+        onclick: async () => { try { await api('/api/devices/logout-others', { body: {} }); toast('Alle anderen Geräte sind abgemeldet.', 'ok'); loadDevices(); } catch (er) { toast(er.message, 'error'); } } },
+      icon('log-out'), ' Überall sonst abmelden'),
+    );
+  }
+  // zweite E-Mail-Adresse (Notfall, für Admins Pflicht)
+  const recBox = h('div.rec-box');
+  function drawRec() {
+    recBox.replaceChildren(
+      user.recoveryEmail
+        ? h('p.rec-cur', h('b', user.recoveryEmail), h('span.dev-badge' + (user.recoveryOk ? '' : '.off'), user.recoveryOk ? 'bestätigt' : 'noch nicht bestätigt'))
+        : h('p' + (user.admin ? '.error-msg' : '.muted'), user.admin ? [icon('warning'), ' Fehlt – für Admins Pflicht.'] : 'Noch keine eingetragen.'),
+      h('p.muted.dev-hint', 'Über diese Adresse kannst du dein Passwort zurücksetzen, falls deine Anmelde-E-Mail nicht mehr erreichbar ist.'),
+      h('div.adm-acts',
+        h('button.btn', { type: 'button', onclick: () => recoveryDialog({ onDone: () => { drawRec(); drawNav(); } }) }, user.recoveryEmail ? (user.recoveryOk ? 'Ändern' : 'Bestätigen oder ändern') : 'Eintragen'),
+        !user.admin && user.recoveryEmail ? h('button.btn.ghost', { type: 'button', onclick: async () => {
+          try { Object.assign(user, await api('/api/me/recovery', { method: 'DELETE' })); drawRec(); toast('Zweite E-Mail-Adresse entfernt.'); } catch (er) { toast(er.message, 'error'); }
+        } }, 'Entfernen') : null));
+  }
+  drawRec();
+  // Anmeldecode (zweiter Faktor): E-Mail-Code oder Authenticator-App
+  const tfaBox = h('div.tfa-box', h('div.spinner'));
+  async function loadTfa() {
+    let r;
+    try { r = await api('/api/me/2fa'); } catch (er) { tfaBox.replaceChildren(h('p.error-msg', er.message)); return; }
+    drawTfa(r);
+  }
+  function drawTfa(r) {
+    const opt = (on, ic, title, text) => h('div.tfa-opt' + (on ? '.on' : ''), h('span.tfa-ic', icon(ic)),
+      h('div', h('b', title, on ? h('span.dev-badge', 'aktiv') : null), h('small', text)));
+    tfaBox.replaceChildren(
+      h('p.muted.dev-hint', 'Auf neuen Geräten fragt QuizE zusätzlich zum Passwort nach einem Code. Gemerkte Geräte brauchen keinen.'),
+      opt(!r.app && r.mail, 'mail', 'Code per E-Mail', r.mail ? 'Bei jeder Anmeldung auf einem neuen Gerät kommt ein Code an deine Anmelde-E-Mail.'
+        : '‹An deiner Schule› ist der E-Mail-Versand noch nicht eingerichtet – ohne Authenticator-App reicht im Moment das Passwort.'),
+      opt(r.app, 'phone', 'Authenticator-App', r.app
+        ? `Eingerichtet ${dayDE(r.since)} · noch ${r.backupLeft} von 8 Notfall-Codes übrig.`
+        : 'Den Code zeigt eine App auf deinem Handy, z. B. Google Authenticator, Microsoft Authenticator oder 2FAS. Klappt auch ohne E-Mail.'),
+      r.app && r.backupLeft <= 2 ? h('p.error-msg', icon('warning'), r.backupLeft ? ` Nur noch ${r.backupLeft} Notfall-Codes – erzeuge neue.` : ' Keine Notfall-Codes mehr – erzeuge neue.') : null,
+      h('div.adm-acts',
+        r.app ? [
+          h('button.btn', { type: 'button', onclick: () => totpDialog({ mode: 'backup', onDone: drawTfa }) }, icon('key-round'), ' Neue Notfall-Codes'),
+          h('button.btn.ghost', { type: 'button', onclick: () => totpDialog({ mode: 'off', mail: r.mail, onDone: drawTfa }) }, r.mail ? 'Zurück zum E-Mail-Code' : 'Authenticator-App abschalten'),
+        ] : h('button.btn.primary', { type: 'button', onclick: () => totpDialog({ mode: 'setup', onDone: drawTfa }) }, icon('phone'), ' Authenticator-App einrichten')));
+  }
+  // Eingaben bleiben beim Bereichswechsel erhalten.
+  const panes = {
+    profil: h('div.acc-pane', h('div', { 'data-tour': 'acc.p1' }, profile, workOrgPicker()),
+      user.orgs?.length ? h('div.org-policy', h('h3', 'Datenschutzhinweise'), h('div.adm-acts',
+        user.orgs.map(o => h('a.btn', { href: QZ.url('/datenschutz?org=' + encodeURIComponent(o.id)), target: '_blank', rel: 'noopener' }, o.name, icon('arrow-up-right'))))) : null,
+      h('div.acc-delete', { 'data-tour': 'acc.del' }, h('small.muted', 'Entfernt dein Konto mit allen Präsentationen und Ergebnissen.'),
+        h('button.btn.small.danger', { type: 'button', onclick: () => deleteOwnAccount() }, icon('trash'), ' Mein Konto löschen'))),
+    passwort: h('div.acc-pane', { 'data-tour': 'acc.p2' }, form),
+    code: h('div.acc-pane', { 'data-tour': 'acc.p5' }, tfaBox),
+    passkeys: h('div.acc-pane', { 'data-tour': 'acc.p6' }),
+    notfall: h('div.acc-pane', { 'data-tour': 'acc.p3' }, recBox),
+    geraete: h('div.acc-pane', { 'data-tour': 'acc.p4' }, devBox),
+  };
+  const tabs = [['profil', 'person', 'Profil', 'acc.t1'], ['passwort', 'key-round', 'Passwort', 'acc.t2'], ['code', 'lock-keyhole', 'Anmeldecode', 'acc.t5'], ['passkeys', 'fingerprint', 'Passkeys', 'acc.t6'], ['notfall', 'life-buoy', 'Zweite E-Mail', 'acc.t3'], ['geraete', 'laptop', 'Geräte', 'acc.t4']];
+  const top = topbar(h('div.top-tabs', h('h1.on', h('span.tab-ic', { 'aria-hidden': 'true' }, icon('person')), h('span', 'Mein Profil'))), 'account');
+  const back = h('a.btn.icon.ghost', { href: '#/', title: 'Zur Übersicht', 'aria-label': 'Zur Übersicht' }, icon('arrowLeft'));
+  top.prepend(h('div.top-left', back, top.firstChild));
+  const nav = h('nav.adm-nav', { 'aria-label': 'Mein Profil' });
+  const picker = h('button.adm-pick', { type: 'button', 'aria-haspopup': 'true', onclick: openPicker });
+  const title = h('h2', { id: 'profile-title' });
+  const layout = h('div.adm-layout', nav, picker, h('section.card.adm-sec', { 'aria-labelledby': 'profile-title' },
+    h('div.profile-head', title, headName), ...Object.values(panes)));
+  let cur;
+  function links(pick) {
+    return h('div.adm-nav-g', tabs.map(([key, ic, label, tour]) => h('button' + (key === cur ? '.on' : ''), {
+      type: 'button', 'data-tour': tour, 'aria-current': key === cur ? 'page' : null, onclick: () => pick(key),
+    }, h('span.adm-ic', { 'aria-hidden': 'true' }, icon(ic)), h('span.adm-nav-t', label),
+    key === 'notfall' && user.admin && !user.recoveryOk ? h('span.adm-dot.off', { title: 'Zweite E-Mail-Adresse fehlt oder ist nicht bestätigt' }) : null)));
+  }
+  function drawNav() {
+    const focused = nav.contains(document.activeElement);
+    nav.replaceChildren(links(show));
+    if (focused) nav.querySelector('.on').focus({ preventScroll: true });
+    const [, ic, label] = tabs.find(([key]) => key === cur);
+    title.textContent = label;
+    picker.replaceChildren(h('span.adm-ic', icon(ic)), h('span.adm-nav-t', label), h('span.adm-pick-more', 'Alle Bereiche', icon('down')));
+  }
+  function openPicker() {
+    const old = $('.menu-pop');
+    if (old) { old._close(); if (old._anchor === picker) return; }
+    const menu = h('div.menu-pop.adm-nav.adm-nav-pop', { role: 'group', 'aria-label': 'Mein Profil' },
+      links(key => { menu._close(); show(key); picker.focus(); }));
+    menu.style.width = picker.offsetWidth + 'px';
+    popAt(picker, menu);
+    menu.querySelector('.on').focus();
+  }
+  function show(key) {
+    cur = key;
+    for (const [k, el] of Object.entries(panes)) el.hidden = k !== key;
+    if (key === 'geraete') loadDevices();
+    if (key === 'code') loadTfa();
+    if (key === 'passkeys' && !panes.passkeys.firstChild) panes.passkeys.append(Passkey.pane());
+    history.replaceState(null, '', key === 'profil' ? '#/profil' : '#/profil/' + key);
+    drawNav();
+    if (layout.getBoundingClientRect().top < 70) layout.scrollIntoView({ block: 'start' });
+  }
+  view(top, h('main.t-wrap.admin.plastic.profile-page', layout));
+  show(tabs.some(([key]) => key === section) ? section : 'profil');
 }
 
 /**
@@ -12377,14 +12608,14 @@ async function joinByCode(code) {
   } catch (e) { toast(e.message, 'error'); }
 }
 /** Einladung groß zeigen und drucken (QR-Code, Link, Code) */
-function printInviteSheet(sub, url, code) {
+function printInviteSheet(sub, url, code, label = 'Registrierungscode') {
   const svg = qrSvg(url, { ecc: 'M', margin: 2 }).outerHTML;
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const w = window.open('', '_blank');
   if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 'error'); return; }
   w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>QuizE – Einladung</title>
 <style>body{font-family:system-ui,sans-serif;text-align:center;padding:40px 20px;color:#16181d}svg{width:min(70vw,380px);height:auto}h1{margin:0 0 6px}p{margin:8px 0}.u{word-break:break-all;color:#555}.c{font-size:1.3rem;letter-spacing:.08em}</style></head>
-<body><h1>QuizE · ${esc(user.schoolName || '')}</h1><p>${esc(tx(sub))}</p>${svg}<p class="u">${esc(url)}</p><p class="c">Registrierungscode: <b>${esc(code)}</b></p></body></html>`);
+<body><h1>QuizE · ${esc(user.schoolName || '')}</h1><p>${esc(tx(sub))}</p>${svg}<p class="u">${esc(url)}</p><p class="c">${esc(label)}: <b>${esc(code)}</b></p></body></html>`);
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 300);
@@ -12592,6 +12823,11 @@ const orgLangSelect = (value, attrs = {}) => h('select.input', { name: 'orgLang'
   ...Lang.list.map((l) => h('option', { value: l, selected: l === value }, Lang.name(l))));
 const ORG_LANG_HINT = 'Standard für Mitglieder und alle, die an ihren Sitzungen teilnehmen. Jede Person kann an ihrem Gerät eine andere Sprache wählen.';
 const ORG_TYPE_HINT = 'Danach richten sich die Bezeichnungen für Mitglieder und Teilnehmende: Lehrkräfte und Schüler:innen, Lehrende und Studierende oder neutral.';
+function orgEducationFields(education = {}) {
+  const fields = curFields(education, ['country', 'region', 'school'], undefined, true);
+  return { get: fields.get, el: h('div', h('b', 'Schulprofil'), h('p.muted', 'Diese Vorgaben gelten für Mitglieder, die mit dieser Organisation arbeiten. Eigene Angaben haben Vorrang.'), fields.el) };
+}
+
 async function orgPanel(box, oid, opts = {}) {
   let o;
   try { o = await api('/api/orgs/' + oid); } catch (e) { box.replaceChildren(h('p.ai-err', e.message)); return; }
@@ -12609,12 +12845,14 @@ async function orgPanel(box, oid, opts = {}) {
     if (name && name !== o.name) act(() => api('/api/orgs/' + o.id, { method: 'PUT', body: { name } }), 'Umbenannt.');
   }
   async function remove() {
-    if (!(await confirmBox(`„${o.name}“ löschen? Die Konten bleiben mit allen Präsentationen erhalten. Wer in keiner anderen Organisation ist, ist danach isoliert – Teilen und Zusammenarbeit mit den bisherigen Mitgliedern ruhen.`, 'Löschen'))) return;
+    const warning = o.students?.count || o.students?.courseCount ? 'Alle Lernkonten und Kurse dieser Organisation werden endgültig gelöscht. ' : '';
+    if (!(await confirmBox(warning ? warning + o.name + ' · ' + 'Organisation löschen?' : `„${o.name}“ löschen? Die Konten bleiben mit allen Präsentationen erhalten. Wer in keiner anderen Organisation ist, ist danach isoliert – Teilen und Zusammenarbeit mit den bisherigen Mitgliedern ruhen.`, 'Löschen'))) return;
     try { await api('/api/orgs/' + o.id, { method: 'DELETE' }); toast('Organisation gelöscht.', 'ok'); if (opts.onRemoved) opts.onRemoved(); } catch (e) { toast(e.message, 'error'); }
   }
   const setLead = (m, on) => act(() => api(`/api/orgs/${o.id}/members/${m.id}`, { method: 'PUT', body: { lead: on } }), on ? `${m.name} leitet jetzt „${o.name}“.` : `${m.name} ist keine Leitung mehr.`);
   async function removeMember(m) {
-    if (!(await confirmBox(`${m.me ? 'Dich' : m.name} aus „${o.name}“ entfernen? Das Konto bleibt erhalten.${m.orgs <= 1 ? ' Es ist danach in keiner Organisation mehr (isoliert).' : ''}`, 'Entfernen'))) return;
+    const warning = m.ownsCourses ? 'Alle Kurse dieser Person in der Organisation werden geschlossen. ' : '';
+    if (!(await confirmBox(warning + `${m.me ? 'Dich' : m.name} aus „${o.name}“ entfernen? Das Konto bleibt erhalten.${m.orgs <= 1 ? ' Es ist danach in keiner Organisation mehr (isoliert).' : ''}`, 'Entfernen'))) return;
     act(() => api(`/api/orgs/${o.id}/members/${m.id}`, { method: 'DELETE' }), `${m.name} entfernt.`);
   }
   async function resetPw(m) {
@@ -12748,7 +12986,7 @@ async function orgPanel(box, oid, opts = {}) {
       toggle('join', 'Beitreten nur aus diesen Netzen', 'Strengste Stufe: ‹Schülerinnen und Schüler› treten Sitzungen dieser Organisation nur dort bei. Übungen im eigenen Tempo gehen dann zu Hause nicht.', 'org.netjoin', 'Beitreten geht jetzt nur noch aus diesen Netzen.', 'Beitreten geht wieder von überall.'),
       err);
   }
-  /** Datenschutz: Speicherdauer und Fehlerheft (ändern nur Admins, die Leitung sieht den Stand) */
+  /** Fristen und Erklärung für Leitung und Admins, lokale Speicherung und Fehlerheft nur für Admins. */
   function dataBox() {
     const err = h('div.error-msg', { role: 'alert' });
     const set = async (e) => {
@@ -12795,20 +13033,32 @@ async function orgPanel(box, oid, opts = {}) {
           o.localOnly && open && !o.mail ? h('small', 'Der E-Mail-Versand ist nicht eingerichtet. Bitte sag den Mitgliedern selbst Bescheid.') : null,
           admin ? null : h('small', 'Ändern können das nur Admins.'))),
       h('div.org-keep',
-        h('label', { 'data-tour': 'org.keep' }, h('b', 'Ergebnisse speichern'), h('select.input', { name: 'orgKeep', disabled: !admin, onchange: setKeep },
+        h('label', { 'data-tour': 'org.keep' }, h('b', 'Ergebnisse speichern'), h('select.input', { name: 'orgKeep', onchange: setKeep },
           o.keepChoices.map((v, i, all) => h('option', { value: String(v), selected: v === o.keep }, (v ? keepSpan(v) : 'Nicht speichern') + (i === all.length - 1 ? ' (Standard)' : ''))))),
         o.localOnly ? h('small', 'So lange bleiben Ergebnisse von Sitzungen nach dem Ende auf den Geräten. Danach löscht die App sie. Länger als der Standard geht hier nicht, den legt der Server fest.')
           : h('small', 'So lange bleiben Ergebnisse von Sitzungen und Tabellen-Spielen nach dem Ende auf dem Server. Danach werden sie automatisch gelöscht. Länger als der Standard geht nicht, den legt der Server fest.'),
         o.localOnly ? null : h('small', 'Bei „Nicht speichern“ löscht der Server alles sofort beim Ende. Nur wer die Sitzung oder das Tabellen-Spiel dann offen hat, sieht die Ergebnisse noch, bis die Seite geschlossen wird. Während der Sitzung liegen die Antworten weiterhin auf dem Server.'),
-        o.keep ? h('small', 'In der QuizE-App kann jeder Host seine Ergebnisse auf dem eigenen Gerät länger behalten, höchstens ein Jahr. Namen von Teilnehmenden stehen nicht darin.') : null,
-        admin ? null : h('small', 'Ändern können das nur Admins.')),
+        o.keep ? h('small', 'In der QuizE-App kann jeder Host seine Ergebnisse auf dem eigenen Gerät länger behalten, höchstens ein Jahr. Namen von Teilnehmenden stehen nicht darin.') : null),
       h('label.org-switch', { 'data-tour': 'org.errors' },
         h('input', { type: 'checkbox', name: 'orgErrors', checked: o.errors, disabled: !admin, onchange: set }),
         h('span', h('b', 'Fehlerheft erlauben'), h('small', 'Mitglieder können es beim Start einer Sitzung oder eines Tabellen-Spiels einschalten. Abgeschaltet fehlt der Schalter, und niemand sammelt Fehler einzelner Personen. Das gilt auch für Gast-Sitzungen dieser Organisation. Fehlvorstellungen in Fragen lassen sich weiterhin anlegen, von Hand oder mit KI.'),
           admin ? null : h('small', 'Ändern können das nur Admins.'))),
-      err);
+      err, o.privacy && OrgPrivacy.settings(o, changed));
   }
   /** Logo (Admins und Leitung) und Farbe (nur Admins) */
+  function educationBox() {
+    const fields = orgEducationFields(o.education);
+    const save = h('button.btn.primary', { type: 'button', onclick: async () => {
+      save.disabled = true;
+      try {
+        const updated = await api('/api/orgs/' + o.id, { method: 'PUT', body: { education: fields.get() } });
+        if (user.workOrgId === o.id) user.education = updated.education;
+        changed(updated);
+        toast('Gespeichert.', 'ok');
+      } catch (e) { save.disabled = false; toast(e.message, 'error'); }
+    } }, 'Speichern');
+    return [fields.el, save];
+  }
   function lookBox() {
     const err = h('div.error-msg', { role: 'alert' });
     const call = async (path, req, msg) => {
@@ -12869,14 +13119,26 @@ async function orgPanel(box, oid, opts = {}) {
     const pane = (...c) => h('div.org-pane', { role: 'tabpanel' }, ...c);
     const panes = {
       mitglieder: pane(...memberBox()),
-      einladen: pane(inviteBox()),
+      einladen: pane(admin && o.students?.enabled ? h('h3', 'Für ‹Lehrkräfte›') : null, inviteBox(), admin && o.students ? Learning.admin(o, async patch => {
+        try {
+          await api('/api/orgs/' + o.id + '/students', { method: 'PUT', body: { enabled: o.students.enabled, mode: o.students.mode, ...patch } });
+          o = await api('/api/orgs/' + o.id);
+          const own = user.orgs?.find(item => item.id === o.id);
+          if (own) own.courses = o.students.enabled;
+          changed();
+          if (patch.rotate) toast('Gespeichert.', 'ok');
+        } catch (e) { draw(); toast(e.message, 'error'); }
+      }) : null),
       gast: pane(guestBox()),
       netz: pane(netBox()),
       daten: pane(dataBox()),
+      ki: pane(h('button.btn', { onclick: () => QuizAI.manage(o) }, icon('plug'), ' KI-Zugänge und Freigaben')),
+      ...(admin ? { education: pane() } : {}),
       aussehen: pane(lookBox()),
     };
-    const show = (k) => { sec = k; for (const [key, el] of Object.entries(panes)) el.hidden = key !== k; };
-    const tabs = [['mitglieder', /*@title*/'Mitglieder', o.members.length, 'org.s1'], ['einladen', 'Einladen', null, 'org.s2'], ['gast', 'Gast-Sitzungen', null, 'org.s3'], ['netz', 'Netz', null, 'org.s5'], ['daten', 'Datenschutz', null, 'org.s6'], ['aussehen', 'Aussehen', null, 'org.s4']];
+    const show = (k) => { sec = k; if (k === 'education' && !panes.education.childElementCount) panes.education.append(...educationBox()); for (const [key, el] of Object.entries(panes)) el.hidden = key !== k; };
+    const tabs = [['mitglieder', /*@title*/'Mitglieder', o.members.length, 'org.s1'], ['einladen', 'Einladen', null, 'org.s2'], ['gast', 'Gast-Sitzungen', null, 'org.s3'], ['netz', 'Netz', null, 'org.s5'], ['daten', 'Datenschutz', null, 'org.s6'], ['ki', 'KI-Zugänge', null, 'org.ai'], ['aussehen', 'Aussehen', null, 'org.s4']];
+    if (admin) tabs.push(['education', 'Schulprofil', null, 'org.education']);
     for (const [k, label] of tabs) panes[k].setAttribute('aria-label', label);
     show(sec);
     box.replaceChildren(
@@ -13459,12 +13721,12 @@ async function adminView(tab, sub) {
   async function reloadTeachers() { try { tl = await api('/api/admin/teachers'); } catch { /* bleibt */ } drawPeople(); if (!orgOpen) drawOrgs(); }
   async function newOrg() {
     const base = ol.find((o) => o.isDefault) || ol[0] || { type: 'school', lang: Lang.now };
-    const type = orgTypeSelect(base.type), lang = orgLangSelect(base.lang);
+    const type = orgTypeSelect(base.type), lang = orgLangSelect(base.lang), profile = orgEducationFields();
     const name = await nameDialog([icon('groups'), ' Neue Organisation'], { label: 'Name', extra: h('div', h('label.field', h('span', 'Art der Organisation'), type, h('small.muted', ORG_TYPE_HINT)),
-      Lang.list.length > 1 ? h('label.field', h('span', 'Sprache'), lang, h('small.muted', ORG_LANG_HINT)) : null), placeholder: 'z. B. ‹Fachschaft Mathematik›', maxlength: 80, ok: 'Anlegen',
+      Lang.list.length > 1 ? h('label.field', h('span', 'Sprache'), lang, h('small.muted', ORG_LANG_HINT)) : null, profile.el), placeholder: 'z. B. ‹Fachschaft Mathematik›', maxlength: 80, ok: 'Anlegen',
       hint: h('p.muted', { style: { margin: '0 0 12px' } }, 'Mitglieder einer Organisation sehen sich gegenseitig und können teilen und zusammenarbeiten. Ein Konto kann in mehreren sein.') });
     if (!name) return;
-    try { const o = await api('/api/orgs', { body: { name, type: type.value, ...(lang.value ? { lang: lang.value } : {}) } }); await reloadOrgs(); openOrg(o.id); toast(`„${o.name}“ angelegt.`, 'ok'); } catch (e) { toast(e.message, 'error'); }
+    try { const o = await api('/api/orgs', { body: { name, type: type.value, education: profile.get(), ...(lang.value ? { lang: lang.value } : {}) } }); await reloadOrgs(); openOrg(o.id); toast(`„${o.name}“ angelegt.`, 'ok'); } catch (e) { toast(e.message, 'error'); }
   }
   function openOrg(oid) { orgOpen = oid; drawOrgs(); }
   /** Bereich zeichnen; die geöffnete Organisation erst laden, wenn er zu sehen ist */
@@ -13785,8 +14047,11 @@ async function adminView(tab, sub) {
   // Bereiche: Zustand in der Adresse (#/admin/<tab>), ohne die Seite neu zu laden
   const loadSec = h('section.card.adm-sec');
   const secSec = h('section.card.adm-sec');
+  const keyInfo = h('div');
+  const securityPane = h('div.adm-stack', secSec,
+    h('section.card.adm-sec', h('h2', icon('lock'), ' KI-Hauptschlüssel'), keyInfo));
   const updPane = h('div.adm-stack', allSec, updSec, featSec);
-  const panes = { konten: people, orgs: orgSec, einladen: invite, email: mailSec, schule: school, recht: legalSec, sperren: blockSec, update: updPane, last: loadSec, sicherheit: secSec };
+  const panes = { konten: people, orgs: orgSec, einladen: invite, email: mailSec, schule: school, recht: legalSec, sperren: blockSec, update: updPane, last: loadSec, sicherheit: securityPane };
   const nav = h('nav.adm-nav', { 'aria-label': 'Bereiche der Verwaltung' }); // breit: Seitenleiste
   const pickBtn = h('button.adm-pick', { type: 'button', 'aria-haspopup': 'true', onclick: openPick }); // schmal: aktueller Bereich, öffnet alle Bereiche
   /** Hinweis je Bereich: [Zustand, Text]; alles außer „ok“ braucht noch Aufmerksamkeit */
@@ -13829,13 +14094,17 @@ async function adminView(tab, sub) {
     if (help) help.hidden = k !== 'orgs';
     if (k === 'last') loadView(loadSec);
     if (k === 'sperren') blocksView(blockSec);
-    if (k === 'sicherheit') { drawSecurity(); api('/api/admin/security').then((d) => { sc = d; if (tab === 'sicherheit') drawSecurity(); drawTabs(); }).catch(() => {}); }
+    if (k === 'sicherheit') {
+      QuizAI.notice(keyInfo, true);
+      drawSecurity();
+      api('/api/admin/security').then((d) => { sc = d; if (tab === 'sicherheit') drawSecurity(); drawTabs(); }).catch(() => {});
+    }
     if (k === 'orgs') drawOrgs(); // setzt die Adresse samt gewählter Organisation
     else history.replaceState(null, '', '#/admin/' + k);
     drawTabs();
     if (layout.isConnected && layout.getBoundingClientRect().top < 70) layout.scrollIntoView({ block: 'start' }); // weiter unten gewechselt → Anfang des Bereichs zeigen
   }
-  const layout = h('div.adm-layout', nav, pickBtn, h('div.adm-grid', people, orgSec, invite, mailSec, school, legalSec, blockSec, updPane, loadSec, secSec));
+  const layout = h('div.adm-layout', nav, pickBtn, h('div.adm-grid', ...Object.values(panes)));
 
   drawInvite(); drawPeople(); drawOrgs(); drawMail(); drawSchool(); drawLegal(); if (!upd) drawUpdate();
   main.replaceChildren(layout);
@@ -14196,6 +14465,9 @@ async function route() {
   if (window.LocalWork) return window.LocalWork.route(); // bauen.html: ohne Anmeldung, siehe local.js
   if (location.pathname === '/import' || shareIdFromPath()) return importPage();
   let m;
+  if (user?.privacyPending?.length && !window.lessonStore?.offline()) return OrgPrivacy.teacherView(user.privacyPending[0]);
+  if ((m = hash.match(/^#\/course\/([a-f0-9]{10})$/))) return Learning.portal(null, m[1]);
+  if ((m = hash.match(/^#\/student(?:\/([a-f0-9]{24}))?$/))) return Learning.portal(m[1]);
   // Fernbedienung mit geheimem Schlüssel (eigenes Handy) – ohne Anmeldung
   if ((m = location.hash.match(/^#\/remote\/(\d{6})\/([a-f0-9]{24})$/))) return remote(m[1], m[2]);
   // Gruppenordner (QR-Code): ohne Konto eigene Präsentation anlegen oder mit Code öffnen
@@ -14212,7 +14484,7 @@ async function route() {
   // Passwort vergessen: Link aus der E-Mail (Token hinter # → landet in keinem Server-Protokoll)
   if ((m = location.hash.match(/^#\/reset\/([A-Za-z0-9_-]{20,100})$/))) {
     history.replaceState(null, '', '/teacher'); // Token nicht in Adresszeile und Verlauf stehen lassen
-    if (user) { toast('Du bist schon angemeldet – ändere dein Passwort unter „Mein Konto“.'); return dashboard(); }
+    if (user) { toast('Du bist schon angemeldet – ändere dein Passwort unter „Mein Profil“.'); return dashboard(); }
     return authView('reset', '', '', m[1]);
   }
   if (!user) {
@@ -14222,7 +14494,9 @@ async function route() {
   if (location.hash === '#/login') history.replaceState(null, '', '/teacher#/');
   const hsh = location.hash;
   if (user.termsMissing || (user.admin && (!user.recoveryEmail || user.reportMissing))) setTimeout(() => Splash.then(() => duties(/^#\/(present|remote|collect|league)\//.test(location.hash))), 250);
+  if (hsh === '#/courses') return Learning.courses();
   if (user.admin) setTimeout(() => Splash.then(updateHint), 1200); // Update verfügbar? (einmal je Seitenaufruf, nach dem Anmelden)
+  if ((m = hsh.match(/^#\/profil(?:\/(\w+))?$/))) return accountView(m[1]);
   if ((m = hsh.match(/^#\/admin(?:\/(\w+)(?:\/(\w+))?)?$/))) return adminView(m[1], m[2]);
   if ((m = hsh.match(/^#\/org(?:\/(\w+))?$/))) return orgLeadView(m[1]);
   if ((m = hsh.match(/^#\/invite\/(\w+)$/))) { history.replaceState(null, '', '/teacher#/'); const id = m[1]; setTimeout(() => Splash.then(() => inviteDialog(id)), 50); return dashboard(); } // Link aus der E-Mail

@@ -34,6 +34,9 @@ const demoQuestions=[
 ];
 
 
+// Bilder zu den Fragen: website/pics/<id>.svg, eigene Zeichnungen
+globalThis.quizeImage=name=>'pics/'+name;
+for(const q of demoQuestions)q.image=q.id+'.svg';
 const demoResults=new Map();
 const demoAnswers=new Map(); // Quizantworten der Runde für das Fehlerheft, in der Reihenfolge von demoQuestions
 let bookSeen=false;
@@ -152,8 +155,8 @@ function showDemoBook(){
   setScreen('book',()=>{
     const {own,all}=bookData(),count=own.list.reduce((n,g)=>n+g.items.length,0);
     const body=h('div.er-body'),views={
-      own:()=>[count?errSlipsOwn(own.slips):null,count?errBook(own.list,{meta:x=>x.none?'sin responder':''}):h('p.demo-clean','¡Todo correcto! Tu cuaderno de errores está vacío.')],
-      all:()=>[h('p.er-hint','Así ve el docente a toda la clase, sin nombres. Aquí son 24 respuestas simuladas y las tuyas. Despliega una pregunta para ver su finalidad y las ideas erróneas.'),
+      own:()=>[...count?errFocus(own,{meta:x=>x.none?'sin responder':''}):[h('p.demo-clean','¡Todo correcto! Tu cuaderno de errores está vacío.')]],
+      all:()=>[h('p.er-hint','Así ve el docente a toda la clase, sin nombres. Aquí son 24 respuestas simuladas y las tuyas. En «Preguntas una a una» verás su finalidad y la solución.'),
         ...errSum(all.list,all.slips,all.all,'')]
     };
     const show=key=>{

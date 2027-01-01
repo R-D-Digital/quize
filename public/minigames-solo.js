@@ -93,4 +93,4 @@ if (location.protocol === 'file:' && new URLSearchParams(location.search).has('p
   }
   choose();
   const requested=new URLSearchParams(location.search).get('game');
-  if(MiniDemo.keys().includes(requested)) explain(requested);
+  if(['signal', ...MiniDemo.keys()].includes(requested)) explain(requested);
