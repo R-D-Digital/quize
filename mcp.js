@@ -334,7 +334,7 @@ button.primary{background:var(--brand);border-color:var(--brand);color:#fff}.err
 <h1>${esc(client.name)} mit QuizE verbinden?</h1>
 <p class="muted">Nach der Zustimmung geht es zurück zu <span class="host">${esc(host)}</span>.</p>
 <p>Die KI darf dann in deinem Konto:</p>
-<ul><li>neue Präsentationen und Quizze <b>anlegen</b></li><li>eigene <b>Ordner</b> samt Pfad, Inhalten, Kompetenzen und Fehlvorstellungen einsehen, Ordner für Fach, Stufe und Oberthema anlegen und passende vorhandene ergänzen (nicht löschen)</li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden und ohne deine Notizen</li><li>Bilder aus deiner <b>Bilder-Ablage</b> ansehen und verwenden</li></ul>
+<ul><li>neue Präsentationen und Quizze <b>anlegen</b>, auch mit MP4-Dateien aus dem Chat</li><li>eigene <b>Ordner</b> samt Pfad, Inhalten, Kompetenzen und Fehlvorstellungen einsehen, Ordner für Fach, Stufe und Oberthema anlegen und passende vorhandene ergänzen (nicht löschen)</li><li>vorhandene <b>ansehen und ändern</b> (nicht löschen) – nur solche, die du in QuizE für die KI freigibst, jeweils für 2 Stunden und ohne deine Notizen</li><li>Bilder aus deiner <b>Bilder-Ablage</b> ansehen und verwenden</li></ul>
 <p class="muted">Teilnehmende, Antworten und Ergebnisse aus Sitzungen kann sie nicht abrufen. Was sie abruft, geht an den KI-Anbieter. Gib deshalb keine Präsentationen mit persönlichen Angaben frei. Du kannst die Verbindung jederzeit in QuizE trennen.</p>
 <p class="muted"><a href="/datenschutz#ki" target="_blank" rel="noopener">Was die KI sieht und darf</a></p>
 ${error ? `<p class="err">${esc(error)}</p>` : ''}
@@ -419,7 +419,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
   // ------------------------------------------------------------------ MCP-Werkzeuge
   const LEVELS = ['grundlegend', 'leicht', 'mittel', 'schwer'];
   /** Elemente für die KI: ohne Notizen (nur für die Lehrkraft), interne Stufe (lvl 0–3) als "level"-Name. Links, die selbst der Zugang sind (Freigabe einer Datei, nicht gelistetes Vimeo-Video), bekommt sie nicht */
-  const openVideo = (v) => (/^[A-Za-z0-9_-]{11}$/.test(v) ? 'https://youtu.be/' + v : /^https:\/\/vimeo\.com\/\d+$/.test(v) ? v : '');
+  const openVideo = (v) => (/^quize:unter-null:(neutral|tafel|kontrast)$/.test(v) ? v : /^[A-Za-z0-9_-]{11}$/.test(v) ? 'https://youtu.be/' + v : /^https:\/\/vimeo\.com\/\d+$/.test(v) ? v : '');
   const withLevelNames = (qs) => qs.map(({ lvl, notes, ...q }) => {
     if (q.type === 'video') { const link = openVideo(q.video || ''); if (link) q.video = link; else { if (q.video) q.linkHidden = true; delete q.video; } }
     return lvl != null ? { ...q, level: LEVELS[lvl] } : q;
@@ -440,12 +440,12 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     },
     misconceptions: {
       type: 'array', maxItems: 40,
-      description: 'Sammlung der Fehlvorstellungen dieser Präsentation (meist 3 bis 6), nur fachdidaktisch belegte, nichts ausdenken. Lege sie zuerst fest und nenne in den Fragen bei "misconceptions" die id. Prüfe jede in mindestens 2, besser 3 Fragen (bei Stufen auf mehreren), sonst bleibt der Hinweis im Fehlerheft unsicher. Bei Änderungen weglassen, um die Sammlung zu behalten.',
+      description: 'Sammlung der Fehlvorstellungen dieser Präsentation (meist 3 bis 6), nur fachdidaktisch belegte, nichts ausdenken. Lege sie zuerst fest und nenne in den Fragen bei "misconceptions" die id. Prüfe jede in mindestens 2, besser 3 Fragen (bei Stufen auf mehreren), sonst bleibt der Hinweis im Lernheft unsicher. Bei Änderungen weglassen, um die Sammlung zu behalten.',
       items: { type: 'object', required: ['id', 'text', 'source'], properties: { id: { type: 'string', maxLength: 16 }, text: { type: 'string', maxLength: 160, description: 'Fachdidaktisch benannte Denkweise in einem kompakten Satz' }, source: { type: 'string', maxLength: 400, description: 'Fachdidaktische Quelle, in der du sie bei der Recherche gefunden hast (Autor: Titel, Jahr, Link). Nie erfinden, ohne Beleg wird der Eintrag entfernt' } } },
     },
     curriculum: {
       type: 'object',
-      description: 'Einordnung der Präsentation: Fach, Oberthema, Jahrgangsstufe, Land und Kompetenzen. Beim Erstellen immer angeben, was bekannt ist: Danach filtert die ‹Lehrkraft:Konto› ihre Übersicht, und das Fehlerheft zeigt, welche Kompetenz noch nicht sitzt. Bei Änderungen nur geänderte Felder angeben.',
+      description: 'Einordnung der Präsentation: Fach, Oberthema, Jahrgangsstufe, Land und Kompetenzen. Beim Erstellen immer angeben, was bekannt ist: Danach filtert die ‹Lehrkraft:Konto› ihre Übersicht, und das Lernheft zeigt, welche Kompetenz noch nicht sitzt. Bei Änderungen nur geänderte Felder angeben.',
       properties: {
         subject: { type: 'string', maxLength: 60, description: 'Fach bzw. Bereich, z. B. „Mathematik“' }, topic: { type: 'string', maxLength: 120, description: 'Oberthema als kurzer Oberbegriff, z. B. „Bruchrechnung“' },
         grade: { type: 'string', maxLength: 20, description: 'Jahrgangsstufe als Zahl, z. B. "6"' }, country: { type: 'string', maxLength: 40, description: 'Staat, z. B. „Deutschland“' }, region: { type: 'string', maxLength: 60, description: 'Bundesland, Kanton oder Region' }, school: { type: 'string', maxLength: 60, description: 'Schulart' },
@@ -477,9 +477,10 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     properties: {
       type: { type: 'string', enum: [...app.TYPES, 'truefalse'], description: 'video = Video, das an den Stopps direkt dahinter anhält (Fragen oder Folien mit "at"; vorher get_authoring_guide mit art "video"), quiz = Multiple Choice mit Punkten (choice mit correct), truefalse = Wahr/Falsch (mit correct: true/false als Quiz, ohne als Abstimmung), gap = Lückentext (Lücken in "text" in [eckigen Klammern], 2–4 Lücken, jedes Wort nur einmal; immer mit Punkten; Lückentexte nie als quiz mit ___ im Titel anlegen, sondern immer als gap), match = Zuordnen (options[i] gehört zu pairs[i], 2–6 Paare), group = Gruppieren (options = 2–8 Karten, groups = 2–4 Gruppen, correct[i] = Index der Gruppe von Karte i), ranking = Reihenfolge (Meinungsbild; mit quiz: true Punkte, dann options in der richtigen Reihenfolge angeben). match und group geben immer Punkte, QuizE mischt selbst' },
       id: { type: 'string', description: 'Bei Änderungen aus get_presentation übernehmen. Private Notizen der ‹Lehrkraft:Konto› siehst du nicht; sie bleiben nur an Elementen mit ihrer id erhalten' },
-      video: { type: 'string', description: 'Nur type "video": Link zu YouTube, Vimeo oder direkte https-Adresse einer Videodatei, genau wie von der ‹Lehrkraft:Konto› angegeben. Bei vorhandenen Videos mit "linkHidden" weglassen, der Link bleibt dann erhalten' },
+      video: { type: 'string', description: 'Nur type "video": Für das eingebaute StyledVideo „Unter null“ quize:unter-null:neutral (alternativ tafel oder kontrast), sonst Link zu YouTube, Vimeo oder direkte https-Adresse einer Videodatei, genau wie von der ‹Lehrkraft:Konto› angegeben. Bei vorhandenen Videos mit "linkHidden" weglassen, der Link bleibt dann erhalten' },
       start: { type: ['number', 'string'], description: 'Nur video: Beginn des Ausschnitts (Sekunden oder "1:23")' },
       end: { type: ['number', 'string'], description: 'Nur video: Ende des Ausschnitts (0 = bis Schluss)' },
+      aiGenerated: { type: 'boolean', description: 'Bei KI-generierten Videos true setzen. QuizE blendet die Kennzeichnung beim Filmstart ein.' },
       rewind: { type: 'integer', minimum: 0, maximum: 60, description: 'Nur video: so viele Sekunden läuft das Video nach jedem Stopp noch einmal (Standard 2)' },
       at: { type: ['number', 'string'], description: 'Frage oder Folie als Stopp: Zeitpunkt im ganzen Video (Sekunden oder "1:23"). Nur direkt hinter einem Element "video". Nur Zeiten, die du aus dem Video oder Transkript kennst' },
       tf: { type: 'boolean', description: 'Vorhandene Wahr/Falsch-Frage' },
@@ -520,11 +521,11 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       during: { type: 'boolean' },
       taskTime: { type: 'integer', minimum: 0, maximum: 600, description: 'Nur mit during: Sekunden ab „Aufgabe stellen“, danach endet die Aufgabe von selbst. 0/fehlt = ohne Zeit.' },
       askStart: { type: 'boolean', description: 'Veraltet, ohne Wirkung: Fragen zur Folie starten beim Präsentieren immer erst mit „Aufgabe stellen“' },
-      svg: { type: 'string', description: 'Selbst gezeichnete Grafik als SVG-Code (nur Zeichenelemente) – für Skizzen, Diagramme, Figuren, Graphen, Zahlenstrahlen' },
+      svg: { type: 'string', description: 'Selbst gezeichnete Grafik als SVG-Code (nur Zeichenelemente). ' + ki.SVG_GUIDE },
       imageUrl: { type: 'string', description: 'Foto/Abbildung: imageUrl genau so übernehmen, wie search_images es liefert, oder ein direkter https-Bildlink, den die ‹Lehrkraft:Konto› in den Chat geschrieben hat (nie selbst ausdenken)' },
       uploadedImage: { type: 'string', description: 'Eigenes Bild der ‹Lehrkraft:Konto›: ID aus list_uploaded_images oder import_chat_images (z. B. "b3k9x2")' },
       image2Url: { type: 'string', description: 'Nur Folien: zweites Bild (Regeln wie imageUrl)' },
-      svg2: { type: 'string', description: 'Nur Folien: zweites Bild als SVG-Code' },
+      svg2: { type: 'string', description: 'Nur Folien: zweites Bild als SVG-Code mit denselben Designfarben und derselben Kennung wie svg' },
       uploadedImage2: { type: 'string', description: 'Nur Folien: zweites Bild als eigenes Bild der ‹Lehrkraft:Konto› (ID wie uploadedImage)' },
       credit2: { type: 'string', description: 'Bildnachweis des zweiten Bilds (wie credit)' },
       credit2Title: { type: 'string', description: 'Titel des zweiten Bilds (wie creditTitle)' },
@@ -534,10 +535,10 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         required: ['x', 'y', 'w', 'h'],
       },
       rotate: { type: 'integer', enum: [0, 90, 180, 270], description: 'Bild im Uhrzeigersinn drehen (z. B. seitlich fotografiertes Arbeitsblatt)' },
-      credit: { type: 'string', description: 'Bildnachweis genau wie von search_images geliefert (Urheber · Lizenz · Wikimedia Commons); bei mehreren Bildern mit „ / “ getrennt' },
+      credit: { type: 'string', description: 'Bildnachweis genau wie von search_images geliefert (Urheber · Lizenz · Quelle); bei mehreren Bildern mit „ / “ getrennt' },
       creditTitle: { type: 'string', description: 'Titel des Bilds mit Link zur Fundstelle, genau wie von search_images geliefert; erscheint beim Präsentieren unter „Quellen“ (bei Quizfragen erst nach der Auflösung) und auf der Quellenfolie. Bei mehreren Bildern mit „ / “ getrennt' },
       image: { type: 'string', description: 'Vorhandenes Bild (Wert aus get_presentation unverändert übernehmen)' },
-      optionImages: { type: 'array', items: { type: 'string' }, description: 'Bilder zu den Antwortoptionen, bei match zur linken Seite, bei group zu den Karten (gleiche Reihenfolge wie options): je Eintrag SVG-Code, ein imageUrl-Link aus search_images, ein eigenes Bild als "upload:<ID>" (zugeschnitten: "upload:<ID>@x,y,w,h" in Prozent) oder "" für kein Bild – z. B. „Welche Figur ist achsensymmetrisch?“' },
+      optionImages: { type: 'array', items: { type: 'string' }, description: 'Bilder zu den Antwortoptionen, bei match zur linken Seite, bei group zu den Karten (gleiche Reihenfolge wie options): je Eintrag SVG-Code (Designregeln wie bei svg), ein imageUrl-Link aus search_images, ein eigenes Bild als "upload:<ID>" (zugeschnitten: "upload:<ID>@x,y,w,h" in Prozent) oder "" für kein Bild – z. B. „Welche Figur ist achsensymmetrisch?“' },
       min: { type: 'number', description: 'scale: 0–9; estimate: untere Grenze des Bereichs. Bei Schätzfragen mit Lösung min und max am besten weglassen: Dann passt der Bereich zur Lösung und liegt bei jedem Start anders' }, max: { type: 'number', description: 'scale: bis 10; estimate: obere Grenze' }, labels: { type: 'array', items: { type: 'string' } },
       statements: { type: 'array', items: { type: 'string' }, description: 'scale: optional 1–6 Aussagen/Fragen – jede bekommt einen eigenen Schieberegler (Likert-Matrix, z. B. Zustimmung 1–5 zu mehreren Aussagen); labels dann z. B. ["Ablehnung", "Zustimmung"]' },
       maxEntries: { type: 'integer', description: 'wordcloud: Begriffe je Person (1–5, als Eingabefelder nebeneinander); open: Antworten je Person' }, multi: { type: 'boolean', description: 'choice: mehrere Antworten erlaubt; quiz: alle richtigen müssen angekreuzt werden, ein falsches Kreuz hebt ein richtiges auf' },
@@ -585,11 +586,12 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     },
     {
       name: 'search_images',
-      title: 'Bilder suchen (Wikimedia Commons)',
-      description: 'Sucht frei lizenzierte Fotos und Abbildungen auf Wikimedia Commons (über den ‹Schulserver›). Liefert echte Dateien mit Beschreibung, Größe, Lizenz und fertigem "imageUrl" und "credit" zum Übernehmen in create_presentation/add_items. Nutze es für Fotos von Lebewesen, Orten, Bauwerken, Kunstwerken, historischen Quellen, Geräten. Schematische Grafiken (Geometrie, Graphen, Diagramme) besser selbst als "svg" zeichnen. Suchbegriffe am besten auf Englisch oder mit lateinischem Artnamen; mehrere Suchen sind erlaubt. Nie Dateinamen selbst ausdenken.',
+      title: 'Bilder mit Lizenznachweis suchen',
+      description: 'Sucht frei lizenzierte Fotos und Abbildungen bei Wikimedia Commons, The Met, Art Institute of Chicago, Cleveland Museum of Art und über Openverse mit Prüfung an der Originalquelle (über den ‹Schulserver›). Liefert echte Dateien mit Beschreibung, Größe, Lizenz und fertigem "imageUrl" und "credit" zum Übernehmen in create_presentation/add_items. Nutze es für Fotos von Lebewesen, Orten, Bauwerken, Kunstwerken, historischen Quellen, Geräten. Schematische Grafiken (Geometrie, Graphen, Diagramme) besser selbst als "svg" zeichnen. Suchbegriffe am besten auf Englisch oder mit lateinischem Artnamen; mehrere Suchen sind erlaubt. Nie Dateinamen selbst ausdenken.',
       inputSchema: {
         type: 'object',
         properties: {
+          quelle: { type:'string', enum:['alle','commons','met','artic','cleveland','openverse'], description:'Standard alle. Openverse nur bei bestätigter Originalquelle. Nur sachliche Suchbegriffe ohne Personendaten übermitteln.' },
           suche: { type: 'string', description: 'Suchbegriffe, z. B. "Araneus diadematus" oder "Brandenburg Gate night"' },
           art: { type: 'string', enum: ['alle', 'foto', 'zeichnung'], description: 'foto = Fotos/Gemälde (Bitmap), zeichnung = Grafiken/Karten (SVG); Standard: alle' },
           anzahl: { type: 'integer', minimum: 1, maximum: 10, description: 'höchstens so viele Treffer (Standard 6)' },
@@ -609,7 +611,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     {
       name: 'import_chat_images',
       title: 'Bilder aus dem Chat übernehmen',
-      description: 'Übergibt Bilder aus diesem Chat an QuizE (Bilder-Ablage): Bilder, die die ‹Lehrkraft:Konto› hochgeladen hat, und Bilder, die du selbst in diesem Chat erzeugt hast (dann generated: true). Möchte die ‹Lehrkraft:Konto› erzeugte Bilder in QuizE, erst die Bilder erzeugen, dann dieses Werkzeug mit den Bilddateien aufrufen. Funktioniert in ChatGPT; liefert je Bild eine ID für "uploadedImage". Klappt es nicht, der Anweisung in der Antwort folgen (Bilder-Ablage).',
+      description: 'Übergibt Bilder aus diesem Chat an QuizE (Bilder-Ablage): Bilder, die die ‹Lehrkraft:Konto› hochgeladen hat, und Bilder, die du selbst in diesem Chat erzeugt hast (dann generated: true). Eigene Zeichnungen direkt als anpassbares SVG im Element speichern. Für erzeugte Rasterbilder erst die Bilder erzeugen und dann dieses Werkzeug mit den Bilddateien aufrufen. Funktioniert in ChatGPT; liefert je Bild eine ID für "uploadedImage". Klappt es nicht, der Anweisung in der Antwort folgen (Bilder-Ablage).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -677,12 +679,21 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       name: 'create_presentation',
       title: 'Präsentation anlegen',
       description: 'Legt eine neue Präsentation, ein Quiz oder eine Umfrage im Konto der ‹Lehrkraft:Konto› an. Nur für Neues: Soll eine vorhandene ergänzt oder geändert werden, nutze add_items oder update_presentation. Vorher list_folders und get_authoring_guide aufrufen. Melde den zurückgegebenen Ablageort. Bilder aus "svg", "imageUrl" (aus search_images) und "optionImages" werden auf den ‹Schulserver› übernommen; die Antwort nennt Bilder, die nicht geladen werden konnten, und Hinweise zur Qualität. Antwortoptionen von Quizfragen werden automatisch gemischt.',
+      _meta: { 'openai/fileParams': ['videoFiles'] },
       inputSchema: {
         type: 'object',
         properties: {
           title: { type: 'string' },
           ...appearance,
           folderId: { type:'string', description:'ID des passenden Ordners aus list_folders. Leerer String für das Hauptverzeichnis. Keine neuen Ordner anlegen.' },
+          videoFiles: {
+            type: 'array', minItems: 1, maxItems: 3,
+            description: 'MP4-Dateien aus dem Chat, je höchstens 15 MB. Nur bei erlaubter Übertragung. In questions als type "video", video "file:0" (erste Datei), "file:1" usw. referenzieren. Keine lokalen Pfade oder Base64.',
+            items: { type: 'object', required: ['download_url', 'file_id'], properties: {
+              download_url: { type: 'string' }, file_id: { type: 'string' }, file_name: { type: 'string' }, mime_type: { type: 'string' },
+            } },
+          },
+          videoRights: { type: 'boolean', description: 'Nur true, wenn die Übertragung der MP4-Dateien auf diesen Server gestattet ist.' },
           questions: { type: 'array', items: ITEM, minItems: 1, maxItems: 320 },
         },
         required: ['title', 'questions'],
@@ -794,52 +805,13 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
 
   const toolError = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
-  // ------------------------------------------------------------------ Bildsuche (Wikimedia Commons)
-  // Nur freie Lizenzen; die KI bekommt echte Dateinamen samt fertigem Bildnachweis und muss nichts raten.
-  const { API: COMMONS_API, UA, stripHtml } = commons;
-  const FREE = /^(cc0|public domain|pd\b|pd-|cc[ -]by(?:[ -]sa)?(?:[ -][\d.]+)?|cc[ -]by[ -]sa|attribution|copyrighted free use)/i;
-  async function searchCommons({ suche, art, anzahl }) {
-    const ft = art === 'foto' ? ' filetype:bitmap' : art === 'zeichnung' ? ' filetype:drawing' : '';
-    const qs = new URLSearchParams({
-      action: 'query', format: 'json', formatversion: '2', uselang: 'de',
-      generator: 'search', gsrnamespace: '6', gsrlimit: '24', gsrsearch: String(suche).slice(0, 200) + ft,
-      prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '480', iiextmetadatalanguage: 'de',
-      iiextmetadatafilter: commons.FIELDS,
-    });
-    const r = await fetch(COMMONS_API + '?' + qs, { headers: UA, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error('Wikimedia Commons antwortet nicht (' + r.status + ').');
-    const pages = (((await r.json()) || {}).query || {}).pages || [];
-    const list = (Array.isArray(pages) ? pages : Object.values(pages)).sort((a, b) => (a.index || 0) - (b.index || 0));
-    const out = [];
-    for (const p of list) {
-      const ii = (p.imageinfo || [])[0];
-      if (!ii || !/^image\/(jpeg|png|svg\+xml|webp|gif)$/.test(ii.mime || '')) continue;
-      const md = ii.extmetadata || {};
-      const lic = stripHtml(md.LicenseShortName && md.LicenseShortName.value);
-      if (!FREE.test(lic)) continue;
-      if (ii.mime !== 'image/svg+xml' && Math.max(ii.width || 0, ii.height || 0) < 500) continue; // zu klein für den Beamer
-      const file = String(p.title || '').replace(/^File:/, '');
-      const noAttr = /^(cc0|public domain|pd)/i.test(lic) || (md.AttributionRequired && md.AttributionRequired.value === 'false');
-      out.push({
-        file,
-        imageUrl: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(file.replace(/ /g, '_')).replace(/%2C/g, ',').replace(/%28/g, '(').replace(/%29/g, ')'),
-        ...commons.credits(file, md),
-        license: lic,
-        attribution: !noAttr,
-        kind: ii.mime === 'image/svg+xml' ? 'Zeichnung' : 'Foto/Abbildung',
-        size: `${ii.width}×${ii.height}`,
-        description: stripHtml((md.ImageDescription && md.ImageDescription.value) || (md.ObjectName && md.ObjectName.value) || '').slice(0, 220),
-        thumb: ii.thumburl || ii.url,
-      });
-      if (out.length >= anzahl) break;
-    }
-    return out;
-  }
+  const imageSources = require('./image-sources');
+  const { UA } = commons;
   async function thumbContent(url) {
     try {
       const u = new URL(url);
-      if (!/(^|\.)wikimedia\.org$/.test(u.hostname)) return null;
-      const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(8000) });
+      if (!imageSources.safePreview(u.href)) return null;
+      const r = await fetch(u, { headers: UA, redirect:'error', signal: AbortSignal.timeout(8000) });
       const type = (r.headers.get('content-type') || '').split(';')[0];
       if (!r.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type)) return null;
       const buf = Buffer.from(await r.arrayBuffer());
@@ -936,6 +908,40 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
     const data = {folders, nextOffset:!a.folderId && entries.length > offset+50 ? offset+50 : null, local:app.localMode(who.teacher) === 'on'};
     return {content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data};
   }
+  // Kurzlebige Chat-Links niemals in einer Präsentation ablegen.
+  async function videoAttachments(req, teacher, args, body) {
+    const files = args.videoFiles;
+    if (!Array.isArray(files) || !files.length || files.length > 3 || args.videoRights !== true)
+      throw Error('Für den MP4-Import sind 1 bis 3 Dateien und die Berechtigung zur Übertragung erforderlich.');
+    if (!app.filesAllowed(teacher) || app.localMode(teacher) === 'on' || !base(req).startsWith('https://'))
+      throw Error('Der MP4-Import benötigt eine HTTPS-Plattform mit aktivierten Datei-Uploads.');
+    const refs = files.map((_, i) => body.questions.filter(q => q?.type === 'video' && q.video === 'file:' + i));
+    if (refs.some(list => !list.length)) throw Error('Jede Videodatei braucht ein passendes Video-Element.');
+    if (app.limited('mcpvideo:' + teacher.id, 12, 3600e3)) throw Error('Zu viele Videouploads. Bitte später erneut versuchen.');
+    const pending = [];
+    for (const [i, file] of files.entries()) {
+      if (!file?.file_id) throw Error('Die Datei-ID fehlt.');
+      let url = file.download_url, buf;
+      try {
+        for (let hop = 0; hop <= 3; hop++) {
+          if (new URL(url).protocol !== 'https:') break;
+          const r = await app.safeGet(url, {timeout:30000, maxBytes:15*1024*1024, headers:{Accept:'video/mp4, application/octet-stream'}});
+          if (r.status === 200) { buf = r.body; break; }
+          if (r.status < 300 || r.status >= 400 || !r.headers.location) break;
+          url = new URL(r.headers.location, url).href;
+        }
+      } catch { /* signierte Download-URLs nicht an die KI zurückgeben */ }
+      if (!buf || buf.length < 24 || buf.toString('ascii',4,8) !== 'ftyp' || !buf.includes('moov') || !buf.includes('mdat'))
+        throw Error('MP4-Datei fehlt, ist ungültig oder größer als 15 MB.');
+      pending.push({name:'Film-' + (i+1) + '.mp4', ext:'mp4', buf});
+      for (const q of refs[i]) q.video = base(req) + '/api/material/' + crypto.createHash('sha256').update(buf).digest('hex').slice(0,24) + '.mp4';
+    }
+    return () => {
+      const {used, quota} = app.storageOf(teacher);
+      if (quota && used + pending.reduce((n,f)=>n+f.buf.length,0) > quota) throw Error('Nicht genug Speicher für die Videodateien.');
+      body.materials = pending.map(f => ({...app.saveMaterial(teacher, f), id: app.id(4)}));
+    };
+  }
   async function callTool(req, who, name, a) {
     const tid = who.teacher.id;
     a = a && typeof a === 'object' ? a : {};
@@ -959,16 +965,19 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       return { content: [{ type: 'text', text: where + context + '\n\n' + text }] };
     }
     if (name === 'search_images') {
-      const suche = String(a.suche || '').trim();
+      const suche = String(a.suche || '').trim().slice(0,200);
       if (!suche) return toolError('Bitte "suche" angeben.');
       if (app.limited('mcpimg:' + tid, 150, 3600e3)) return toolError('Zu viele Bildsuchen in kurzer Zeit. Bitte später erneut.');
       const anzahl = Math.max(1, Math.min(10, Number.isInteger(a.anzahl) ? a.anzahl : 6));
-      let hits;
-      try { hits = await searchCommons({ suche, art: a.art, anzahl }); } catch (e) { return toolError('Bildsuche nicht möglich: ' + e.message + ' Alternativ selbst eine Grafik als "svg" zeichnen.'); }
-      if (!hits.length) return { content: [{ type: 'text', text: `Keine frei lizenzierten Bilder zu „${suche}“ gefunden. Andere Suchbegriffe probieren (englisch, Fachbegriff, lateinischer Name) oder eine Grafik als "svg" zeichnen.` }], structuredContent: { results: [] } };
-      const lines = [`${hits.length} Treffer auf Wikimedia Commons zu „${suche}“ (nur freie Lizenzen). Passendes Motiv wählen und "imageUrl" sowie "credit" und "creditTitle" GENAU so übernehmen:`, ''];
+      const quelle=a.quelle||'alle';
+      if(quelle!=='alle'&&!imageSources.providers.includes(quelle))return toolError('Unbekannte Bildquelle.');
+      let hits, unavailable;
+      try { ({results:hits,unavailable}=await imageSources.search({suche,art:a.art,anzahl,quelle})); } catch (e) { return toolError('Bildsuche nicht möglich: ' + e.message + ' Alternativ selbst eine Grafik als "svg" zeichnen.'); }
+      const status = unavailable.length ? 'Nicht erreichbar: '+unavailable.join(', ')+'. ' : '';
+      if (!hits.length) return { content: [{ type: 'text', text: status+`Keine frei lizenzierten Bilder zu „${suche}“ gefunden. Andere Suchbegriffe probieren (englisch, Fachbegriff, lateinischer Name) oder eine Grafik als "svg" zeichnen.` }], structuredContent: { results: [], unavailable } };
+      const lines = [status+`${hits.length} Treffer zu „${suche}“ (nur freie Lizenzen). Passendes Motiv wählen und "imageUrl" sowie "credit" und "creditTitle" GENAU so übernehmen:`, ''];
       hits.forEach((x, i) => {
-        lines.push(`${i + 1}. ${x.file} (${x.kind}, ${x.size}, ${x.license}${x.attribution ? '' : ', ohne Namensnennung'})`);
+        lines.push(`${i + 1}. ${x.file} (${x.source}${x.via ? " über "+x.via : ""}, ${x.kind}, ${x.size}, ${x.license}${x.attribution ? '' : ', ohne Namensnennung'})`);
         if (x.description) lines.push(`   Beschreibung: ${x.description}`);
         lines.push(`   imageUrl: ${x.imageUrl}`, `   credit: ${x.credit}`, `   creditTitle: ${x.creditTitle}`);
       });
@@ -978,7 +987,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         const thumbs = await Promise.all(hits.slice(0, 6).map((x) => thumbContent(x.thumb)));
         thumbs.forEach((t, i) => { if (t) content.push({ type: 'text', text: `Vorschau ${i + 1}: ${hits[i].file}` }, t); });
       }
-      return { content, structuredContent: { results: hits.map(({ thumb, ...x }) => ({ ...x, preview: thumb })) } };
+      return { content, structuredContent: { unavailable, results: hits.map(({ thumb, ...x }) => ({ ...x, preview: thumb })) } };
     }
     if (name === 'list_uploaded_images') {
       const link = `${base(req)}/teacher#/ki-bilder`;
@@ -1081,11 +1090,16 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
         if (error) return toolError(error);
         noNotes(body.questions);
         const gone = ki.sourcedOnly(body, body.questions);
+        let saveVideos;
+        if (a.videoFiles !== undefined) {
+          try { saveVideos = await videoAttachments(req, who.teacher, a, body); }
+          catch (e) { return toolError(e.message + ' Bitte stattdessen eine vollständige .quize-Datei anbieten.'); }
+        }
         ki.sortStops(body.questions, app.videoFields);
         const check = ki.checkVideos(body.questions, app.videoFields);
         if (check.errors.length) return videoError(check.errors);
         ki.arrangeQuizOptions(body.questions.filter(isNew));
-        const warnings = [...resolveUploads(tid, body.questions), ...await app.absorbMedia(body)];
+        const warnings = [...resolveUploads(tid, body.questions), ...await app.absorbMedia(body, {verifySources:true})];
         // Vor cleanSurvey verknüpfen, damit vorhandene Kompetenz-IDs an den Fragen erhalten bleiben.
         const match = Curriculum.destination(folderEntries(who), Curriculum.clean(body.curriculum), a.folderId);
         if (match) {
@@ -1102,6 +1116,9 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           body.curriculum = Curriculum.clean({ ...Curriculum.merge(supplied, match.curriculum), goals:chosen });
         }
         const hints = [...unproven(gone), ...check.hints, ...ki.qualityHints(body.questions, app.normalizeQuestion, body.misconceptions, body.curriculum?.goals)];
+        if (saveVideos) {
+          try { saveVideos(); } catch (e) { return toolError(e.message); }
+        }
         const all = app.loadSurveys(tid);
         // Selbst Angelegtes darf die KI 2 Stunden lang nachbessern (in der Übersicht sichtbar und widerrufbar)
         const now = Date.now(); // ein Zeitpunkt für alles: daran erkennt aiMade die Herkunft
@@ -1133,14 +1150,14 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
           if (!o) return q;
           if (q.type === 'keep') return { ...o };
           const keep = o.notes ? { notes: o.notes } : {};
-          for (const k of ['video', 'start', 'end', 'rewind', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart', 'aim', 'insights', 'goal']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
+          for (const k of ['video', 'start', 'end', 'rewind', 'aiGenerated', 'at', 'material', 'sec', 'hostTimer', 'bg', 'bgCredit', 'bgCreditTitle', 'bgOverlay', 'bgStyle', 'listAnim', 'paraAnim', 'reveal', 'qa', 'chart', 'aim', 'insights', 'goal']) if (o[k] !== undefined && q[k] === undefined) keep[k] = o[k];
           // Fehlvorstellungen gehören zu ihren Antworten: nur behalten, solange diese gleich sind
           if (o.misconceptions && q.misconceptions === undefined && ['type', 'options', 'correct', 'text', 'pairs', 'groups'].every((k) => q[k] === undefined || JSON.stringify(q[k]) === JSON.stringify(o[k]))) Object.assign(keep, { misconceptions: o.misconceptions, ...(o.sign ? { sign: o.sign } : {}) });
           // Titel der Bilder gehört zum Bild: nur behalten, solange es dasselbe ist
-          const same = (k) => q[k] === o[k] && JSON.stringify(q[k === 'image' ? 'optionImages' : k]) === JSON.stringify(o[k === 'image' ? 'optionImages' : k]);
+          const same = (k) => JSON.stringify(q[k]) === JSON.stringify(o[k]) && (k !== 'image' || o.optionCredits || JSON.stringify(q.optionImages) === JSON.stringify(o.optionImages));
           for (const [k, t] of [['image', 'creditTitle'], ['image2', 'credit2Title'], ['optionImages', 'optionCredits']]) if (o[t] && q[t] === undefined && same(k)) keep[t] = o[t];
           // Kennzeichnung „KI-generiert“ geht nicht verloren, wenn die KI den Nachweis beim Ändern weglässt
-          for (const [k, t] of [['image', 'credit'], ['image2', 'credit2']]) if (isAiCredit(o[t]) && q[t] === undefined && same(k)) keep[t] = o[t];
+          for (const [k, t] of [['image', 'credit'], ['image2', 'credit2']]) if (o[t] && q[t] === undefined && same(k)) keep[t] = o[t];
           return { ...q, ...keep };
         });
         ki.arrangeQuizOptions(questions.filter(isNew));
@@ -1167,7 +1184,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
       const check = ki.checkVideos(questions, app.videoFields, (q) => { const o = q.id && before.get(q.id); return !!o && o.at === q.at && o.video === q.video; });
       if (check.errors.length) return videoError(check.errors);
       const hints = unproven(gone).concat(submitted.some((q) => q && app.normalizeQuestion(q).type === 'video' || q && q.at != null) ? check.hints : []).concat(ki.qualityHints(name === 'add_items' ? a.items : questions, app.normalizeQuestion, name === 'add_items' ? a.misconceptions : body.misconceptions, body.curriculum?.goals));
-      const warnings = [...resolveUploads(tid, questions), ...await app.absorbMedia(body)];
+      const warnings = [...resolveUploads(tid, questions), ...await app.absorbMedia(body, {verifySources:true})];
       const all = app.loadSurveys(tid);
       if (!aiUntil(all[old.id])) return noAccess(); // inzwischen gelöscht oder Freigabe beendet
       const version = (all[old.id].version || 0) + 1; // offene Editoren holen sich den neuen Stand
@@ -1183,6 +1200,7 @@ ${teacher ? `<p>Angemeldet als <b>${esc(teacher.name)}</b> (${esc(teacher.email)
   // ------------------------------------------------------------------ MCP (JSON-RPC über HTTP)
   const serverInfo = () => ({ name: 'quize', title: `QuizE – ${config.schoolName || 'Plattform'}`, version: require('./package.json').version });
   const instructions = (kind) => Words.text(`QuizE ist das Live-Abstimmungstool der ‹Schule› „${config.schoolName || ''}“. Rufe für neue Präsentationen zuerst list_folders auf. Vergleiche Fach, Stufe und Thema, bei Bedarf auch die Ordnerdetails. Nutze nur bei eindeutiger Übereinstimmung die folderId für Anleitung und Erstellung. Ohne Treffer im Hauptverzeichnis anlegen. Melde immer den tatsächlichen Pfad oder das Hauptverzeichnis. Rufe get_authoring_guide mit ${{ school: 'Thema, Fach, Klasse, Bundesland', uni: 'Thema, Fach, Studienphase' }[kind] || 'Thema'}${kind === 'other' ? '' : ', Niveau'} und art auf (presentation = Folien mit Fragen, slides = nur Folien, quiz, survey = Umfrage, video = Video-Quiz). Folge der Anleitung. Eine Gliederung (outline) hilft bei mehreren Themenblöcken, bei Quizzen meist weglassen. 
+Erstelle Präsentationen direkt in QuizE. Für ein Videoquiz die Videoquelle und die folgenden Stopps mit at zusammen speichern. Eingebaute StyledVideos über die unterstützte Kennung einfügen. Neue MP4-Dateien aus dem Chat bei erlaubter Übertragung als videoFiles übergeben. Fehlt die nötige Funktion, liefere eine vollständige importierbare .quize-Datei mit Video statt einer reinen Folienfassung.
 Gibt die ‹Lehrkraft:Konto› ein Video an (Link, Datei oder Transkript), erstelle ein Video-Quiz: get_authoring_guide mit art "video" erklärt den Ablauf und wie du gute Stellen für Fragen findest. Setze Zeitpunkte nur nach Inhalt, den du wirklich kennst. Fehlt er dir, bitte um das Transkript mit Zeitangaben.
 Nutze kontext und einsatz für Material aus dem Gespräch. Verwende Bilder nur, wenn sie das Verständnis fördern. Eigene Bilder der ‹Lehrkraft:Konto› haben Vorrang (import_chat_images oder list_uploaded_images). Wünscht sie von dir erzeugte Bilder: erst erzeugen, dann mit import_chat_images (generated: true) übergeben. Zeichne Skizzen als svg und suche Fotos mit search_images. Erfinde keine Dateinamen. Lückentexte als gap mit [Lücken] in text anlegen. Wo der Inhalt es hergibt, statt Multiple Choice auch match (Paare), group (Kategorien), ranking mit quiz: true (richtige Reihenfolge) oder quiz mit multi: true (mehrere richtige) nutzen. Erstelle mit create_presentation und nenne den Editor-Link. Lösche nie etwas.
 Möchte die ‹Lehrkraft:Konto› Ordner für ein Fach, eine ${kind === 'school' ? 'Klassenstufe' : 'Stufe'} oder ein Oberthema oder Kompetenzen dazu, nutze create_folders (Struktur Fach > ${kind === 'school' ? 'Klassenstufe' : 'Stufe'} > Oberthema).

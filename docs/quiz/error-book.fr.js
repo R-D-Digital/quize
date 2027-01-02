@@ -1,5 +1,5 @@
-/* QuizE Demo, 2027-01-01 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
-/* Fehlerheft: gemeinsame Auswertung für Live-Sitzungen, eigenes Tempo und Tabellen-Spiel.
+/* QuizE Demo, 2027-01-02 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* Lernheft: gemeinsame Auswertung für Live-Sitzungen, eigenes Tempo und Tabellen-Spiel.
  * Gewertet sind Aufgaben mit Punkten, ohne Minispiele. Aus der Antwort zählt nur, welche falsche Möglichkeit gewählt war, bei Lückentext, Zuordnen,
  * Gruppieren, Reihenfolge und Schätzen nur, ob sie das eine hinterlegte Zeichen einer Fehlvorstellung zeigt (sign, siehe public/slip-signs.js):
  * Dazu gehört in der Frage die Fehlvorstellung, die dahinterstecken könnte ("misconceptions", in der Reihenfolge der Antworten).

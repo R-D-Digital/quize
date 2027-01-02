@@ -808,7 +808,7 @@ function rich(tag, text, block = false) {
   return el;
 }
 /** Text ohne Formatierungszeichen (für Tooltips, Listen, Dateinamen) */
-/** Fehlerheft des Tabellen-Spiels als Liste: offene Fragen mit ✕, verbesserte durchgestrichen mit ✓. meta(Eintrag) = Zusatz unter der Frage, fold: Lösung erst nach einem Klick */
+/** Lernheft des Tabellen-Spiels als Liste: offene Fragen mit ✕, verbesserte durchgestrichen mit ✓. meta(Eintrag) = Zusatz unter der Frage, fold: Lösung erst nach einem Klick */
 /** Gleicher Satz in anderer Schreibweise (wie same() in error-book.js) */
 const errKey = (m) => String(m || '').normalize('NFKC').toLowerCase().replace(/[„“”"‚‘’'»«]/g, '').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
 /** Fundorte einer Fehlvorstellung als kleine Marken: Quiz und Stufe, je häufiger, desto kräftiger. Nur wenn es mehr als einen Ort gibt oder Stufen */
@@ -833,7 +833,7 @@ function errTiles(x, { fold, host, skip = '' }) {
     m.m && errKey(m.m) !== skip ? h('div.eb-slip', h('small', 'Possible misconception: '), m.m) : null))) : null,
   sol ? (fold ? h('details', h('summary', 'Solution'), sol) : h('div.eb-s', h('small', 'Solution'), sol)) : null];
 }
-/** Fehlerheft einer Person: zuerst, was dahinterstecken könnte – je Fehlvorstellung die Fragen, in denen sie sich zeigt –, dann die Kompetenzen.
+/** Lernheft einer Person: zuerst, was dahinterstecken könnte – je Fehlvorstellung die Fragen, in denen sie sich zeigt –, dann die Kompetenzen.
  *  Alle übrigen Fehler stehen zugeklappt darunter. source(e): Beleg, nur für den Host */
 function errFocus({ list, slips, goals }, { levels, meta, fold = false, host = false, source = null } = {}) {
   const all = list.flatMap((g) => g.items.map((x) => ({ x, from: list.length > 1 && g.title ? plain(g.title) + (levels ? ` · ${g.name}` : '') : '' }))), used = new Set();
@@ -1158,6 +1158,7 @@ function applyAccent(el, theme, design, light, ground, blur) {
   if (ground && el.style.getPropertyValue('--on-brand') !== '#fff') el.dataset.bgi = 'dark'; else delete el.dataset.bgi; // dunkle Schrift auf der Farbe
   if (el.dataset.design === 'pixel') el.dataset.px = Pixel.use(el.dataset.ground, t[2], light); else delete el.dataset.px;
   el.dataset.accent = t[0];
+  el.querySelectorAll('img[data-diagram]').forEach(showDiagram);
 }
 const BRAND_PROPS = ['--brand', '--brand-2', '--brand-ink', '--pink', '--on-brand', '--brand-deep', '--brand-btn', '--al'];
 /** Lesbar auf jeder Farbe: Schrift auf der Farbe (--on-brand, dunkel auf Sonne, Gelb, Mint und Himmelblau), die Farbe so weit abgedunkelt,
@@ -1582,6 +1583,7 @@ function youTubeId(v) {
  *  einer Videodatei. Nextcloud-Freigaben werden zum direkten Abruf (/s/…/download). '' = nicht brauchbar, auch Moodle-Adressen mit
  *  persönlichem Schlüssel: Den bekämen sonst alle Geräte. */
 function videoSource(v) {
+  if (/^quize:unter-null:(neutral|tafel|kontrast)$/.test(String(v).trim())) return String(v).trim();
   let s = String(v == null ? '' : v).trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
   s = ((s.match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || (/^[\w-]+(\.[\w-]+)+\//.test(s) ? 'https://' + s : '')).replace(/&amp;/g, '&');
@@ -1599,9 +1601,9 @@ function videoSource(v) {
   u.hash = '';
   return u.href;
 }
-const videoKind = (v) => (/^[A-Za-z0-9_-]{11}$/.test(v || '') ? 'youtube' : /^https:\/\/vimeo\.com\//.test(v || '') ? 'vimeo' : 'file');
+const videoKind = (v) => (/^quize:unter-null:(neutral|tafel|kontrast)$/.test(v) ? 'style' : /^[A-Za-z0-9_-]{11}$/.test(v || '') ? 'youtube' : /^https:\/\/vimeo\.com\//.test(v || '') ? 'vimeo' : 'file');
 /** Anbieter zum Anzeigen: YouTube, Vimeo oder der Server der Videodatei */
-const videoName = (v) => ({ youtube: 'YouTube', vimeo: 'Vimeo' }[videoKind(v)] || (() => { try { return new URL(v).hostname; } catch { return ''; } })());
+const videoName = (v) => ({ style: 'StyledVideo · Unter null', youtube: 'YouTube', vimeo: 'Vimeo' }[videoKind(v)] || (() => { try { return new URL(v).hostname; } catch { return ''; } })());
 const videoLink = (v) => (v && videoKind(v) === 'youtube' ? 'https://youtu.be/' + v : v || '');
 /** So viele Sekunden setzt das Video nach einem Stopp früher wieder ein (im Editor einstellbar, fehlt = 2) */
 const rewindOf = (v) => v.rewind ?? 2;
@@ -1618,28 +1620,72 @@ function videoTail(qs, i) {
 /** Video als Schritt im eigenen Tempo: ganzes Stück bis zur ersten Frage */
 const videoHead = (qs, i) => ({ v: qs[i], from: qs[i].start || 0, to: qs[i + 1] && qs[i + 1].at != null ? qs[i + 1].at : qs[i].end || 0, n: qs[i + 1] });
 /** next = was am Ende des Stücks kommt: 'question', 'slide' oder '' (Video zu Ende) */
-const videoPart = (id, { v, from, to, n }) => ({ id, type: 'video', title: v.title, video: v.video, start: v.start || 0, from, to, next: !n || n.at == null ? '' : n.type === 'content' ? 'slide' : 'question' });
+const videoPart = (id, { v, from, to, n }) => ({ id, type: 'video', title: v.title, video: v.video, ...(v.aiGenerated === true ? { aiGenerated: true } : {}), start: v.start || 0, from, to, next: !n || n.at == null ? '' : n.type === 'content' ? 'slide' : 'question' });
 
+function quizMaterialVideo(source) {
+  try {
+    const url = new URL(source);
+    return url.origin === QZ.origin && !url.username && !url.password &&
+      /^\/api\/material\/[a-f0-9]{24}\.mp4$/.test(url.pathname);
+  } catch { return false; }
+}
+// Der erste ausgelieferte Hafenfilm enthielt noch keine KI-Kennung.
+function knownAiVideo(source) {
+  return videoKind(source) === 'style' || (quizMaterialVideo(source) &&
+    new URL(source).pathname === '/api/material/a0157744720b4231049aa939.mp4');
+}
 /**
  * Player für das Video-Quiz: YouTube und Vimeo über die postMessage-Schnittstelle ihrer Einbettung (kein externes Skript nötig), sonst
- * eine Videodatei im <video>. Lädt erst nach Zustimmung.
+ * eine Videodatei im <video>. Externe Quellen laden erst nach Zustimmung.
  * Werbung: now() ist immer die Zeit im Video selbst. YouTube nennt dessen Länge schon vor dem Start; meldet der Player danach eine andere
  * Länge oder ein anderes Video, läuft Werbung (ad) und seine Zeiten zählen nicht. Ohne neue Zeitangabe steht die Uhr nach 0,6 s still.
  */
-function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed = new Set(), skip, skipLabel = 'Skip video' } = {}) {
+function videoPlayer(source, { start = 0, aiGenerated = false, autoplay = false, fadeIn = 0, allowed = new Set(), skip, skipLabel = 'Skip video' } = {}) {
   const kind = videoKind(source), name = videoName(source);
+  const styled = kind === 'style', nativeMedia = styled || kind === 'file';
+  let disposeStyle;
+  const localVideo = styled || quizMaterialVideo(source);
   const el = h('div.yt-host');
+  let showLabel = aiGenerated || knownAiVideo(source);
+  let clearLabel;
+  function labelFirstPlayback() {
+    if (!showLabel || state !== 1 || ad || !media) return;
+    showLabel = false;
+    const label = h('div.video-ai', { role: 'status' }, icon('sparkle'), 'AI-generated');
+    el.append(label);
+    const film = el.querySelector('.yt');
+    const place = () => {
+      const w = film.clientWidth, h = film.clientHeight;
+      const ratio = media.videoWidth ? media.videoWidth / media.videoHeight : 16 / 9;
+      const pictureHeight = h - (styled ? media.offsetHeight : 0);
+      const width = Math.min(w, pictureHeight * ratio);
+      const height = width / ratio;
+      label.style.right = ((el.clientWidth - width) / 2 + width * .02) + 'px';
+      label.style.bottom = ((el.clientHeight - height + h - pictureHeight) / 2 +
+        Math.min(height * .24, styled ? 14 : 60)) + 'px';
+    };
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(film);
+    place();
+    clearLabel = () => { observer.disconnect(); label.remove(); clearLabel = null; };
+    timers.push(setTimeout(clearLabel, 3000));
+  }
   const subs = new Set();
   let media = null, time = start, stamp = performance.now(), state = -1, duration = 0, real = 0, sure = false, ad = false, ready = false;
   let vol = 100, fadeTimer = 0, faded = !fadeIn, sought = null, timers = [];
-  const tell = () => subs.forEach((fn) => fn(api));
+  const tell = () => { labelFirstPlayback(); subs.forEach((fn) => fn(api)); };
   const button = (text, onclick) => h('button.btn', { type: 'button', onclick }, text);
   const revoke = button('Disconnect video', () => { allowed.delete(source); unload(); promptVideo(); });
   revoke.classList.add('yt-revoke');
+  revoke.hidden = true;
   const without = () => (skip ? button(skipLabel, () => skip()) : button('Edit without video', () => el.replaceChildren(button('Video options', promptVideo))));
   function unload() {
     clearInterval(fadeTimer); timers.forEach(clearTimeout); timers = [];
-    if (media) { if (kind === 'file') { media.pause(); media.removeAttribute('src'); media.load(); } media.remove(); }
+    revoke.hidden = true;
+    clearLabel?.();
+    disposeStyle?.(); disposeStyle = null;
+    if (media) { if (nativeMedia) { media.pause(); media.removeAttribute('src'); media.load(); } media.remove(); }
     media = null; ready = false; state = -1; real = 0; sure = false; ad = false;
   }
   function promptVideo() {
@@ -1655,7 +1701,7 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
     if (!media) return;
     unload();
     el.replaceChildren(h('div.yt-consent', { role: 'alert' }, h('b', 'The video cannot be played'),
-      h('p', kind === 'file' ? 'The link must lead directly to a video file without signing in (ideally MP4). Nextcloud: share the single file without a password. Moodle: the file must be accessible without signing in.'
+      h('p', styled ? 'This version of QuizE does not include this StyledVideo.' : kind === 'file' ? 'The link must lead directly to a video file without signing in (ideally MP4). Nextcloud: share the single file without a password. Moodle: the file must be accessible without signing in.'
         : 'It may be private, deleted or not allowed to play on other sites.'),
       h('div.yt-actions', button('Try again', load), without())));
     tell();
@@ -1715,7 +1761,7 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
     if (d.event === 'ended' || d.event === 'finish') { report(x.seconds); setState(0); }
   }
   const onMsg = (e) => {
-    if (!media || kind === 'file' || !media.contentWindow || e.source !== media.contentWindow) return;
+    if (!media || nativeMedia || !media.contentWindow || e.source !== media.contentWindow) return;
     let d;
     try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
     if (!d || typeof d !== 'object') return;
@@ -1728,7 +1774,7 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
   const canSeek = () => { const r = media.seekable; return r.length > 0 && r.end(r.length - 1) > 0.5; };
   function loadFile() {
     const on = (names, fn) => names.split(' ').forEach((n) => media.addEventListener(n, () => { if (!media) return; fn(); tell(); }));
-    const v = media = h('video.yt', { controls: true, playsinline: true, preload: 'auto', src: source });
+    const v = media = h(styled ? 'audio' : 'video.yt', { controls: true, playsinline: true, preload: 'auto', src: styled ? '/styledvideos/unter-null.mp3' : source });
     on('loadedmetadata', () => { ready = true; duration = Number.isFinite(v.duration) ? v.duration : 0; if (time && canSeek()) v.currentTime = time; if (autoplay) api.play(); });
     on('timeupdate seeked', () => { sought = null; report(v.currentTime); });
     on('playing', () => { time = v.currentTime; setState(1); });
@@ -1740,7 +1786,7 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
   }
   function load() {
     unload();
-    if (kind === 'file') loadFile();
+    if (nativeMedia) loadFile();
     else {
       // origin = Herkunft dieser Seite (für postMessage), nicht QZ.origin – in der App sind beide verschieden
       const [, id, key] = kind === 'vimeo' ? source.match(/com\/(\d+)(?:\/(\w+))?/) : ['', source];
@@ -1754,10 +1800,17 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
         listen(); timers.push(...[300, 1000, 2500].map((t) => setTimeout(listen, t)));
       });
     }
-    el.replaceChildren(media, revoke);
+    if (styled) {
+      const audio = media;
+      el.replaceChildren(h('div.yt.style-film', audio));
+      import('./styledvideos/unter-null.mjs').then(({ mount }) => {
+        if (audio === media) disposeStyle = mount(audio, source.split(':')[2]);
+      }).catch(() => { if (audio === media) fail(); });
+    } else el.replaceChildren(media);
+    revoke.hidden = localVideo;
   }
   const api = {
-    el, source,
+    el, source, revoke,
     /** Zeit im Video, zwischen den Meldungen des Players kurz hochgerechnet */
     now: () => (state === 1 && !ad ? time + Math.min(0.6, (performance.now() - stamp) / 1000) : time),
     get state() { return ad ? 3 : state; }, // 1 läuft, 2 pausiert, 0 zu Ende, 3 lädt oder Werbung
@@ -1767,26 +1820,26 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
     get waiting() { return !!media && (ad || state === 3 || (state === -1 && autoplay) || (state === 1 && performance.now() - stamp > 1500)); },
     /** Zu Ende: das Video selbst, nicht eine Werbung davor */
     get ended() { return state === 0 && !ad && (!duration || time > duration - 3); },
-    play: () => { if (!media) return; if (kind === 'file') media.play().catch(() => {}); else if (kind === 'vimeo') vimeo('play'); else yt('playVideo'); },
+    play: () => { if (!media) return; if (nativeMedia) media.play().catch(() => {}); else if (kind === 'vimeo') vimeo('play'); else yt('playVideo'); },
     pause: () => {
       time = api.now();
       if (!media) return;
-      if (kind === 'file') media.pause(); else if (kind === 'vimeo') vimeo('pause'); else yt('pauseVideo');
+      if (nativeMedia) media.pause(); else if (kind === 'vimeo') vimeo('pause'); else yt('pauseVideo');
       state = 2;
     },
     toggle: () => (state === 1 ? api.pause() : api.play()),
     seek: (s) => {
-      if (kind === 'file' && ready && media && !canSeek()) { time = media.currentTime; return; }
+      if (nativeMedia && ready && media && !canSeek()) { time = media.currentTime; return; }
       time = s; stamp = performance.now(); sought = { to: s, until: stamp + 1500 };
       if (state === 0) state = 2;
       if (!media) return;
-      if (kind === 'file') { if (ready) media.currentTime = s; } else if (kind === 'vimeo') vimeo('setCurrentTime', s); else yt('seekTo', [s, true]);
+      if (nativeMedia) { if (ready) media.currentTime = s; } else if (kind === 'vimeo') vimeo('setCurrentTime', s); else yt('seekTo', [s, true]);
     },
     /** Lautstärke weich ändern (die Player kennen nur feste Werte → in kleinen Schritten) */
     fade: (to, ms, done) => {
       clearInterval(fadeTimer);
       const from = vol, t0 = performance.now();
-      const set = (v) => { vol = v; if (!media) return; if (kind === 'file') media.volume = v / 100; else if (kind === 'vimeo') vimeo('setVolume', v / 100); else yt('setVolume', [v]); };
+      const set = (v) => { vol = v; if (!media) return; if (nativeMedia) media.volume = v / 100; else if (kind === 'vimeo') vimeo('setVolume', v / 100); else yt('setVolume', [v]); };
       if (ms <= 0) { set(to); if (done) done(); return; }
       fadeTimer = setInterval(() => {
         const k = Math.min(1, (performance.now() - t0) / ms);
@@ -1797,7 +1850,7 @@ function videoPlayer(source, { start = 0, autoplay = false, fadeIn = 0, allowed 
     on: (fn) => { subs.add(fn); return () => subs.delete(fn); },
     destroy: () => { unload(); window.removeEventListener('message', onMsg); subs.clear(); el.remove(); },
   };
-  if (allowed.has(source)) load(); else promptVideo();
+  if (localVideo || allowed.has(source)) load(); else promptVideo();
   return api;
 }
 /** Haltepunkte eines Videos: die direkt folgenden Fragen und Folien mit "at", nach Zeit sortiert */
@@ -2254,15 +2307,71 @@ function observeStageImage(box, onSize) {
   }
 }
 
+/** Nur eigens markierte QuizE-Grafiken. Die Originaldatei bleibt für Export und andere Designs erhalten.
+ * Nie SVG in das Seitendokument einsetzen. Ersetzt werden ausschließlich Farben in den Bildattributen. */
+const diagramSources = new WeakMap();
+function diagramImage(name, attrs = {}) {
+  const src = mediaUrl(name);
+  const img = h('img', { src, alt: '', ...attrs });
+  if (/^[a-f0-9]{24}\.svg$/.test(name)) prepareDiagram(img,src);
+  return img;
+}
+function diagramSvg(svg, design, accent) {
+  const [, , main, second] = themeOf(accent);
+  const dark = design === 'tafel' || design === 'nacht' || design === 'pixel';
+  const base = ({ tafel:'#103833', nacht:'#101d39', pixel:'#171a32', legende:'#fff0cc', pinnwand:'#fff7dd',
+    heft:'#f9fbff', comic:'#fff9eb', filz:'#fff1df', papier:'#fffdf1', magazin:'#fffdfa' })[design] || '#ffffff';
+  const mix = (a,b,t) => '#' + [1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
+  const paper = mix(base,main,design==='sanft' || design==='formen' ? .08 : .035);
+  const ink = dark ? '#ffffff' : design==='legende' ? '#3b1b05' : '#101c2e';
+  const colors = {
+    '#f7fafc':paper, '#15334a':ink,
+    '#006d67':design==='legende' ? '#66400e' : mix(main,ink,dark ? .67 : .52),
+    '#ab3e18':design==='legende' ? '#923410' : mix(second,ink,dark ? .67 : .52),
+    '#d4eee9':mix(paper,main,.13), '#ffe3cd':mix(paper,second,.13),
+    '#d4e0e9':mix(paper,ink,.09), '#d7eaf6':mix(paper,main,.12)
+  };
+  const legacy = /<svg\b[^>]*\bid="quize-math-v1"/i.test(svg);
+  return svg.replace(/\b(fill|stroke)="(#[\da-f]{6})"/gi,(all,key,hex)=>colors[hex.toLowerCase()] ? key+'="'+colors[hex.toLowerCase()]+'"' : all)
+    // Die erste Textzeile ist die Überschrift, auch bei älteren Grafiken mit Akzentfarbe.
+    .replace(/(<text\b[^>]*?\bfill=")#[a-f0-9]{6}"/i, (all,prefix)=>legacy ? prefix+ink+'"' : all)
+    .replace(/rx="\d+"/g,r=>legacy && design==='pixel'?'rx="0"':r)
+    .replace(/stroke-width="4"/g,w=>legacy && (design==='comic'||design==='pop')?'stroke-width="6"':w);
+}
+function showDiagram(img) {
+  const owner=img.closest('[data-accent]');
+  const source=diagramSources.get(img);
+  if (!source || !owner) return;
+  const {design,accent}=owner.dataset;
+  const key=(design||'')+':'+accent;
+  if (img.dataset.diagram===key) return;
+  img.dataset.diagram=key;
+  const svg=diagramSvg(source,design,accent);
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  img.style.setProperty('--pic','url("'+url+'")');
+  img.src=url;
+}
+async function prepareDiagram(img,src) {
+  // Auch lokal gespeicherte SVGs haben in der App eine Blob-Adresse.
+  try {
+    const res=await fetch(src);
+    if (!res.ok || !res.headers.get('Content-Type')?.startsWith('image/svg+xml') || +res.headers.get('Content-Length')>409600) return;
+    const svg=await res.text();
+    if (!/<svg\b[^>]*\bid="quize-(?:math|design)-v1"/i.test(svg) || svg.length>409600) return;
+    diagramSources.set(img,svg);
+    if (img.closest('[data-accent]')) showDiagram(img); else requestAnimationFrame(()=>showDiagram(img));
+  } catch { /* Bei fehlender Verbindung bleibt die Originalgrafik sichtbar. */ }
+}
 /** Bild auch als Hintergrund bereitstellen: So kann ein Design (Legende) seinen Rahmen darüberlegen, siehe --pic in style.css */
-function framedImg(img, src) {
+function framedImg(img, src, name) {
+  if (/^[a-f0-9]{24}\.svg$/.test(name)) prepareDiagram(img,src);
   img.style.setProperty('--pic', `url("${new URL(src, location.href).href.replace(/["\\\n]/g, encodeURIComponent)}")`);
   return img;
 }
 function slideImg(q, zoomable, key = 'image', creditKey = 'credit') {
   const src = mediaUrl(q[key]);
-  const img = framedImg(h('img', { src, alt: '', decoding: 'async' }), src);
-  if (zoomable) img.addEventListener('click', () => zoomImage(src));
+  const img = framedImg(h('img', { src, alt: '', decoding: 'async' }), src, q[key]);
+  if (zoomable) img.addEventListener('click', () => zoomImage(img.src));
   img.addEventListener('load', () => {
     if (!img.naturalWidth || !img.naturalHeight) return;
     const r = img.naturalWidth / img.naturalHeight;

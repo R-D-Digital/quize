@@ -200,19 +200,19 @@ function lgList(lv) {
 const LG_THEMES = [['ozean', '', '#2f6fe4', '#4aa3f0'], ['wald', '', '#17934a', '#69b83e'], ['gelb', '', '#f0bf14', '#ee9a22'], ['bordeaux', '', '#dc3030', '#ee7a3a']];
 const lgResTheme = (st) => (st.lg && !st.lg.attempt && !st.lg.ended && st.phase !== 'ended' && st.lg.levels && st.lg.last && LG_THEMES[st.lg.last.lv]) || null;
 
-/** Fehlerheft (nur, wenn der Host es eingeschaltet hat): Zusatz je Frage */
+/** Lernheft (nur, wenn der Host es eingeschaltet hat): Zusatz je Frage */
 const lgErrMeta = (x) => (x.n === 1 ? '1 Fehlversuch' : `${x.n} Fehlversuche`);
 const lgErrSum = (e) => [e.fixed ? `${e.fixed} verbessert` : '', e.open ? `${e.open} offen` : ''].filter(Boolean).join(' · ');
-/** Knopf zum Fehlerheft; ohne Einträge null. e = { open, fixed } */
-const lgErrBtn = (e, cls = '', open = lgErrSheet) => (e && (e.open || e.fixed) ? h('button.lg-err' + cls, { type: 'button', onclick: () => open() }, icon('clipboard-list'), h('span', 'Fehlerheft: ', h('b', lgErrSum(e))), icon('next')) : null);
-/** Fehlerheft als Blatt; only = { sid, lv } zeigt nur ein Quiz */
+/** Knopf zum Lernheft; ohne Einträge null. e = { open, fixed } */
+const lgErrBtn = (e, cls = '', open = lgErrSheet) => (e && (e.open || e.fixed) ? h('button.lg-err' + cls, { type: 'button', onclick: () => open() }, icon('clipboard-list'), h('span', 'Lernheft: ', h('b', lgErrSum(e))), icon('next')) : null);
+/** Lernheft als Blatt; only = { sid, lv } zeigt nur ein Quiz */
 async function lgErrSheet(only) {
   let list, slips, goals;
   try { ({ list, slips, goals } = await api(`/api/s/${me.code}/lg-errors`, { body: { pid: me.pid, token: me.token } })); } catch (e) { toast(e.message, 'error'); return; }
   if (only) list = list.filter((g) => g.sid === only.sid && g.lv === only.lv);
   const bg = h('div.sheet-bg'), close = () => bg.remove();
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
-  bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Fehlerheft' }, h('b', 'Fehlerheft'),
+  bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Lernheft' }, h('b', 'Lernheft'),
     h('p', 'Beantwortest du eine Frage später richtig, wird sie durchgestrichen. Diese Liste sehen nur du und die ‹Lehrkraft›.'),
     list.length ? h('div.er-own', errFocus({ list, slips: only ? null : slips, goals: only ? null : goals }, { levels: state.lg.levels, meta: lgErrMeta })) : h('p', 'Hier ist nichts offen.'),
     h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));

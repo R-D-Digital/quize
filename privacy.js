@@ -101,7 +101,7 @@ module.exports = function privacy(app, { keepOf, typeOf, managed }) {
     const mode = { id: 'Kennung und Passwort', email: 'E-Mail und Passwort', both: 'Kennung oder E-Mail und Passwort' }[v.mode];
     const summary = [
       ['Ergebnisse und beendete Tabellen-Spiele', v.keep ? days(v.keep) + ' nach Ende, bei mehreren Organisationen gilt die kürzeste Frist' : 'sofortige Löschung beim Ende'],
-      ['Fehlerheft', v.errors ? 'zulässig, wenn keine weitere Organisation es ausschließt' : 'deaktiviert'],
+      ['Lernheft', v.errors ? 'zulässig, wenn keine weitere Organisation es ausschließt' : 'deaktiviert'],
       ['Präsentationen und Ergebnisse', v.local ? 'Speicherung auf den Geräten der Mitglieder' : 'Serverbetrieb, bei weiterer lokaler Mitgliedschaft gilt die Gerätespeicherung'],
       ['Lernkonten', v.enabled ? 'aktiviert. Neue Konten verwenden ' + mode : 'Anmeldung und Registrierung deaktiviert'],
       ['Lernkonten nach letzter Anmeldung', days(v.accountDays)],

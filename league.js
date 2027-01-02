@@ -18,7 +18,7 @@
  * - Nach dem Ende: Antworten zu einzelnen Fragen sind sofort weg, der Verlauf der Durchläufe nach 24 Stunden. Tabellen und
  *   Bestwerte (mit Spitznamen) bleiben 2 Tage: für die Lehrkraft ganz, für Spieler ab 24 Stunden nur die eigene Zeile.
  *   Danach wird alles gelöscht. So kommt auch an sein Ergebnis, wer am Ende nicht verbunden war.
- * - Fehlerheft (L.errors, vom Host eingeschaltet, sonst wird nichts erhoben): je Person und Frage nur „offen“ oder „verbessert“ und die Anzahl
+ * - Lernheft (L.errors, vom Host eingeschaltet, sonst wird nichts erhoben): je Person und Frage nur „offen“ oder „verbessert“ und die Anzahl
  *   der Fehlversuche. Bei Multiple Choice steht dabei, welche falsche Möglichkeit zuletzt gewählt war (für die mögliche Fehlvorstellung; die Person selbst sieht sie erst nach dem Ende),
  *   aber nur, solange die Frage offen ist. Eine Uhrzeit gibt es nicht. Sehen dürfen es nur die Person selbst und der Host. Ausschalten löscht alles.
  */
@@ -85,7 +85,7 @@ module.exports = function league(app) {
     return { pts, max, done };
   }
 
-  // ------------------------------------------------------------ Fehlerheft: P.err = { 'sid:lv': { Frage: [Fehlversuche, 1 = offen | 0 = verbessert, gewählte falsche Möglichkeiten (nur offen)] } }
+  // ------------------------------------------------------------ Lernheft: P.err = { 'sid:lv': { Frage: [Fehlversuche, 1 = offen | 0 = verbessert, gewählte falsche Möglichkeiten (nur offen)] } }
   /** Fragen des laufenden Durchlaufs eintragen, die seit dem letzten Mal beantwortet wurden oder abgelaufen sind; end = Abgabe, Offenes zählt als nicht gelöst */
   function book(L, P, t = trackOf(L, P), end = false) {
     const tp = L.errors && t && t.participants.get(P.id);
@@ -117,7 +117,7 @@ module.exports = function league(app) {
   }
   const openIn = (P, key) => Object.values(P.err?.[key] || {}).reduce((n, e) => n + e[1], 0);
   const errSum = (P) => { let open = 0, fixed = 0; for (const m of Object.values(P.err || {})) for (const e of Object.values(m)) if (e[1]) open++; else fixed++; return { open, fixed }; };
-  /** Fehlerheft in der Reihenfolge der Quizze, je Quiz und Stufe eine Gruppe; line(Schlüssel, Frage, Nummer) liefert die Zeile oder null */
+  /** Lernheft in der Reihenfolge der Quizze, je Quiz und Stufe eine Gruppe; line(Schlüssel, Frage, Nummer) liefert die Zeile oder null */
   function errList(L, line) {
     const out = [];
     for (const v of L.surveys) for (const lv of L.tiers) {
@@ -165,7 +165,7 @@ module.exports = function league(app) {
     const of = (p) => qs.flatMap(({ sid, lv, q, t }) => { const e = p.err?.[tkey(sid, lv)]?.[q.id]; return e || p.best?.[sid]?.[lv] ? [[t, !(e && e[1]), lv, lvName(lv)]] : []; });
     return P ? errorBook.goalsOne(of(P)) : errorBook.goalsAll([...L.players.values()].map(of));
   }
-  /** Angaben, die für alle Quizze gleich sind (für neue Aufgaben aus dem Fehlerheft) */
+  /** Angaben, die für alle Quizze gleich sind (für neue Aufgaben aus dem Lernheft) */
   function curriculumOf(L) {
     const list = L.surveys.flatMap((v) => Object.values(v.versions).map((x) => x.survey.curriculum || {})), first = list[0] || {}, out = {};
     for (const k of Object.keys(first)) if (k !== 'goals' && list.every((c) => c[k] === first[k])) out[k] = first[k];
@@ -565,7 +565,7 @@ module.exports = function league(app) {
     sseSend(res, teacherState(L));
     req.on('close', () => L.teacherClients.delete(res));
   });
-  /** Fehlerheft: mit ?pid= für eine Person, sonst für alle zusammen ohne Namen */
+  /** Lernheft: mit ?pid= für eine Person, sonst für alle zusammen ohne Namen */
   route('GET', '/api/leagues/:code/errors', auth((req, res, { teacher, params, query }) => {
     const L = mine(teacher, params.code), pid = str(query.get('pid'), 40);
     if (!L) return send(res, 404, { error: 'Tabellen-Spiel nicht gefunden' });
@@ -594,7 +594,7 @@ module.exports = function league(app) {
       }
       case 'errors': {
         if (typeof body.on !== 'boolean') return send(res, 400, { error: 'Unbekannte Aktion' });
-        if (body.on && app.errorsOff(L.teacherId)) return send(res, 403, { error: 'Das Fehlerheft ist in deiner Organisation abgeschaltet.' });
+        if (body.on && app.errorsOff(L.teacherId)) return send(res, 403, { error: 'Das Lernheft ist in deiner Organisation abgeschaltet.' });
         setErrors(L, body.on);
         save(); // Ausgeschaltet: auch aus der Datei
         pushTeacher(L);
@@ -794,7 +794,7 @@ module.exports = function league(app) {
     for (const r of L.studentClients.get(P.id) || []) sseSend(r, st);
     send(res, 200, { ok: true, state: st });
   });
-  /** eigenes Fehlerheft; die Lösungen kommen erst nach dem Ende dazu */
+  /** eigenes Lernheft; die Lösungen kommen erst nach dem Ende dazu */
   route('POST', '/api/s/:code/lg-errors', (req, res, { params, body }) => {
     const L = leagues.get(params.code);
     const P = player(L, body.pid, body.token);
@@ -822,7 +822,7 @@ module.exports = function league(app) {
     /** Sperren (moderation.js): Präsentationen hinter einem Code; laufende Spiele mit einer gesperrten beenden */
     decksOf: (code) => (leagues.get(code)?.surveys || []).map((v) => v.sid),
     endDeck: (sid) => { for (const L of leagues.values()) if (L.surveys.some((v) => v.sid === sid)) endLeague(L); },
-    /** Organisation hat das Fehlerheft abgeschaltet: Gesammeltes in allen Spielen ihrer Mitglieder löschen */
+    /** Organisation hat das Lernheft abgeschaltet: Gesammeltes in allen Spielen ihrer Mitglieder löschen */
     dropErrors() {
       let n = 0;
       for (const L of leagues.values()) if (app.errorsOff(L.teacherId)) { if (L.errors) { setErrors(L, false); L.dirty = true; pushStudents(L); n++; } pushTeacher(L); }

@@ -976,6 +976,7 @@ function youTubeId(v) {
  *  einer Videodatei. Nextcloud-Freigaben werden zum direkten Abruf (/s/…/download). '' = nicht brauchbar, auch Moodle-Adressen mit
  *  persönlichem Schlüssel: Den bekämen sonst alle Geräte. */
 function videoSource(v) {
+  if (/^quize:unter-null:(neutral|tafel|kontrast)$/.test(String(v).trim())) return String(v).trim();
   let s = String(v == null ? '' : v).trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
   s = ((s.match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || (/^[\w-]+(\.[\w-]+)+\//.test(s) ? 'https://' + s : '')).replace(/&amp;/g, '&');
@@ -1014,7 +1015,7 @@ function videoFields(raw) {
   return { type: q.type, title: q.title, layout: q.layout, mini: q.mini, ...(q.type === 'video' ? { video: videoSource(pick(q.video, q.url, q.youtube, q.link, q.src)), start: parseTime(q.start) || 0, end: parseTime(q.end) || 0 } : at != null ? { at } : {}) };
 }
 /** next = was am Ende des Stücks kommt: 'question', 'slide' oder '' (Video zu Ende) */
-const videoPart = (id, { v, from, to, n }) => ({ id, type: 'video', title: v.title, video: v.video, start: v.start || 0, from, to, next: !n || n.at == null ? '' : n.type === 'content' ? 'slide' : 'question' });
+const videoPart = (id, { v, from, to, n }) => ({ id, type: 'video', title: v.title, video: v.video, ...(v.aiGenerated === true ? { aiGenerated: true } : {}), start: v.start || 0, from, to, next: !n || n.at == null ? '' : n.type === 'content' ? 'slide' : 'question' });
 
 /** Zeitangabe in Sekunden: 83, "83", "1:23", "1:02:03", "1m23s" */
 function parseTime(v) {
@@ -1375,6 +1376,7 @@ function cleanQuestion(raw, liveImages) {
     // nach einem Stopp so viele Sekunden wiederholen (fehlt = 2)
     const rw = int(pick(q.rewind, q.wiederholen), 0, 60, 2);
     if (rw !== 2) out.rewind = rw;
+    if (q.aiGenerated === true) out.aiGenerated = true;
   } else {
     if (q.during) {
       out.during = true;
@@ -1880,7 +1882,8 @@ const IMAGE_LINK_KEYS =['imageUrl', 'imageURL', 'image_url', 'imageLink', 'bildU
 const isLink = (v) => typeof v === 'string' && /^https?:\/\/\S+$/i.test(v.trim());
 /** Bilder aus einer neuen/geänderten Präsentation übernehmen: data-URLs, SVG-Code und Weblinks → data/media.
  *  Liefert Hinweise zu Bildern, die nicht übernommen werden konnten. */
-async function absorbMedia(body) {
+async function absorbMedia(body, {verifySources=false}={}) {
+  const proofs = new Map();
   const warnings = [];
   const jobs = [];
   const commonsLinks = []; // je Element die Weblinks seiner Bilder → Titel, Urheber und Lizenz nachschlagen
@@ -1888,6 +1891,58 @@ async function absorbMedia(body) {
     if (!q || typeof q !== 'object') return;
     const warn = (e) => warnings.push(`Element ${i + 1}: ${e.message}`);
     const from = { q, options: [] };
+    // Für Suchtreffer die Quelle unmittelbar vor dem Laden neu prüfen. Keine vom Modell erfundenen Nachweise.
+    const licensed = (value, slot, option) => {
+      const url = value.trim(), ref = imageLibrary.reference(url);
+      if (!ref) {
+        if (verifySources && imageLibrary.safePreview(url)) {
+          warn(new Error('Vorschaubild ausgelassen. Bitte den Quellenlink imageUrl aus search_images verwenden.'));
+          return true;
+        }
+        if (verifySources) warn(new Error('Externer Direktlink ohne automatische Lizenzprüfung. Bildrechte und Nachweis bitte selbst prüfen.'));
+        return false;
+      }
+      if (ref[0]==='commons' && !verifySources) return false;
+      if (option==null) {
+        const field=slot==='image2'?'credit2':'credit';
+        delete q[field]; delete q[field+'Title'];
+      }
+      jobs.push(async () => {
+        try {
+          const key = JSON.stringify(ref);
+          if (!proofs.has(key)) proofs.set(key, imageLibrary.verify(ref));
+          const hit = await proofs.get(key);
+          if (!hit || (ref[0]==='cleveland' && hit.imageUrl!==url)) {
+            warn(new Error('Bild ausgelassen, keine bestätigte Freigabe ('+ref[0]+').'));
+            return;
+          }
+          const file = await fetchImage(hit.download || imageLink(hit.imageUrl));
+          if (option!=null) {
+            q.optionImages[option]=file;
+            if (!Array.isArray(q.optionCredits)) q.optionCredits=[];
+            q.optionCredits[option]={title:hit.creditTitle,credit:hit.credit};
+          } else {
+            const field=slot==='image2'?'credit2':'credit';
+            q[slot]=file; q[field]=hit.credit; q[field+'Title']=hit.creditTitle;
+          }
+        } catch(e) { warn(new Error('Bild ausgelassen, Quelle oder Datei nicht erreichbar ('+ref[0]+').')); }
+      });
+      return true;
+    };
+    if (Array.isArray(q.optionImages) && q.optionImages.some(x=>isLink(x) && imageLibrary.reference(x.trim()))) {
+      // Bei gemischten Bildern bestehende Nachweise den einzelnen Karten zuordnen.
+      const main=!!(q.image || q.svg || q.imageUrl || q.imageData);
+      const n=q.optionImages.filter(Boolean).length + Number(main);
+      for (const [k,target] of [['credit','credit'],['creditTitle','title']]) {
+        const parts=String(q[k]||'').split(' / ');
+        if (!q[k] || parts.length!==n) continue;
+        if(!Array.isArray(q.optionCredits)) q.optionCredits=[];
+        if(main) q[k]=parts.shift(); else delete q[k];
+        q.optionImages.forEach((v,j)=>{
+          if(v)q.optionCredits[j]={...q.optionCredits[j],[target]:parts.shift()};
+        });
+      }
+    }
     if (q.optionImages != null && !Array.isArray(q.optionImages)) delete q.optionImages; // Unsinn statt Liste
     commonsLinks.push(from);
     if (typeof q.imageData === 'string') { try { q.image = storeDataUrl(q.imageData); } catch (e) { warn(e); } }
@@ -1900,7 +1955,7 @@ async function absorbMedia(body) {
     if (link2) {
       delete q.image2;
       from.image2 = link2;
-      jobs.push(() => fetchImage(imageLink(link2.trim())).then((name) => { q.image2 = name; }, (e) => warn(new Error(`Zweites Bild nicht geladen (${e.message}) – ${link2.slice(0, 120)}`))));
+      if (!licensed(link2,"image2")) jobs.push(() => fetchImage(imageLink(link2.trim())).then((name) => { q.image2 = name; }, (e) => warn(new Error(`Zweites Bild nicht geladen (${e.message}) – ${link2.slice(0, 120)}`))));
     }
     const svg = pick(q.svg, q.grafik, q.skizze);
     if (typeof svg === 'string' && svg.trim()) { try { q.image = storeSvg(svg); } catch (e) { warn(e); } }
@@ -1909,7 +1964,7 @@ async function absorbMedia(body) {
     if (link && !(typeof q.image === 'string' && MEDIA_RE.test(q.image))) {
       delete q.image;
       from.image = link;
-      jobs.push(async () => {
+      if (!licensed(link,"image")) jobs.push(async () => {
         try { q.image = await fetchImage(imageLink(link.trim())); return; } catch (e) {
           const alt = await commonsLookalike(link.trim());
           if (alt) {
@@ -1929,7 +1984,7 @@ async function absorbMedia(body) {
         if (typeof x !== 'string') return '';
         if (SVG_START.test(x.slice(0, 2000))) { try { return storeSvg(x); } catch (e) { warn(e); return ''; } }
         if (x.startsWith('data:')) { try { return storeDataUrl(x); } catch (e) { warn(e); return ''; } } // aus .quize-Dateien
-        if (isLink(x)) { from.options[j] = x; jobs.push(() => fetchImage(imageLink(x.trim())).then((name) => { q.optionImages[j] = name; }, (e) => warn(new Error(`Antwortbild nicht geladen (${e.message})`)))); return ''; }
+        if (isLink(x)) { from.options[j] = x; if (!licensed(x,"optionImages",j)) jobs.push(() => fetchImage(imageLink(x.trim())).then((name) => { q.optionImages[j] = name; }, (e) => warn(new Error(`Antwortbild nicht geladen (${e.message})`)))); return ''; }
         return x;
       });
     }
@@ -1961,7 +2016,7 @@ function splitScales(questions, limit) {
 }
 
 /** Sammlung der Fehlvorstellungen einer Präsentation als { text, source }: alle aus den Fragen und noch nicht verwendete, jede einmal. Gleiche Texte
- *  (ohne Groß/Klein und Punkt) werden vereinheitlicht, damit das Fehlerheft sie über mehrere Fragen zusammenzählt. Die KI gibt { id, text, source } an
+ *  (ohne Groß/Klein und Punkt) werden vereinheitlicht, damit das Lernheft sie über mehrere Fragen zusammenzählt. Die KI gibt { id, text, source } an
  *  und nennt in den Fragen die id; ohne Beleg nimmt QuizE von ihr nichts an (ki.sourcedOnly) */
 function collectMisconceptions(raw, questions) {
   const key = (t) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, ''), all = new Map(), ids = new Map();
@@ -3056,7 +3111,7 @@ function visiblePlaces(s) {
 // Fortlaufende Nummer je Zustand: das Handy verwirft ältere Zustände (z. B. eine
 // Antwort-Antwort, die erst nach dem Live-Update "nächste Frage" ankommt).
 let stateSeq = Date.now() * 1000;
-/** Fehlerheft der Sitzung: Aufgabe vorbei? Live nach der Auflösung, im eigenen Tempo, sobald die Person weiter ist oder geantwortet hat */
+/** Lernheft der Sitzung: Aufgabe vorbei? Live nach der Auflösung, im eigenen Tempo, sobald die Person weiter ist oder geantwortet hat */
 const errDone = (s) => (q, p) => {
   const got = s.answers.get(q.id);
   if (got?.has(p.id)) return isSelf(s) || s.phase === 'ended' || s.revealed.has(q.id);
@@ -3466,6 +3521,7 @@ function stopNext(s) { clearTimeout(s._nextT); s._nextT = null; s.nextAt = 0; }
 const {planRoute} = require('./adventure-route');
 const secondChance = require('./second-chance');
 const commons = require('./commons');
+const imageLibrary = require('./image-sources');
 const chanceTimers = new WeakMap();
 function chanceOwners(s) {
   return s.paces || (isSelf(s) ? [...s.participants.values()] : [s]);
@@ -4710,7 +4766,7 @@ localOrgs = SESSION_ONLY ? null : require('./localorgs')({
 // ---- KI-Connector für Claude, ChatGPT, Gemini … (MCP + OAuth), siehe mcp.js
 const aiChat = SESSION_ONLY ? null : require('./ai-chat')({ DATA, mail, isHttps, parseCookies, orgs, route, auth, send, limited, konten, config, teachers: () => teachers, prompt: (p, t) => ki.buildPrompt(p, 'chat', wordsOf(t.id)) });
 const connector = SESSION_ONLY ? null : require('./mcp')({
-  TYPES, LAYOUTS, MAP_LANDS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields,
+  TYPES, LAYOUTS, MAP_LANDS, THEMES, DESIGNS, MAX_SECTIONS, MAX_SOURCES, SEC_COLORS, normalizeQuestion, videoFields, filesAllowed, saveMaterial, storageOf,
   konten, config, ki, wordsOf, route, auth, send, id, str, limited, clientIp, safeEqual, sign, hashPassword, setAuthCookie, getTeacher, syncTeachers,
   teachers: () => teachers, loadSurveys, saveSurveys, cleanSurvey, absorbMedia, isPrivateIp, safeGet, checkPassword: (t, pw) => logins.checkPassword(t, pw), loginGuard: (req, email, t) => logins.guard(req, email, t), netBlock: (t, req) => (orgs ? orgs.loginBlock(t, clientIp(req)) : ''), mailWorks: () => mail.works(),
   kiImages, addKiImage, cropMedia, fetchImage, mediaBuf, localMode: (t) => localOrgs.mode(t), scoped: (tid, fn) => localOrgs.scoped(tid, fn), localCode: (req, code) => localOrgs.byCode(req, code), anyLocal: () => orgs.all().some((o) => o.local), MEDIA_RE,
@@ -4718,7 +4774,7 @@ const connector = SESSION_ONLY ? null : require('./mcp')({
   dirs: () => dirs, putFolders: (tid, x) => localOrgs.putFolders(tid, x), langOf,
   accessChanged: (tid, sid, aiUntil) => collab.aiAccess(tid, sid, aiUntil),
 });
-/** Frage in Worten für das Fehlerheft des Tabellen-Spiels, beim Lückentext mit Strichen statt Lösung */
+/** Frage in Worten für das Lernheft des Tabellen-Spiels, beim Lückentext mit Strichen statt Lösung */
 const askText = (q) => ({ t: q.title || '', ...(q.type === 'gap' ? { gap: gapParse(q.text).segs.join(' ___ ').replace(/\s+/g, ' ').trim().slice(0, 300) } : {}) });
 /** Lösung in Worten, je Teil eine Zeile; leer, wenn sie sich nur zeigen lässt (Bilder, Minispiele) */
 function solveText(q) {
@@ -4730,7 +4786,7 @@ function solveText(q) {
   if (q.type === 'group') return q.options.map((o, i) => `${o} → ${q.groups[q.correct[i]]}`);
   return (q.correct || []).map((i) => q.options[i]).filter(Boolean);
 }
-/** Hat die Organisation dieser Sitzung das Fehlerheft abgeschaltet? */
+/** Hat die Organisation dieser Sitzung das Lernheft abgeschaltet? */
 const noErrors = (s) => !!orgs && orgs.errorsOff(s.teacherId, s.guestOrg);
 /** Nach dem Abschalten: Auswertung in allen betroffenen Sitzungen und Tabellen-Spielen beenden, Gesammeltes löschen (siehe orgs.js) */
 function dropErrors() {
@@ -5259,7 +5315,7 @@ route('POST', '/api/sessions', (req, res, ctx) => {
   if (body.gate === false) sess.noGate = true; // „Einlass bei Andrang“ aus: Auch bei sehr vielen Beitritten wartet niemand (Standard: an)
   if (body.qaAnon) sess.qaAnon = true; // Fragen aus der Klasse ohne Namen anzeigen (Standard: mit Namen)
   const errorsOff = body.errors === true && noErrors(sess); // von der Organisation abgeschaltet: Die Sitzung startet ohne
-  if (body.errors === true && !errorsOff) sess.errors = true; // Fehlerheft: am Ende sieht jede Person ihre Fehler, der Host die häufigsten
+  if (body.errors === true && !errorsOff) sess.errors = true; // Lernheft: am Ende sieht jede Person ihre Fehler, der Host die häufigsten
   if (body.lockAnswers) sess.lockAnswers = true; // Antworten dürfen nach dem Absenden nicht mehr geändert werden
   if (body.events === false) sess.autoEvents = false; // Zufalls-Ereignisse (Standard: an)
   const name = str(body.name, 60);
@@ -5877,7 +5933,7 @@ route('POST', '/api/sessions/:code/control', (req, res, { teacher, pupil, params
   }
   send(res, 200, { ok: true });
 });
-/** Fehlerheft für den Host: Rangliste ohne Namen und alle Personen, mit ?pid= die Fehler einer Person */
+/** Lernheft für den Host: Rangliste ohne Namen und alle Personen, mit ?pid= die Fehler einer Person */
 route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, query }) => {
   const s = controlledSession(teacher, params.code, req.headers['x-remote-key'], pupil);
   if (!s) return send(res, 404, { error: 'Sitzung nicht gefunden' });
@@ -5890,11 +5946,11 @@ route('GET', '/api/sessions/:code/errors', (req, res, { teacher, pupil, params, 
   }
   send(res, 200, pid ? personErrors(s, s.participants.get(pid)) : errorBook.session(s, errDone(s)));
 });
-/** Fehlerheft einer Person für den Host */
+/** Lernheft einer Person für den Host */
 function personErrors(s, p) {
   return { list: p ? errorBook.person(s, p, errDone(s), { host: true }) : [], slips: p ? errorBook.sourced(errorBook.personSlips(s, p, errDone(s)), [s.survey]) : [], goals: p ? errorBook.personGoals(s, p, errDone(s)) : [], ...(s.survey.curriculum ? { curriculum: s.survey.curriculum } : {}) };
 }
-/** Das ganze Fehlerheft auf einmal, wenn danach nichts mehr auf dem Server bleibt */
+/** Das ganze Lernheft auf einmal, wenn danach nichts mehr auf dem Server bleibt */
 const allErrors = (s) => ({ all: errorBook.session(s, errDone(s)), people: Object.fromEntries([...s.participants.values()].map((p) => [p.id, personErrors(s, p)])) });
 route('GET', '/api/sessions/:code/export', (req, res, { teacher, pupil, params }) => {
   const s = ownSession(teacher, params.code, pupil);

@@ -2,7 +2,7 @@
  *
  * Feld "curriculum": { country, region, school, subject, topic, grade, goals: [{ id, text, note }] }, leere Angaben fehlen.
  * Ordner vererben ihre Angaben an alles, was darin liegt und selbst nichts anderes sagt (merge). Fragen nennen in "goal" die
- * Kennung einer Kompetenz ihrer Präsentation: Daraus zeigt das Fehlerheft, welche Kompetenz noch nicht sitzt (error-book.js). */
+ * Kennung einer Kompetenz ihrer Präsentation: Daraus zeigt das Lernheft, welche Kompetenz noch nicht sitzt (error-book.js). */
 'use strict';
 
 const Curriculum = (() => {

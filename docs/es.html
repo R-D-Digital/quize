@@ -4,7 +4,7 @@
 <title>QuizE: cuestionarios y presentaciones interactivas para la escuela</title>
 <meta name="description" content="Crea cuestionarios en cuatro niveles, prepara presentaciones en equipo y usa tu propia IA. QuizE es gratis, no tiene publicidad y puedes alojarlo tú.">
 <link rel="canonical" href="https://www.quize.net/es.html"><link rel="alternate" hreflang="de" href="https://www.quize.net/"><link rel="alternate" hreflang="en" href="https://www.quize.net/en.html"><link rel="alternate" hreflang="fr" href="https://www.quize.net/fr.html"><link rel="alternate" hreflang="es" href="https://www.quize.net/es.html"><link rel="alternate" hreflang="x-default" href="https://www.quize.net/en.html"><link rel="icon" href="favicon.ico?v=b03fec73a9" sizes="32x32"><link rel="icon" href="logo.svg?v=2848da0ce0" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="apple-touch-icon.png?v=343d8ce9e1">
-<meta name="theme-color" content="#9f253c"><link rel="preload" href="kalam-latin-700.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css?v=aca07fca0c"><script defer src="site.es.js?v=3f1740db75"></script>
+<meta name="theme-color" content="#9f253c"><link rel="preload" href="kalam-latin-700.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css?v=79513a8878"><script defer src="site.es.js?v=3f1740db75"></script>
 <noscript><style>dialog:target{display:block;position:absolute;inset:0;z-index:99;margin:0 auto;height:max-content}dialog button{display:none}</style></noscript></head>
 <body id="oben">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -28,6 +28,7 @@
 <p>Convierte tus diapositivas en cuestionarios interactivos. Con QuizE, toda la clase puede responder a la vez. Ves al momento dónde quedan dudas.</p>
 <div class="actions"><a class="btn" href="demo.es.html">Probar las preguntas <span>→</span></a></div>
 <div id="filme" role="group" aria-label="Ver vídeos">
+<button type="button" aria-haspopup="dialog" aria-controls="film-stile"><span><img src="media/stile.jpg?v=83bca99b0f" alt="" width="160" height="90"></span><b>15 diseños para clases y cuestionarios<small>49 s · Alemán</small></b></button>
 <button type="button" aria-haspopup="dialog" aria-controls="film-mars"><span><img src="media/mars.jpg?v=b34bac0d7f" alt="" width="160" height="90"></span><b>Descubre QuizE<small>3 min · Alemán</small></b></button>
 <button type="button" aria-haspopup="dialog" aria-controls="film-lernen"><span><img src="media/lernen.jpg?v=9139c28be9" alt="" width="160" height="90"></span><b>Para docentes<small>3 min · Alemán</small></b></button>
 </div>
@@ -100,7 +101,7 @@
 <div class="benefits"><div class="wrap"><b><svg><use href="#code"/></svg>Open Source</b><b><svg><use href="#heart"/></svg>Gratis y sin publicidad</b><b><svg><use href="#shield"/></svg>Sin cuentas de alumnado</b><b><svg><use href="#server"/></svg>Alojamiento propio</b></div></div>
 <section class="wrap" id="aufgaben">
 <div class="label">10 tipos de preguntas · 2D</div><h2>¿Cómo responde <em>tu clase?</em></h2>
-<p>Prueba un cuestionario sobre el sistema solar a tu ritmo. Elige Cuaderno, Pizarra, Leyenda o Pop y empieza por la pregunta que quieras. Al final, el cuaderno de errores te muestra qué puede haber detrás de las respuestas incorrectas. No necesitas cuenta. Tus respuestas se borran al terminar la ronda.</p>
+<p>Prueba un cuestionario sobre el sistema solar a tu ritmo. Elige Cuaderno, Pizarra, Leyenda o Pop y empieza por la pregunta que quieras. Al final, el cuaderno de aprendizaje te muestra qué puede haber detrás de las respuestas incorrectas. No necesitas cuenta. Tus respuestas se borran al terminar la ronda.</p>
 <div class="formats">
 <a href="demo.es.html#quiz">Opción múltiple<small>Elegir respuestas</small></a>
 <a href="demo.es.html#cloud">Nube de palabras<small>Reunir ideas</small></a>
@@ -168,7 +169,7 @@
 <ol><li><h3>Fotografiar el material</h3>Dale a tu IA, si lee imágenes, una foto de tu pizarra. No incluyas nombres, personas ni otros datos personales en la imagen.</li>
 <li><h3>Dar el encargo</h3>Elige “Crear con IA” en QuizE. Dale a tu IA la plantilla con asignatura, clase y objetivo. Pide una presentación con preguntas en cuatro niveles.</li>
 <li><h3>Revisar y empezar</h3>Importa el resultado o usa el conector de QuizE. Revisa contenidos y soluciones, muestra el código QR y empieza la ronda.</li></ol></div></section>
-<section class="block wrap" id="download"><div class="label">Código abierto · Versión 1.0.160</div><h2>El código de <span class="brand"><img src="logo.svg" alt=""><span>Quiz<b>E</b></span></span></h2>
+<section class="block wrap" id="download"><div class="label">Código abierto · Versión 1.0.161</div><h2>El código de <span class="brand"><img src="logo.svg" alt=""><span>Quiz<b>E</b></span></span></h2>
 <p>El código fuente del servidor y de la interfaz web es público en GitHub. Bajo la licencia <a href="AGPL-3.0-only.txt">GNU AGPL v3</a> puedes usarlo, revisarlo y modificarlo gratis. Para los logotipos y componentes de terceros valen los avisos del proyecto.</p>
 <div class="actions"><a class="btn" href="https://github.com/R-D-Digital/quize"><svg><use href="#code"/></svg>Abrir el proyecto en GitHub</a></div>
 <h2 id="installation">Instalación</h2>
@@ -182,16 +183,20 @@
 <details><summary>¿Cómo consigo las versiones nuevas?</summary><p>QuizE se actualiza con regularidad. Comprueba en la administración si hay una actualización firmada. Haz una copia de los datos y la configuración antes de instalarla. La <a href="#anleitung">guía de instalación</a> es para instalaciones nuevas.</p></details>
 </section></main>
 <footer><div class="wrap bar"><a href="#oben" class="brand"><img src="logo.svg" width="36" height="36" alt=""><span>Quiz<b>E</b></span></a><a href="mailto:info@quize.net">Contacto</a><a href="#impressum">Aviso legal</a><a href="#datenschutz">Privacidad</a><a href="lizenzen.es.html">Licencias</a></div></footer>
+<dialog id="film-stile" class="spot" aria-labelledby="stile-title">
+<form method="dialog"><button aria-label="Cerrar">×</button><h2 id="stile-title">15 diseños para clases y cuestionarios</h2></form>
+<video controls playsinline preload="none" controlslist="nodownload" aria-labelledby="stile-title" poster="media/stile.jpg?v=83bca99b0f" src="media/stile.mp4?v=baef367289"><track kind="captions" srclang="de" label="Deutsch" src="media/stile.vtt?v=db10ed66f7"></video>
+</dialog>
 <dialog id="film-mars" class="spot" aria-labelledby="mars-title">
 <form method="dialog"><button aria-label="Cerrar">×</button><h2 id="mars-title">Descubre QuizE</h2></form>
 <video controls playsinline preload="none" controlslist="nodownload" aria-labelledby="mars-title" poster="media/mars.jpg?v=b34bac0d7f" src="media/mars.mp4?v=fb69825218"><track kind="captions" srclang="de" label="Deutsch" src="media/mars.vtt?v=5727e06ce3"></video>
 </dialog>
 <dialog id="film-lernen" class="spot" aria-labelledby="lernen-title">
 <form method="dialog"><button aria-label="Cerrar">×</button><h2 id="lernen-title">Para docentes</h2></form>
-<video controls playsinline preload="none" controlslist="nodownload" aria-labelledby="lernen-title" poster="media/lernen.jpg?v=9139c28be9" src="media/lernen.mp4?v=24e8f3699e"><track kind="captions" srclang="de" label="Deutsch" src="media/lernen.vtt?v=355d2c8f35"></video>
+<video controls playsinline preload="none" controlslist="nodownload" aria-labelledby="lernen-title" poster="media/lernen.jpg?v=9139c28be9" src="media/lernen.mp4?v=f45cfb733b"><track kind="captions" srclang="de" label="Deutsch" src="media/lernen.vtt?v=3d5fe12c77"></video>
 </dialog>
 <dialog id="anleitung" class="guide" aria-label="guía de instalación"><form method="dialog"><button aria-label="Cerrar">×</button></form><h2>Instalar QuizE</h2>
-<p>Para la versión 1.0.160. Sigue los pasos en orden y copia los comandos. Sustituye <code>USUARIO</code>, <code>SERVER</code> y <code>quize.example.org</code> por tus datos.</p>
+<p>Para la versión 1.0.161. Sigue los pasos en orden y copia los comandos. Sustituye <code>USUARIO</code>, <code>SERVER</code> y <code>quize.example.org</code> por tus datos.</p>
 <nav aria-label="Contenido de la guía"><button type="button" data-step="g-system">Requisitos</button><button type="button" data-step="g-netz">Elegir la conexión</button><button type="button" data-step="g-laden">Instalar</button><button type="button" data-step="g-konto">Primera cuenta</button><button type="button" data-step="g-hilfe">Ayuda con problemas</button></nav>
 <h3 id="g-system">Requisitos del sistema</h3>
 <table><tbody>

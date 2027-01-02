@@ -1,4 +1,4 @@
-/* Fehlvorstellungen für das Fehlerheft, jede in der Quelle nachgelesen. Ohne Beleg bleibt eine Aufgabe ohne Fehlvorstellung.
+/* Fehlvorstellungen für das Lernheft, jede in der Quelle nachgelesen. Ohne Beleg bleibt eine Aufgabe ohne Fehlvorstellung.
  * Zweck (aim) und Erkenntnisse (insights) stehen bei den Fragen, Zeichen (sign) wie in slip-signs.js der Plattform. */
 const slips={
   geo:'The Sun moves around the Earth.',
@@ -38,7 +38,7 @@ const demoQuestions=[
 globalThis.quizeImage=name=>'pics/'+name;
 for(const q of demoQuestions)q.image=q.id+'.svg';
 const demoResults=new Map();
-const demoAnswers=new Map(); // Quizantworten der Runde für das Fehlerheft, in der Reihenfolge von demoQuestions
+const demoAnswers=new Map(); // Quizantworten der Runde für das Lernheft, in der Reihenfolge von demoQuestions
 let bookSeen=false;
 // Pro Abfrage 24 feste Beispiele. Eigene Einsendungen nur einmal hinzufügen.
 const classroom={
@@ -55,7 +55,7 @@ const classroom={
     'How do you wash your hair?', 'What was your best moment?', 'Would you fly to Mars?'
   ].map(text=>({text}))
 };
-// 24 simulierte Antworten je Quizfrage, Platz = Person. Beameransicht und Fehlerheft rechnen mit denselben Antworten.
+// 24 simulierte Antworten je Quizfrage, Platz = Person. Beameransicht und Lernheft rechnen mit denselben Antworten.
 const several=(...list)=>list.flatMap(([n,value])=>Array(n).fill(value));
 const pupils={
   quiz:several([6,[1]],[2,[0,1]],[2,[1,3]],[1,[0,2]],[1,[2,3]],[1,[0]],[11,[1,2]]),
@@ -132,9 +132,9 @@ function showDemoSummary(){
         screenKey='';
         render();
         scrollTo(0,0);
-      }},'Continue to the mistake log'))));
+      }},'Continue to the learning journal'))));
 }
-// Fehlerheft wie nach einer Sitzung: Auswertung und Ansichten stammen aus der Plattform (error-book.js, errBook, error-host.js).
+// Lernheft wie nach einer Sitzung: Auswertung und Ansichten stammen aus der Plattform (error-book.js, errBook, error-host.js).
 function bookData(){
   const everyone=[...pupils.quiz.keys(),'me'],done=()=>true;
   const session={
@@ -155,7 +155,7 @@ function showDemoBook(){
   setScreen('book',()=>{
     const {own,all}=bookData(),count=own.list.reduce((n,g)=>n+g.items.length,0);
     const body=h('div.er-body'),views={
-      own:()=>[...count?errFocus(own,{meta:x=>x.none?'not answered':''}):[h('p.demo-clean','All correct! Your mistake log is empty.')]],
+      own:()=>[...count?errFocus(own,{meta:x=>x.none?'not answered':''}):[h('p.demo-clean','All correct! Your learning journal is empty.')]],
       all:()=>[h('p.er-hint','This is how the teacher sees the whole class, without names. Here it is 24 simulated answers plus yours. “Individual questions” shows their purpose and solution.'),
         ...errSum(all.list,all.slips,all.all,'')]
     };
@@ -166,7 +166,7 @@ function showDemoBook(){
     };
     show('own');
     return shell(h('div.demo-summary',
-      h('div.demo-frame.d-frame.demo-plate',h('h1','Mistake log'),h('p',count===0?'Nothing left to work on':count===1?'1 question to work on':count+' questions to work on')),
+      h('div.demo-frame.d-frame.demo-plate',h('h1','Learning journal'),h('p',count===0?'Nothing left to work on':count===1?'1 question to work on':count+' questions to work on')),
       h('section.demo-book',seg([['own','Your mistakes'],['all','Whole class']],'own',show),body),
       h('button.btn.primary.big.demo-end',{onclick:()=>{
         demoAnswers.clear();

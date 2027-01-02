@@ -60,7 +60,7 @@
 #app>.s-top{display:none}
 #app>.s-top+.s-main{padding-top:clamp(12px,2.6dvh,24px)} /* ohne die Zeile darüber klebte die Frage am Kopf */
 #app>.self-nav{margin-top:8px}
-/* Fehlerheft am Ende: Inhalt und Formen aus der Plattform (.eb, .er-…), hier nur die Fläche */
+/* Lernheft am Ende: Inhalt und Formen aus der Plattform (.eb, .er-…), hier nur die Fläche */
 .demo-book{display:grid;gap:14px;box-sizing:border-box;width:min(100%,980px);margin:24px auto;padding:clamp(12px,2.4vw,22px);border-radius:min(var(--rr,18px),28px);background:var(--surface);color:var(--text);box-shadow:var(--shadow);text-align:left}
 .demo-book,.demo-book :is(.er-body,.er,.er-d,.er-mis,.er-slips,.eb,.eb-g>ul){grid-template-columns:minmax(0,1fr)}
 .demo-book :is(p,li,small,span){overflow-wrap:anywhere}

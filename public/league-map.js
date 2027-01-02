@@ -243,7 +243,7 @@ const LgMap = (() => {
       if (!md.classList.contains(k)) { md.className = 'gm-medal ' + k; cheer(md); }
     })).then(() => { if (p >= GOALS[0][1]) cheer(md, true); });
   }
-  /** Knopf zum Fehlerheft; das Blatt liegt unter dem Fenster, deshalb schließt es zuerst */
+  /** Knopf zum Lernheft; das Blatt liegt unter dem Fenster, deshalb schließt es zuerst */
   const errRow = (e, only) => lgErrBtn(e, '.gm-err', async () => { await close(); lgErrSheet(only); });
   /** Woraus sich die Gesamtpunkte zusammensetzen, dazu die eigene Tabelle */
   function breakdown() {

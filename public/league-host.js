@@ -46,10 +46,10 @@ function mapsRow(cur, onChange) {
     h('span.sd-opt-t', h('span.sd-opt-ic', icon('map')), h('span', 'Lernlandkarten', h('small', on ? 'Quizze als Orte auf einer Karte, Tabellen mit Landschaft' : MAPS_MISSING))), sw));
 }
 
-/** Schalter „Fehlerheft“ im Ablauf */
+/** Schalter „Lernheft“ im Ablauf */
 function errorsRow(cur, onChange) {
   return h('label.toggle-row.sd-opt', { 'data-tour': 'lg.errors', title: 'Ist der Schalter aus, wird dazu nichts erhoben.' },
-    h('span.sd-opt-t', h('span.sd-opt-ic', icon('clipboard-list')), h('span', 'Fehlerheft', h('small', 'merkt sich falsch beantwortete Fragen, bis sie richtig sind'))), switchEl(cur, onChange));
+    h('span.sd-opt-t', h('span.sd-opt-ic', icon('clipboard-list')), h('span', 'Lernheft', h('small', 'merkt sich falsch beantwortete Fragen, bis sie richtig sind'))), switchEl(cur, onChange));
 }
 
 /** Schalter „Einlass bei Andrang“ im Ablauf */
@@ -99,7 +99,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
   let styleTouched = !!prefs.theme;
   let maps = prefs.maps !== false; // Lernlandkarten (Standard: an, wenn das Feature-Paket da ist)
   let mix = prefs.mix !== false; // Antworten mischen (Standard: an)
-  let errors = prefs.errors === true; // Fehlerheft (Standard: aus, dann wird nichts erhoben)
+  let errors = prefs.errors === true; // Lernheft (Standard: aus, dann wird nichts erhoben)
   let full = prefs.full === true;
   let gate = prefs.gate !== false; // Einlass bei Andrang (Standard: an)
   const withErrors = () => errors && !user?.errorsOff; // von der Organisation abgeschaltet: Die gemerkte Wahl bleibt, gilt aber nicht
@@ -198,7 +198,7 @@ function leagueDialog({ dir, dirTitle, surveys }) {
     const next = h('button.btn.primary', { type: 'button', onclick: () => go2(step + 1), disabled: !ready(), title: why() }, 'Weiter ', icon('arrowRight'));
     if (step === 1) {
       foot.replaceChildren(
-        known ? h('button.btn', { 'data-tour': 'lg.quick', type: 'button', onclick: () => start(), disabled: !ready(), title: why() || `Mit der letzten Wahl starten: ${lgDur(minutes)}${mix ? ', Antworten gemischt' : ''}${withErrors() ? ', mit Fehlerheft' : ''}` }, playIcon(), ' Sofort starten') : h('span'),
+        known ? h('button.btn', { 'data-tour': 'lg.quick', type: 'button', onclick: () => start(), disabled: !ready(), title: why() || `Mit der letzten Wahl starten: ${lgDur(minutes)}${mix ? ', Antworten gemischt' : ''}${withErrors() ? ', mit Lernheft' : ''}` }, playIcon(), ' Sofort starten') : h('span'),
         h('div.sd-foot-r', next));
     } else {
       foot.replaceChildren(
@@ -328,8 +328,8 @@ async function leagueHost(code) {
     return [
       ['?', 'So läuft das Tabellen-Spiel', explain], null,
       ...(gone ? [] : [[icon('timer'), ended ? 'Weiter trainieren …' : 'Zeit ändern …', timeDialog], [icon('palette'), 'Design ändern …', styleDialog]]),
-      ...(st && st.errors ? [[icon('clipboard-list'), 'Fehlerheft ansehen', () => { rView = 'errors'; setMode('report'); }], ...(gone ? [] : [[icon('close'), 'Fehlerheft ausschalten …', async () => { if (await confirmBox('Fehlerheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Fehlerheft ausgeschaltet und gelöscht', 'ok'); } }]])]
-        : st && !ended && !st.errorsOff ? [[icon('clipboard-list'), 'Fehlerheft einschalten', async () => { await ctl('errors', { on: true }); toast('Fehlerheft ist an. Es zählt, was ab jetzt beantwortet wird.', 'ok'); }]] : []),
+      ...(st && st.errors ? [[icon('clipboard-list'), 'Lernheft ansehen', () => { rView = 'errors'; setMode('report'); }], ...(gone ? [] : [[icon('close'), 'Lernheft ausschalten …', async () => { if (await confirmBox('Lernheft ausschalten? Alle gesammelten Fehler werden sofort gelöscht, auch auf den Geräten der Teilnehmenden.', 'Ausschalten')) { await ctl('errors', { on: false }); toast('Lernheft ausgeschaltet und gelöscht', 'ok'); } }]])]
+        : st && !ended && !st.errorsOff ? [[icon('clipboard-list'), 'Lernheft einschalten', async () => { await ctl('errors', { on: true }); toast('Lernheft ist an. Es zählt, was ab jetzt beantwortet wird.', 'ok'); }]] : []),
       ...(gone ? [] : [[icon('qr'), 'QR-Code groß', bigQr]]),
       ...(Full.can() && innerWidth <= 700 ? [[icon(Full.on() ? 'fullscreen-exit' : 'fullscreen'), Full.on() ? 'Vollbild verlassen' : 'Vollbild starten', Full.toggle]] : []), // sonst eigener Knopf daneben
       ...(st && st.design ? [] : [[icon('sun-moon'), 'Hell / Dunkel', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('ms:ptheme', t); }]]),
@@ -713,12 +713,12 @@ async function leagueHost(code) {
   let rq = '', rsort = 'table';
   const rSearch = h('input.input', { type: 'search', placeholder: 'Name suchen …', 'aria-label': 'Name suchen' });
   rSearch.addEventListener('input', () => { rq = rSearch.value.trim().toLowerCase(); errs?.search(rq); drawReport(); });
-  // Umschalter „Ergebnisse | Fehlerheft“ (nur mit eingeschaltetem Fehlerheft)
+  // Umschalter „Ergebnisse | Lernheft“ (nur mit eingeschaltetem Lernheft)
   let rView = 'results', errs = null, errSig = '', errT = 0;
   const rTable = h('div.lg-rep-wrap'), errBox = h('div.lg-rep-err', { hidden: true }), rSwitch = h('div.lg-rep-switch', { hidden: true });
-  const drawSwitch = () => rSwitch.replaceChildren(seg([['results', 'Ergebnisse'], ['errors', 'Fehlerheft']], rView, (v) => { rView = v; rSig = ''; drawReport(); }));
+  const drawSwitch = () => rSwitch.replaceChildren(seg([['results', 'Ergebnisse'], ['errors', 'Lernheft']], rView, (v) => { rView = v; rSig = ''; drawReport(); }));
   cleanup.push(() => clearTimeout(errT));
-  /** Fehlerheft in der Auswertung; bei neuen Antworten lädt es höchstens alle 2 Sekunden nach */
+  /** Lernheft in der Auswertung; bei neuen Antworten lädt es höchstens alle 2 Sekunden nach */
   function drawErrors() {
     const sig = JSON.stringify(st.players.map((p) => [p.id, p.name, p.errs]));
     if (!errs) { errs = errPanel(`/api/leagues/${code}/errors`, { levels: st.levels, title: () => st.title, people: () => st.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, open: p.errs || 0 })) }); errs.search(rq); errBox.replaceChildren(errs.el); errSig = sig; return; }
@@ -869,10 +869,10 @@ async function leagueHost(code) {
     skinned(body);
     standBox = { draw, close };
   }
-  /** Fehlerheft einer Person, unter ihren Ergebnissen */
+  /** Lernheft einer Person, unter ihren Ergebnissen */
   function personErrors(pid) {
     if (!st.errors) return null;
-    const box = h('section.lg-pd-err', h('h3', 'Fehlerheft'), h('p.muted', 'Wird geladen …'));
+    const box = h('section.lg-pd-err', h('h3', 'Lernheft'), h('p.muted', 'Wird geladen …'));
     errGet(`/api/leagues/${code}/errors?pid=${encodeURIComponent(pid)}`).then((r) => box.lastChild.replaceWith(errPerson(r, st.levels)), (e) => { box.lastChild.textContent = e.message; });
     return box;
   }

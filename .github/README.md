@@ -7,7 +7,7 @@
 
 <table><tr>
 <td width="50%" align="center"><a href="https://r-d-digital.github.io/quize/#film-mars"><img src="../docs/media/mars.jpg" alt="Video „QuizE im Überblick“ ansehen"></a><br><b><a href="https://r-d-digital.github.io/quize/#film-mars">▶ QuizE im Überblick</a></b><br>Fragen am Beamer, zehn Aufgabentypen, vier Lernstufen<br><sub>3 Min. · Deutsch mit Untertiteln</sub></td>
-<td width="50%" align="center"><a href="https://r-d-digital.github.io/quize/#film-lernen"><img src="../docs/media/lernen.jpg" alt="Video „Für Lehrkräfte“ ansehen"></a><br><b><a href="https://r-d-digital.github.io/quize/#film-lernen">▶ Für Lehrkräfte</a></b><br>Tabellen-Spiel, Fehlerheft und gezielte Übungen mit deiner KI<br><sub>3 Min. · Deutsch mit Untertiteln</sub></td>
+<td width="50%" align="center"><a href="https://r-d-digital.github.io/quize/#film-lernen"><img src="../docs/media/lernen.jpg" alt="Video „Für Lehrkräfte“ ansehen"></a><br><b><a href="https://r-d-digital.github.io/quize/#film-lernen">▶ Für Lehrkräfte</a></b><br>Tabellen-Spiel, Lernheft und gezielte Übungen mit deiner KI<br><sub>3 Min. · Deutsch mit Untertiteln</sub></td>
 </tr></table>
 
 **In English:** QuizE is a free, self-hosted tool for live polls, quizzes and interactive presentations in schools. Pupils need no account. The interface is available in German, English, French and Spanish. See the [website](https://r-d-digital.github.io/quize/en.html) for a demo, two short videos (in German) and the installation guide.
@@ -18,7 +18,7 @@
 - **Live, im Team oder im eigenen Tempo**, ohne Schülerkonto per QR-Code oder Code
 - **Ein Thema, vier Stufen:** Alle arbeiten am selben Thema, jede Person auf ihrem Niveau
 - **Tabellen-Spiel:** mehrere Quizze zu einer Klassenliga verbinden, der beste Versuch zählt
-- **Fehlerheft:** zeigt offene Fragen und welche Fehlvorstellung dahinterstecken könnte, in der [Demo](https://r-d-digital.github.io/quize/demo.html) zum Ausprobieren
+- **Lernheft:** zeigt offene Fragen und welche Fehlvorstellung dahinterstecken könnte, in der [Demo](https://r-d-digital.github.io/quize/demo.html) zum Ausprobieren
 - **Gemeinsam vorbereiten:** Präsentationen im Team bauen und direkt an der Folie Feedback geben
 - **Mit deiner KI:** aus eigenem Material Aufgaben erstellen lassen, prüfen und starten
 - **Vier Sprachen:** Deutsch, Englisch, Französisch und Spanisch
@@ -42,7 +42,7 @@ Zum Ausprobieren auf dem eigenen Rechner reicht [Node.js](https://nodejs.org) ab
 
 Fehler und Ideen kannst du als [Issue](https://github.com/R-D-Digital/quize/issues) melden. Bitte keine Daten von Schülerinnen und Schülern in Texte oder Bilder aufnehmen. Sicherheitslücken bitte nicht öffentlich melden, sondern an [info@quize.net](mailto:info@quize.net).
 
-Dieses Projekt enthält die ausgelieferte Fassung 1.0.160 und wird mit jeder Version neu geschrieben.
+Dieses Projekt enthält die ausgelieferte Fassung 1.0.161 und wird mit jeder Version neu geschrieben.
 
 ## Lizenz
 

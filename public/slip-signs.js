@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Woran eine Fehlvorstellung zu erkennen ist, wenn es keine Antwortmöglichkeiten gibt (Fehlerheft). Die Frage trägt dafür
+ * Woran eine Fehlvorstellung zu erkennen ist, wenn es keine Antwortmöglichkeiten gibt (Lernheft). Die Frage trägt dafür
  * höchstens eine Fehlvorstellung (misconceptions[0]) und ein Zeichen (sign), einen kurzen Text. Alle anderen Fehler bleiben ohne Vermutung:
  *   gap       1 → Wort          in Lücke 1 steht dieses (falsche) Wort
  *   match     Karte → Partner   falsch verbundenes Paar

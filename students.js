@@ -181,16 +181,22 @@ module.exports = function students(app, netAllowed) {
     save(o, peers(o, a.id));
     send(res, 200, { ok: true });
   }));
+  // Alte Kurse ohne Frist bleiben geschlossen. Auch nach der Vorschau erneut prüfen.
+  const isOpen = c => !!c.code && Number.isSafeInteger(c.joinUntil) && c.joinUntil > Date.now();
+  function invitedCourse(o, code) {
+    const key = codeOf(code);
+    return o.students.courses.find(c => isOpen(c) && c.code === key && o.members[c.owner]);
+  }
   route('POST', '/api/student/course', student((req, res, b, { o, a }) => {
     if (tooMany(req, res, 'course:' + a.id, 30)) return;
-    const c = o.students.courses.find(x => x.code === codeOf(b.code) && o.members[x.owner]);
-    if (!c) return fail(res, 404, 'Kurs nicht gefunden.');
+    const c = invitedCourse(o, b.code);
+    if (!c) return fail(res, 404, 'Kurscode ungültig oder abgelaufen.');
     send(res, 200, { name: c.name, joined: c.members.includes(a.id) || c.pending.includes(a.id) });
   }));
   route('POST', '/api/student/join', student((req, res, b, { o, a }) => {
     if (tooMany(req, res, 'join:' + a.id, 12)) return;
-    const c = o.students.courses.find(c => c.code === codeOf(b.code) && o.members[c.owner]);
-    if (!c) return fail(res, 404, 'Kurs nicht gefunden.');
+    const c = invitedCourse(o, b.code);
+    if (!c) return fail(res, 404, 'Kurscode ungültig oder abgelaufen.');
     if (!c.members.includes(a.id) && !c.pending.includes(a.id)) {
       c.pending.push(a.id);
       (c.requested ||= {})[a.id] = Date.now();
@@ -273,21 +279,30 @@ module.exports = function students(app, netAllowed) {
   });
   route('GET', '/api/orgs/:oid/courses', member((res, o, tid, body, req) => {
     const roster = ids => o.students.accounts.filter(a => ids.includes(a.id)).map(a => ({ id: a.id, ...profile(a) }));
-    send(res, 200, { courses: o.students.courses.filter(c => c.owner === tid).map(c => ({
-      id: c.id, name: c.name, code: c.code, url: app.inviteUrl(req, c.code).replace('#/register/', '#/course/'), members: roster(c.members), pending: roster(c.pending)
+    send(res, 200, { now: Date.now(), courses: o.students.courses.filter(c => c.owner === tid).map(c => ({
+      id: c.id, name: c.name,
+      ...(isOpen(c) ? { joinUntil: c.joinUntil, code: c.code, url: app.inviteUrl(req, c.code).replace('#/register/', '#/course/') } : {}),
+      members: roster(c.members), pending: roster(c.pending)
     })) });
   }));
   route('POST', '/api/orgs/:oid/courses', member((res, o, tid, b) => {
     const affected = new Set();
     const list = o.students.courses, name = clean(b.name, 80);
     if (b.action === 'create' && name) {
-      list.push({ name, active: Date.now(), requested: {}, id: id(12), owner: tid, code: id(5), pending: [], members: [] });
+      list.push({ name, active: Date.now(), requested: {}, id: id(12), owner: tid, pending: [], members: [] });
     } else {
       const c = byId(list, b.course);
       if (!c || c.owner !== tid) return fail(res, 404);
       for (const uid of [...c.members, ...c.pending]) affected.add(uid);
       if (b.action === 'delete') list.splice(list.indexOf(c), 1);
-      else if (b.action === 'rotate') c.code = id(5);
+      else if (b.action === 'rotate') {
+        if (![1, 12, 24, 168].includes(b.hours)) return fail(res, 400, 'Ungültige Beitrittsdauer.');
+        c.code = id(5);
+        c.joinUntil = Date.now() + b.hours * 3600000;
+      } else if (b.action === 'close') {
+        delete c.code;
+        delete c.joinUntil;
+      }
       else if (b.action === 'rename' && name) c.name = name;
       else {
         const a = byId(o.students.accounts, b.student);

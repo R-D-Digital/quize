@@ -187,9 +187,35 @@ const Learning = (() => {
     catch (e) { login(e.message); }
   }
 
-  async function courses(preferred) {
-    const list = h('div.learn-list', h('div.spinner')), content = h('main.learn-main', h('div.row-between', h('h1', 'Meine Kurse'), button('Zurück', () => go('#/'))), list);
-    view(topbar(), content);
+  function courseButton(ic, label, onclick, style = '') {
+    return h('button.btn.icon' + style, { type: 'button', title: label, 'aria-label': label, onclick }, icon(ic));
+  }
+  function courseForm(ic, label, submit, ...nodes) {
+    const el = form(label, submit, ...nodes);
+    const btn = el.querySelector('button[type=submit]');
+    btn.className = 'btn icon ' + (ic === 'trash' || ic === 'close' ? 'danger' : 'primary');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.replaceChildren(icon(ic));
+    el.append(h('div.course-actions', btn));
+    return el;
+  }
+  function courseDialog(title, ic, label, submit, ...nodes) {
+    modal(close => [h('h2', title), courseForm(ic, label, async data => {
+      await submit(data);
+      close();
+    }, ...nodes)], { x: true, small: true });
+  }
+  function courseCopy(value, label) {
+    return courseButton('copy', label, async () => {
+      try { await navigator.clipboard.writeText(value); toast('Kopiert', 'ok'); }
+      catch { toast('Kopieren nicht möglich – bitte markieren und kopieren.', 'error'); }
+    });
+  }
+
+  async function courses(preferred, selected, manage = false) {
+    const list = h('div', h('div.spinner')), content = h('main.t-wrap.admin.plastic.learn-main', list);
+    view(topbar(h('div.top-tabs', h('h1.on', h('span.tab-ic', { 'aria-hidden': 'true' }, icon('groups')), h('span', 'Meine Kurse')))), content);
     try {
       const me = await api('/api/me');
       if (!content.isConnected) return;
@@ -197,57 +223,164 @@ const Learning = (() => {
       const orgs = me.orgs.filter(o => o.courses);
       if (!orgs.length) return list.replaceChildren(h('p.muted', 'Für deine Organisation sind keine Lernkonten aktiviert.'));
       let oid = orgs.find(o => o.id === (preferred || me.workOrgId))?.id || orgs[0].id;
-      content.insertBefore(h('label.field', h('span', 'Organisation'), h('select', { onchange: e => { oid = e.target.value; load(); } },
-        orgs.map(o => h('option', { value: o.id, selected: o.id === oid }, o.name)))), list);
-      let seq = 0;
-      async function load() {
+      if (orgs.length > 1) content.insertBefore(h('label.field', h('span', 'Organisation'), h('select', {
+        onchange: e => { oid = e.target.value; selected = undefined; manage = false; load(); }
+      }, orgs.map(o => h('option', { value: o.id, selected: o.id === oid }, o.name)))), list);
+      let seq = 0, expiryTimer;
+      window.addEventListener('hashchange', () => clearTimeout(expiryTimer), { once: true });
+      async function load(afterCreate = false) {
+        clearTimeout(expiryTimer);
         const n = ++seq, path = '/api/orgs/' + oid + '/courses';
         list.replaceChildren(h('div.spinner'));
         let result;
-        try { result = await api(path); } catch (e) { if (n === seq) list.replaceChildren(h('p.error-msg', e.message)); return; }
-        if (n !== seq) return;
-        const change = async body => { await api(path, { body }); if (n === seq) await load(); };
+        try { result = await api(path); } catch (e) {
+          if (n === seq) list.replaceChildren(h('p.error-msg', e.message), courseButton('reset', 'Erneut versuchen', () => load()));
+          return;
+        }
+        if (n !== seq || !list.isConnected) return;
+        const items = result.courses;
+        const received = Date.now();
+        const serverNow = () => result.now + Date.now() - received;
+        function expireAt(until, redraw) {
+          clearTimeout(expiryTimer);
+          expiryTimer = setTimeout(() => {
+            if (content.isConnected && n === seq) redraw();
+          }, Math.max(0, until - serverNow()) + 50);
+        }
+        const change = async body => {
+          await api(path, { body });
+          if (n !== seq || !list.isConnected) return;
+          await load(body.action === 'create');
+        };
+        const nav = h('nav.adm-nav', { 'aria-label': 'Kursauswahl' });
+        const picker = h('button.adm-pick', { type: 'button', 'aria-haspopup': 'true', onclick: openPicker });
+        const pane = h('div.adm-grid');
+        const layout = h('div.adm-layout', nav, picker, pane);
+        const create = { id: null, name: 'Neuer Kurs' };
+        const label = c => [h('span.adm-ic', { 'aria-hidden': 'true' }, icon(c === create ? 'plus' : 'groups')),
+          h('span.adm-nav-t', c.name)];
+        function navigation(pick) {
+          const entry = c => h('button' + (selected === c.id ? '.on' : ''), {
+            type: 'button', 'aria-current': selected === c.id ? 'page' : null, onclick: () => pick(c)
+          }, label(c), c.pending?.length ? h('span.adm-dot.half', { role: 'img', title: 'Offene Anfragen', 'aria-label': 'Offene Anfragen' }) : null,
+          c.members && h('span.adm-count', { 'aria-label': c.members.length + ' Mitglieder' }, String(c.members.length)));
+          return [h('div.adm-nav-g', h('small.adm-nav-h', orgs.length === 1 ? orgs[0].name : 'Meine Kurse'), items.map(entry)),
+            h('div.adm-nav-g', courseButton('plus', 'Neuer Kurs', () => pick(create), '.course-add' + (selected === null ? '.on' : '')))];
+        }
+        function openPicker() {
+          const old = $('.menu-pop');
+          if (old) { const same = old._anchor === picker; old._close(); if (same) return; }
+          const menu = h('div.menu-pop.adm-nav.adm-nav-pop.course-menu', { role: 'group', 'aria-label': 'Kursauswahl' },
+            navigation(c => { menu._close(); show(c); picker.focus(); }));
+          menu.style.width = picker.offsetWidth + 'px';
+          popAt(picker, menu);
+          menu.querySelector('.on').focus();
+        }
+        function show(c) {
+          const focused = nav.contains(document.activeElement);
+          clearTimeout(expiryTimer);
+          if (selected !== c.id) manage = false;
+          selected = c.id;
+          nav.replaceChildren(...navigation(show));
+          picker.replaceChildren(...label(c), h('span.adm-pick-more', 'Kurs wählen', icon('down')));
+          pane.replaceChildren(c === create ? h('section.card.adm-sec.learn-panel',
+            h('h2', icon('plus'), ' Neuer Kurs'),
+            h('p.muted', 'Der Beitritt ist zunächst geschlossen. Unter „Kurs verwalten“ kannst du ihn zeitlich begrenzt öffnen.'),
+            courseForm('plus', 'Kurs erstellen', b => change({ action: 'create', ...b }), field('Kursname', 'name', { maxlength: 80 }))) : panel(c));
+          if (focused) nav.querySelector('.on').focus({ preventScroll: true });
+          if (layout.isConnected && layout.getBoundingClientRect().top < 70) layout.scrollIntoView({ block: 'start' });
+        }
         function panel(c) {
           const act = (action, extra = {}) => change({ action, course: c.id, ...extra });
-          const run = (action, extra, question) => async () => {
-            if (question && !await confirmBox(question, 'Bestätigen')) return;
-            try { await act(action, extra); } catch (e) { toast(e.message, 'error'); }
-          };
           const row = (a, pending) => {
-            const ref = { student: a.id };
-            return h('div.learn-row', h('div.row-between', h('div', h('b', a.firstName + ' ' + a.lastName), h('small', a.nickname)),
-              h('div.adm-acts', pending && button('Aufnehmen', run('approve', ref), '.primary'),
-                button(pending ? 'Ablehnen' : 'Entfernen', run('remove', ref, 'Aus der Kursliste entfernen?'), '.ghost'))),
-              !pending && h('details', h('summary', a.locked ? 'Name gesperrt · bearbeiten' : 'Name korrigieren'),
-                form('Namen speichern und sperren', async b => {
-                  if (await confirmBox('Der Name gilt für alle Kurse und kann danach nur von der Kursleitung geändert werden.', 'Bestätigen', { safe: true })) await act('correct', { ...b, ...ref });
-                }, names({ ...a, locked: false }))),
-              !pending && h('details.learn-recovery', h('summary', 'Passwort vergessen?'),
-                h('p.muted', 'Prüfe persönlich, wer vor dir steht. Die Person öffnet bei der Anmeldung die Passworthilfe und zeigt dir den Prüfcode.'),
-                form('Passwortänderung freigeben', async b => {
-                  await act('recovery', { ...ref, code: b.code });
-                  toast('Freigegeben. Das neue Passwort wird auf dem eigenen Gerät gesetzt.', 'ok');
-                }, field('Prüfcode', 'code', { maxlength: 10, autocapitalize: 'none' }))));
+            const ref = { student: a.id }, name = a.firstName + ' ' + a.lastName;
+            const edit = () => courseDialog('Name korrigieren', 'save', 'Namen speichern und sperren',
+              b => act('correct', { ...b, ...ref }), names({ ...a, locked: false }),
+              h('p.muted', 'Der Name gilt für alle Kurse. Nach dem Speichern kann ihn nur noch die Kursleitung ändern.'));
+            const recover = () => courseDialog('Passwortänderung freigeben', 'check', 'Passwortänderung freigeben', async b => {
+              await act('recovery', { ...ref, code: b.code });
+              toast('Freigegeben. Das neue Passwort wird auf dem eigenen Gerät gesetzt.', 'ok');
+            }, h('p', h('b', name), ' · ', a.nickname),
+            h('p.muted', 'Prüfe persönlich, wer vor dir steht. Die Person öffnet bei der Anmeldung die Passworthilfe und zeigt dir den Prüfcode.'),
+            field('Prüfcode', 'code', { maxlength: 10, autocapitalize: 'none' }));
+            const remove = pending ? 'Anfrage ablehnen' : 'Aus dem Kurs entfernen';
+            return h('div.learn-row', h('div.row-between',
+              h('div', h('b', name), a.locked && !pending && h('span', { title: 'Name gesperrt' }, ' ', icon('lock')), h('small', a.nickname)),
+              h('div.course-actions', pending
+                ? courseButton('check', 'Aufnehmen', () => act('approve', ref).catch(e => toast(e.message, 'error')), '.primary')
+                : [courseButton('edit', 'Name korrigieren', edit), courseButton('key-round', 'Passwortänderung freigeben', recover)],
+              courseButton(pending ? 'close' : 'trash', remove, () => courseDialog(remove + '?', pending ? 'close' : 'trash', remove,
+                () => act('remove', ref), h('p', name, ' · ', c.name)), '.danger'))));
           };
+          const valid = () => c.joinUntil > serverNow();
+          const until = () => 'Offen bis ' + new Date(c.joinUntil).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'medium' }) + ' Uhr';
           function showQr() {
+            if (!valid()) return draw();
+            const back = courseButton('arrowLeft', 'Zurück', () => courses(oid, c.id, true));
+            const sheet = h('section.card.learn-panel.learn-sheet', h('h1', c.name),
+              h('p.muted', 'Mit bestehendem Konto scannen und Aufnahme beantragen.'),
+              h('div.guest-qr', qrSvg(c.url, { ecc: 'M', margin: 4 })), h('h2', c.code), h('p', until()),
+              h('div.adm-acts', back, courseCopy(c.url, 'Link kopieren'),
+                courseButton('printer', 'Drucken', () => printInviteSheet(c.name + ' · ' + until(), c.url, c.code, 'Kurscode'))));
             // Auf dem Beamer dürfen weder Namen noch Anfragen neben dem QR-Code stehen.
-            content.replaceChildren(h('section.card.learn-panel.learn-sheet',
-              h('h1', c.name), h('p.muted', 'Mit bestehendem Konto scannen und Aufnahme beantragen.'),
-              h('div.guest-qr', qrSvg(c.url, { ecc: 'M', margin: 4 })), h('h2', c.code),
-              h('div.adm-acts', button('Zurück', () => courses(oid)), copyButton(() => c.url, 'Link kopieren'),
-                button('Drucken', () => printInviteSheet(c.name, c.url, c.code, 'Kurscode')))));
+            content.replaceChildren(sheet);
+            expireAt(c.joinUntil, () => sheet.replaceChildren(h('h1', c.name), h('p', 'Beitritt geschlossen'), back));
             window.scrollTo(0, 0);
           }
-          return h('section.card.learn-panel', h('div.row-between', h('h2', c.name), h('div.learn-code', h('b', c.code), copyButton(() => c.code, 'Kurscode kopieren'),
-            button([icon('qr'), ' QR-Code'], showQr, '.primary'))),
-            c.pending.length > 0 && [h('h3', 'Anfragen'), c.pending.map(a => row(a, true))],
-            h('h3', 'Mitglieder', ' · ', c.members.length), c.members.map(a => row(a, false)),
-            h('details.learn-section', h('summary', 'Kurs verwalten'),
-              form('Umbenennen', b => act('rename', b), field('Kursname', 'name', { value: c.name, maxlength: 80 })),
-              h('div.adm-acts', button('Neuer Kurscode', run('rotate', {}, 'Bisherigen Kurscode ersetzen?')), button('Kurs löschen', run('delete', {}, 'Kurs mit allen Mitgliedschaften löschen?'), '.danger'))));
+          const tools = h('div.course-tools');
+          function settings() {
+            const duration = h('select', [[1, '1 Stunde'], [12, '12 Stunden'], [24, '1 Tag'], [168, '1 Woche']]
+              .map(([hours, text]) => h('option', { value: hours }, text)));
+            const open = valid();
+            if (open) {
+              expireAt(c.joinUntil, draw);
+              tools.append(courseCopy(c.code, 'Kurscode kopieren'),
+                courseButton('qr', 'QR-Code anzeigen', showQr, '.primary'),
+                courseButton('lock', 'Beitritt schließen', () => act('close').catch(e => toast(e.message, 'error'))));
+            } else {
+              tools.append(courseButton('unlock', 'Beitritt öffnen', () => act('rotate', { hours: Number(duration.value) }).catch(e => toast(e.message, 'error')), '.primary'));
+            }
+            tools.append(
+              courseButton('edit', 'Kurs umbenennen', () => courseDialog('Kurs umbenennen', 'save', 'Umbenennen',
+                b => act('rename', b), field('Kursname', 'name', { value: c.name, maxlength: 80 }))),
+              courseButton('trash', 'Kurs löschen', () => courseDialog('Kurs löschen?', 'trash', 'Kurs löschen',
+                () => act('delete'), h('p', '„', c.name, '“ mit allen Mitgliedschaften löschen? Die Lernkonten bleiben erhalten.')), '.danger'));
+            if (open) return [h('div.learn-code',
+              h('button.adm-qr', { type: 'button', title: 'QR-Code vergrößern', 'aria-label': 'QR-Code vergrößern', onclick: showQr },
+                qrSvg(c.url, { ecc: 'M', margin: 4 })),
+              h('div', h('span.muted', 'Kurscode'), h('b', c.code), h('span.muted', until())))];
+            return [h('h3', 'Kursbeitritt geschlossen'),
+              h('p.muted', 'Wähle die Dauer und öffne den Beitritt über das Schloss oben.'),
+              h('label.field.course-duration', h('span', 'Dauer'), duration)];
+          }
+          const body = h('div', { role: 'tabpanel' });
+          function draw() {
+            clearTimeout(expiryTimer);
+            tabs.dataset.on = manage ? 'settings' : 'members';
+            tools.replaceChildren(courseButton('reset', 'Aktualisieren', () => load()));
+            body.setAttribute('aria-label', manage ? 'Kurs verwalten' : 'Mitglieder');
+            if (manage) return body.replaceChildren(...settings());
+            body.replaceChildren();
+            if (c.pending.length) body.append(h('h3', 'Anfragen · ', c.pending.length), ...c.pending.map(a => row(a, true)));
+            body.append(h('h3', 'Mitglieder · ', c.members.length), ...c.members.map(a => row(a, false)));
+            if (!c.members.length && !c.pending.length) body.append(h('p.muted', 'Noch keine Mitglieder. Öffne „Kurs verwalten“ über das Zahnrad, um einzuladen.'));
+          }
+          const tabs = tabStrip('', 'Kursbereiche', [['members', 'Mitglieder'], ['settings', 'Kurs verwalten']],
+            manage ? 'settings' : 'members', key => { manage = key === 'settings'; draw(); });
+          tabs.className = 'seg view-switch course-switch';
+          tabs.prepend(h('i.vs-pill', { 'aria-hidden': 'true' }));
+          for (const tab of tabs.querySelectorAll('button')) {
+            tab.title = tab.textContent;
+            tab.setAttribute('aria-label', tab.title);
+            tab.replaceChildren(icon(tab.dataset.key === 'members' ? 'groups' : 'settings'));
+          }
+          draw();
+          return h('section.card.adm-sec.learn-panel',
+            h('div.course-head', h('h2', icon('groups'), ' ', c.name),
+              h('div.course-bar', tabs, tools)), body);
         }
-        list.replaceChildren(h('section.card.learn-panel', form('Kurs erstellen', b => change({ action: 'create', ...b }), field('Kursname', 'name', { maxlength: 80 }))),
-          h('div.row-between', h('span.muted', 'Teile den Kurscode und prüfe die Anfragen vor der Aufnahme.'), button('Aktualisieren', load)), ...result.courses.map(panel));
+        show((afterCreate ? items.at(-1) : items.find(c => c.id === selected)) || items[0] || create);
+        list.replaceChildren(layout);
       }
       await load();
     } catch (e) { list.replaceChildren(h('p.error-msg', e.message)); }

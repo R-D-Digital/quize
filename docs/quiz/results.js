@@ -1,4 +1,4 @@
-/* QuizE Demo, 2027-01-01 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2027-01-02 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 const scaleSide = (q, i) => h('div.sr-side' + (i ? '.r' : ''), h('b', String(i ? q.max : q.min)), q.labels[i] ? rich('span', q.labels[i]) : null);
 const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const REVEAL_HOLD = 850;
@@ -109,7 +109,7 @@ function makeViz(q, ctx = {}) {
       const pos = h('span.ltr', '–'), pct = h('span.rank-pct');
       const fill = h('div.fill');
       const img = q.optionImages && q.optionImages[i];
-      const r = h('div.rank-row', { style: { '--c': OPTION_COLORS[i] } }, h('span.pos', pos), h('div.track', fill, img ? h('img.rimg', { src: mediaUrl(img), alt: '' }) : null, rich('div.txt', o || (img ? '' : '—')), isScored(q) ? pct : null));
+      const r = h('div.rank-row', { style: { '--c': OPTION_COLORS[i] } }, h('span.pos', pos), h('div.track', fill, img ? diagramImage(img, { class:'rimg' }) : null, rich('div.txt', o || (img ? '' : '—')), isScored(q) ? pct : null));
       el.append(r);
       return { r, pos, fill, pct };
     });
@@ -228,7 +228,7 @@ function stageContent(q, ctx = {}) {
     const src = mediaUrl(q.image);
     const img = h('img', { src, alt: '', onload: () => { if (img.naturalWidth && img.naturalHeight) { const ar = (img.naturalWidth / img.naturalHeight).toFixed(4); imgRatio.set(src, ar); img.style.setProperty('--ar', ar); } } });
     if (imgRatio.has(src)) img.style.setProperty('--ar', imgRatio.get(src));
-    framedImg(img, src);
+    framedImg(img, src, q.image);
     const imgBox = h('div.p-img', { title: ctx.live ? 'Klicken: Bild groß/klein (I)' : null }, img, credit);
     if (ctx.live) imgBox.addEventListener('click', () => body.classList.toggle('only-img'));
     // Höhe des Bildes messen → die Fläche daneben (Diagramm, Wortwolke …) wird gleich hoch (CSS: --img-h)
@@ -251,7 +251,7 @@ function barsViz(q, kind, ctx) {
   // Im Editor fest wählbar (q.chart: 'col' = Säulen, 'bar' = Balken); sonst automatisch
   const horiz = q.chart === 'bar' || (q.chart !== 'col' && (labels.length > 5 || maxLen > (narrow ? 6 : 20) || longWord > (narrow ? 6 : 13)));
   const imgs = q.optionImages || [];
-  const pic = (i) => (imgs[i] ? h('span.bimg', h('img', { src: mediaUrl(imgs[i]), alt: '' })) : null);
+  const pic = (i) => (imgs[i] ? h('span.bimg', diagramImage(imgs[i])) : null);
   // Kennzeichen vor der Antwort: kein A/B/C (die Farbe ordnet schon zu, so bleibt Platz für den Text) –
   // nur ✓/✗ bei Wahr/Falsch; beim Auflösen eines Quiz entfallen die Kästchen – richtige Säule + Name werden hervorgehoben
   const mark = (i) => (q.tf ? h('i', optMark(q, i)) : h('i.reveal-only', { 'aria-hidden': 'true' }));

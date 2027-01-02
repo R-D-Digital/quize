@@ -29,7 +29,7 @@
  *   color: '#rrggbb' (nur in der Verwaltung zu sehen, nur Admins ändern sie),
  *   logo?: { file: Bild in data/media, at, by: wer die Rechte am Bild bestätigt hat } (steht beim Laden neben dem QuizE-Logo),
  *   net?: { ips: ['192.0.2.0/24', …], login: Anmelden nur von dort, join: Beitreten zu Sitzungen nur von dort, at, by },
- *   noErrors?: true (Fehlerheft abgeschaltet: Mitglieder und Gäste können es nicht einschalten; nur Admins ändern das; fehlt = erlaubt),
+ *   noErrors?: true (Lernheft abgeschaltet: Mitglieder und Gäste können es nicht einschalten; nur Admins ändern das; fehlt = erlaubt),
  *   local?: { at, by } (lokale Organisation: Präsentationen und Ergebnisse nur auf den Geräten, siehe localorgs.js; nur Admins ändern das),
  *   keep?: 0 | 1 | 7 | … (Tage, die Ergebnisse nach dem Ende bleiben, siehe KEEP_DAYS; 0 = nichts speichern; nur Admins ändern es; fehlt = serverDays, länger geht nie),
  *   guest?: { h: Hash des Schlüssels, hint?: 'ab***yz', v: Stand, at }, guestIps?: ['192.0.2.1', '2001:db8::/64'],
@@ -139,7 +139,7 @@ module.exports = function orgs(app) {
   const platformLang = () => (get(config.defaultOrg) ? langOf(get(config.defaultOrg)) : only(Object.values(db)) || Langs.clean(config.language));
   /** Konto → Sprache seiner Organisationen (verschiedene oder keine: Plattform) */
   const langFor = (tid) => { const o = workOrg(tid); return o ? langOf(o) : only(Object.values(db).filter((x) => x.members[tid])) || platformLang(); };
-  /** Fehlerheft abgeschaltet? Es genügt eine Organisation des Kontos; bei Gast-Sitzungen (oid) zählt nur deren Organisation */
+  /** Lernheft abgeschaltet? Es genügt eine Organisation des Kontos; bei Gast-Sitzungen (oid) zählt nur deren Organisation */
   const errorsOff = (tid, oid = null) => (oid ? !!get(oid)?.noErrors : Object.values(db).some((o) => o.noErrors && o.members[tid]));
   const keepMax = () => serverDays(config), keepChoices = () => [...KEEP_DAYS.filter((d) => d < keepMax()), keepMax()];
   const keepOf = (o) => (KEEP_DAYS.includes(o.keep) ? Math.min(o.keep, keepMax()) : keepMax());
@@ -377,7 +377,7 @@ module.exports = function orgs(app) {
     if (body.lang != null) o.lang = body.lang;
     if (body.errors != null && body.errors === !!o.noErrors) {
       if (body.errors) delete o.noErrors; else o.noErrors = true;
-      konten.note(teacher.name, `Fehlerheft ${body.errors ? 'erlaubt' : 'abgeschaltet'}`, { oid: o.id });
+      konten.note(teacher.name, `Lernheft ${body.errors ? 'erlaubt' : 'abgeschaltet'}`, { oid: o.id });
     }
     const shorter = body.keep != null && body.keep < keepOf(o);
     if (body.keep != null && body.keep !== keepOf(o)) {

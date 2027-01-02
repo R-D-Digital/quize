@@ -1,4 +1,4 @@
-/* Fehlerheft: gemeinsame Auswertung für Live-Sitzungen, eigenes Tempo und Tabellen-Spiel.
+/* Lernheft: gemeinsame Auswertung für Live-Sitzungen, eigenes Tempo und Tabellen-Spiel.
  * Gewertet sind Aufgaben mit Punkten, ohne Minispiele. Aus der Antwort zählt nur, welche falsche Möglichkeit gewählt war, bei Lückentext, Zuordnen,
  * Gruppieren, Reihenfolge und Schätzen nur, ob sie das eine hinterlegte Zeichen einer Fehlvorstellung zeigt (sign, siehe public/slip-signs.js):
  * Dazu gehört in der Frage die Fehlvorstellung, die dahinterstecken könnte ("misconceptions", in der Reihenfolge der Antworten).

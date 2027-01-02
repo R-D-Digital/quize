@@ -5,7 +5,7 @@
  * Beide Typen nutzen dasselbe Brett: „Felder“ (links ein Begriff bzw. eine Gruppe) nehmen „Karten“ auf –
  * beim Zuordnen je Feld eine, beim Gruppieren beliebig viele.
  */
-const sortImg = (id) => (id ? h('span.so-img', h('img', { src: mediaUrl(id), alt: '', decoding: 'async', draggable: false })) : null);
+const sortImg = (id) => (id ? h('span.so-img', diagramImage(id, { decoding: 'async', draggable: false })) : null);
 const sortLabel = (text, img) => [sortImg(img), text || !img ? rich('span.so-txt', text || '—') : null];
 /** Beim Ziehen mit dem Finger gehört die Berührung zuerst dem Text oder Bild in der Karte. Übernimmt die Karte sie, meldet das
  *  Kind „lostpointercapture“, und das steigt bis zur Karte auf – das Ziehen ist damit nicht zu Ende. */

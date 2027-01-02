@@ -1,7 +1,7 @@
-/* QuizE Demo, 2027-01-01 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
+/* QuizE Demo, 2027-01-02 · AGPL-3.0-only · lokale Pfade, Self-Pace ohne Netzwerk, 3D und Ton */
 'use strict';
 /*
- * Fehlerheft für den Host (Sitzungen und Tabellen-Spiel): Rangliste der häufigsten Fehler ohne Namen, mögliche Fehlvorstellungen dazu
+ * Lernheft für den Host (Sitzungen und Tabellen-Spiel): Rangliste der häufigsten Fehler ohne Namen, mögliche Fehlvorstellungen dazu
  * und die Einzelansicht je Person. Lösungen und Hintergründe stehen zugeklappt, weil die Ansicht oft am Beamer steht.
  * Daten: error-book.js. Zeilen auf den Geräten der Teilnehmenden: errBook in shared.js.
  */
@@ -109,7 +109,7 @@ function errSum(rows, slips, all, title, seen = new Map(), goals = null, cur = n
 const errPerson = (r, levels, { title = '', cur = null } = {}) => h('div.er-body', errAi({ rows: r.list.flatMap((g) => g.items), slips: r.slips, goals: r.goals, title, cur: r.curriculum || cur, one: true }), r.list.length || r.goals?.length ? errFocus(r, { levels, fold: true, host: true, source: errSrc, meta: (x) => (x.none ? 'sans réponse' : x.n === 1 ? '1 essai raté' : `${x.n} essais ratés`) }) : h('p.muted', 'Pas encore d’erreurs.'));
 
 /**
- * Fehlerheft mit Umschalter „Übersicht | Einzelansicht“. url: Abfrage für alle, mit ?pid= für eine Person. levels: Stufen anzeigen.
+ * Lernheft mit Umschalter „Übersicht | Einzelansicht“. url: Abfrage für alle, mit ?pid= für eine Person. levels: Stufen anzeigen.
  * people(): Personen mit { id, name, avatar, open }; fehlt es, kommen sie mit der Abfrage. refresh() lädt neu und lässt Aufgeklapptes offen.
  */
 const errLast = new Map(); // Adresse → letzter Stand, wenn der Server danach nichts mehr hat (Organisation speichert keine Ergebnisse)
@@ -154,12 +154,12 @@ function errPanel(url, { levels = false, people = null, title = () => '' } = {})
   refresh();
   return { el, refresh, search: (t) => { q = t; if (view === 'one') draw(); } };
 }
-/** Fehlerheft einer Sitzung als Fenster, mit person gleich deren Fehler */
+/** Lernheft einer Sitzung als Fenster, mit person gleich deren Fehler */
 function errDialog(code, person = null, title = '') {
   const url = `/api/sessions/${code}/errors`;
   const body = person ? h('div.er-body', h('p.muted', 'Chargement …')) : errPanel(url, { title: () => title }).el;
   if (person) errGet(`${url}?pid=${encodeURIComponent(person.id)}`).then((r) => body.replaceChildren(errPerson(r, false, { title })), (e) => { body.textContent = e.message; });
-  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, person ? avatar(person.name, person.avatar) : icon('clipboard-list'), h('span', person ? person.name : 'Carnet d’erreurs')), person ? h('p.muted', 'Carnet d’erreurs') : null, body,
+  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, person ? avatar(person.name, person.avatar) : icon('clipboard-list'), h('span', person ? person.name : 'Carnet d’apprentissage')), person ? h('p.muted', 'Carnet d’apprentissage') : null, body,
     h('div.er-foot', h('button.btn.primary', { type: 'button', onclick: close }, 'Fermer'))].filter(Boolean), { wide: true, x: true, tour: person ? null : 'errors' });
 }
 /** Rangliste aus gespeicherten Ergebnissen (ohne Personen) */
@@ -167,6 +167,6 @@ async function errResults(id) {
   let r;
   try { r = await api('/api/results/' + id); } catch (e) { toast(e.message, 'error'); return; }
   const rows = r.errors || [];
-  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, icon('clipboard-list'), h('span', 'Carnet d’erreurs')), h('p.muted', `${plain(r.title)} · ${errPeople(r.participants)}, sans noms`), h('div.er-body', errSum(rows, r.errorSlips, r.participants, r.title, undefined, r.errorGoals, r.curriculum)),
+  modal((close) => [h('h2.er-h', { tabindex: -1, autofocus: true }, icon('clipboard-list'), h('span', 'Carnet d’apprentissage')), h('p.muted', `${plain(r.title)} · ${errPeople(r.participants)}, sans noms`), h('div.er-body', errSum(rows, r.errorSlips, r.participants, r.title, undefined, r.errorGoals, r.curriculum)),
     h('div.er-foot', h('button.btn.primary', { type: 'button', onclick: close }, 'Fermer'))].filter(Boolean), { wide: true, x: true, tour: 'errors' });
 }

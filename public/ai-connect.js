@@ -635,7 +635,7 @@ const QuizAI = (() => {
     reload(true);
   }
   /**
-   * Ausführlicher Auftrag aus dem Fehlerheft an die verknüpfte KI. Der Server baut ihn aus den Angaben (ki.js) und arbeitet im Hintergrund.
+   * Ausführlicher Auftrag aus dem Lernheft an die verknüpfte KI. Der Server baut ihn aus den Angaben (ki.js) und arbeitet im Hintergrund.
    * ready(): Pflichtangaben prüfen, params(): Angaben, prompt(): vollständiger Auftrag zum Ansehen, onList(vorhanden), onText(Antwort)
    */
   function task({ ready, params, prompt, onList, onText }) {

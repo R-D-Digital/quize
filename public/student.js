@@ -1641,14 +1641,14 @@ function finScore(points) {
   }, quick ? 0 : 1800);
   return h('div.fin-score', { role: 'img', 'aria-label': `${fmtNum(points)} ${points === 1 ? 'Punkt' : 'Punkte'}` }, box, h('span.fin-unit', points === 1 ? 'Punkt' : 'Punkte'));
 }
-/** Knopf zum eigenen Fehlerheft (nur, wenn der Host es eingeschaltet hat und etwas darin steht) */
+/** Knopf zum eigenen Lernheft (nur, wenn der Host es eingeschaltet hat und etwas darin steht) */
 function errOwn() {
   const list = state.errs?.list || [], n = list.reduce((k, g) => k + g.items.length, 0);
   if (!n) return null;
   const open = () => {
     const bg = h('div.sheet-bg'), close = () => bg.remove();
     bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
-    bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Fehlerheft' }, h('b', 'Fehlerheft'),
+    bg.append(h('div.sheet.lg-sheet.lg-err-sheet', { role: 'dialog', 'aria-label': 'Lernheft' }, h('b', 'Lernheft'),
       h('p', 'Schau dir an, was noch nicht geklappt hat. Diese Liste sehen nur du und die ‹Lehrkraft›.'),
       h('div.er-own', errFocus(state.errs, { meta: (x) => (x.none ? 'nicht beantwortet' : '') })),
       h('div.lg-sheet-btns', h('button.btn.primary', { type: 'button', onclick: close }, 'Schließen'))));
@@ -1784,7 +1784,7 @@ function questionImage(q) {
   // „Bilder nur beim Host“: Hinweis statt Bild – alle schauen nach vorne
   if (!q.image) return q.imgFront && !q.onlyFront ? h('p.img-front', '🖼 Das Bild siehst du vorne') : null;
   const src = mediaUrl(q.image);
-  return h('div.q-img-wrap', framedImg(h('img.q-img', { src, alt: 'Bild – antippen zum Vergrößern', decoding: 'async', onclick: () => zoomImage(src) }), src));
+  return h('div.q-img-wrap', framedImg(h('img.q-img', { src, alt: 'Bild – antippen zum Vergrößern', decoding: 'async', onclick: e => zoomImage(e.currentTarget.src) }), src, q.image));
 }
 
 /** Handy: Bild(er) einer Folie – mit zweitem Bild beide nebeneinander */
@@ -1995,6 +1995,7 @@ const selfVideo = (() => {
     footKey = key;
     hint.textContent = text;
     bar.replaceChildren(...[st.self.back && !st.teamPace ? h('button.btn', { type: 'button', onclick: () => selfNav(-1) }, icon('prev'), ' Zurück') : null,
+      player.revoke,
       wait || asks ? null : h('button.btn', { type: 'button', onclick: go }, 'Video überspringen ', icon('next'))].filter(Boolean));
   }
   /** true = Video ist dran und liegt über dem Bildschirm */
@@ -2012,14 +2013,14 @@ const selfVideo = (() => {
     if (!el) {
       head = h('div.sv-head'); box = h('div.sv-box'); hint = h('p.sv-hint', { role: 'status' }); bar = h('div.sv-bar');
       el = h('section.self-video', { 'aria-label': 'Video' }, head, box, hint, bar);
-      player = videoPlayer(q.video, { start: from, autoplay: true, allowed, skip: go });
+      player = videoPlayer(q.video, { start: from, aiGenerated: q.aiGenerated, autoplay: true, allowed, skip: go });
       box.append(player.el);
       off = player.on(check);
       document.body.append(el);
     } else if (part !== next) { player.fade(0, 0); player.seek(from); player.play(); player.fade(100, 700); }
     if (part !== next) {
       part = next; to = q.to; over = false;
-      head.replaceChildren(plain(q.title).trim() ? rich('h2', q.title) : h('h2', 'Video'), h('span', `${st.self.step} / ${st.self.steps}`));
+      head.replaceChildren(h('span', `${st.self.step} / ${st.self.steps}`));
       el.hidden = false; app.inert = true;
       if (enters && !still()) el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' });
       clearInterval(tickT);
@@ -2229,7 +2230,7 @@ function buildChoice(q, my) {
 
 /** kleines Bild in einer Antwort (bewusst klein gehalten, lädt nur das Vorschaubild) */
 function optImg(id) {
-  return id ? h('span.opt-img', h('img', { src: mediaUrl(id), alt: '', loading: 'lazy', decoding: 'async', draggable: false })) : null;
+  return id ? h('span.opt-img', diagramImage(id, { loading: 'lazy', decoding: 'async', draggable: false })) : null;
 }
 const FACES = ['😖', '😕', '😐', '🙂', '😍'];
 function buildScale(q, my) {

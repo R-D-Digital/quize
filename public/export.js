@@ -196,7 +196,7 @@ function resultsWorkbook(r) {
   ];
   if (free.length > 1) sheets.push({ name: 'Freitext', cols: [6, 40, 70, 10], rows: free, freeze: 1 });
   if (r.qa && r.qa.length) sheets.push({ name: tx('Fragen ‹des Kurses›'), cols: [6, 90], rows: [H('Nr.', 'Frage'), ...r.qa.map((x, i) => [i + 1, { v: x, s: XS.wrap }])], freeze: 1 });
-  if (r.errors && r.errors.length) sheets.push({ name: 'Fehlerheft', cols: [6, 50, 10, 14, 36, 60, 50], rows: [H('Rang', 'Frage', 'Falsch', 'Ohne Antwort', 'Lösung', 'Mögliche Fehlvorstellungen', 'Zweck der Frage'),
+  if (r.errors && r.errors.length) sheets.push({ name: 'Lernheft', cols: [6, 50, 10, 14, 36, 60, 50], rows: [H('Rang', 'Frage', 'Falsch', 'Ohne Antwort', 'Lösung', 'Mögliche Fehlvorstellungen', 'Zweck der Frage'),
     ...r.errors.map((x, i) => [i + 1, { v: plain(x.t || x.gap || `Frage ${x.no}`), s: XS.wrap }, x.open, x.none || 0, { v: (x.sol || []).map(plain).join('\n'), s: XS.wrap },
       { v: (x.slips || []).map((s) => (s.n ? s.n + '× ' : '') + (s.o ? `„${plain(s.o)}“ ` : '') + (s.m || '')).join('\n'), s: XS.wrap }, { v: x.aim || '', s: XS.wrap }])], freeze: 1 });
   if (r.errorSlips && r.errorSlips.length) sheets.push({ name: 'Fehlvorstellungen', cols: [80, 12, 26, 14], rows: [H('Mögliche Fehlvorstellung', 'Personen', 'Davon wahrscheinlich', 'Fragen dazu'), ...r.errorSlips.map((x) => [{ v: x.m, s: XS.wrap }, x.n, x.sure, x.of])], freeze: 1 });

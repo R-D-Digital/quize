@@ -354,7 +354,7 @@ function curDialog({ title, cur, up = null, goals = true, save }) {
     F.el.dataset.tour = 'cur.fields';
     const err = h('div.error-msg', { role: 'alert' }), box = h('div.cur-goals-edit', { 'data-tour': 'cur.goals' });
     const draw = (focus) => {
-      box.replaceChildren(h('b', 'Kompetenzen'), h('p.muted', 'Was sollen am Ende alle können? Fragen lassen sich einer Kompetenz zuordnen, dann zeigt das Fehlerheft, was noch nicht sitzt.'),
+      box.replaceChildren(h('b', 'Kompetenzen'), h('p.muted', 'Was sollen am Ende alle können? Fragen lassen sich einer Kompetenz zuordnen, dann zeigt das Lernheft, was noch nicht sitzt.'),
         ...list.map((g, i) => {
           const t = h('input.input', { value: g.text, maxlength: Curriculum.GOAL, placeholder: 'z. B. Brüche mit gleichem Nenner addieren', 'aria-label': `Kompetenz ${i + 1}` }), note = h('textarea.input', { rows: 2, maxlength: Curriculum.NOTE, placeholder: 'Erklärung mit Beispiel (freiwillig)', 'aria-label': `Erklärung zu Kompetenz ${i + 1}` });
           note.value = g.note || '';

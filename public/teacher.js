@@ -835,7 +835,7 @@ function makeViz(q, ctx = {}) {
       const pos = h('span.ltr', '–'), pct = h('span.rank-pct');
       const fill = h('div.fill');
       const img = q.optionImages && q.optionImages[i];
-      const r = h('div.rank-row', { style: { '--c': OPTION_COLORS[i] } }, h('span.pos', pos), h('div.track', fill, img ? h('img.rimg', { src: mediaUrl(img), alt: '' }) : null, rich('div.txt', o || (img ? '' : '—')), isScored(q) ? pct : null));
+      const r = h('div.rank-row', { style: { '--c': OPTION_COLORS[i] } }, h('span.pos', pos), h('div.track', fill, img ? diagramImage(img, { class:'rimg' }) : null, rich('div.txt', o || (img ? '' : '—')), isScored(q) ? pct : null));
       el.append(r);
       return { r, pos, fill, pct };
     });
@@ -1321,7 +1321,7 @@ function barsViz(q, kind, ctx) {
   // Im Editor fest wählbar (q.chart: 'col' = Säulen, 'bar' = Balken); sonst automatisch
   const horiz = q.chart === 'bar' || (q.chart !== 'col' && (labels.length > 5 || maxLen > (narrow ? 6 : 20) || longWord > (narrow ? 6 : 13)));
   const imgs = q.optionImages || [];
-  const pic = (i) => (imgs[i] ? h('span.bimg', h('img', { src: mediaUrl(imgs[i]), alt: '' })) : null);
+  const pic = (i) => (imgs[i] ? h('span.bimg', diagramImage(imgs[i])) : null);
   // Kennzeichen vor der Antwort: kein A/B/C (die Farbe ordnet schon zu, so bleibt Platz für den Text) –
   // nur ✓/✗ bei Wahr/Falsch; beim Auflösen eines Quiz entfallen die Kästchen – richtige Säule + Name werden hervorgehoben
   const mark = (i) => (q.tf ? h('i', optMark(q, i)) : h('i.reveal-only', { 'aria-hidden': 'true' }));
@@ -1437,7 +1437,7 @@ function stageContent(q, ctx = {}) {
     const src = mediaUrl(q.image);
     const img = h('img', { src, alt: '', onload: () => { if (img.naturalWidth && img.naturalHeight) { const ar = (img.naturalWidth / img.naturalHeight).toFixed(4); imgRatio.set(src, ar); img.style.setProperty('--ar', ar); } } });
     if (imgRatio.has(src)) img.style.setProperty('--ar', imgRatio.get(src));
-    framedImg(img, src);
+    framedImg(img, src, q.image);
     const imgBox = h('div.p-img', { title: ctx.live ? 'Klicken: Bild groß/klein (I)' : null }, img, credit);
     if (ctx.live) imgBox.addEventListener('click', () => body.classList.toggle('only-img'));
     // Höhe des Bildes messen → die Fläche daneben (Diagramm, Wortwolke …) wird gleich hoch (CSS: --img-h)
@@ -1930,7 +1930,7 @@ function personMenu(anchor, p, ctl, st, code) {
     h('div.menu-head', h('b', p.name), h('small', 'Teilnehmer:in')),
     ...nameActions(p.name, st.participants.filter((x) => x.id !== p.id).map((x) => x.name), (action, name) => ctl(action, { pid: p.id, name })),
     ...(canMoveTeam(st) ? [[icon('flag'), 'Team wechseln …', () => teamDialog(p, st, ctl)]] : []),
-    ...(st.errors ? [[icon('clipboard-list'), 'Fehlerheft', () => errDialog(code, p)]] : []),
+    ...(st.errors ? [[icon('clipboard-list'), 'Lernheft', () => errDialog(code, p)]] : []),
     ...(st.qaEnabled ? [p.qaOff ? [icon('unlock'), 'Fragen wieder erlauben', () => ctl('qaAllow', { pid: p.id })] : [icon('mute'), 'Fragen verbieten (bleibt in der Sitzung)', () => ctl('qaMute', { pid: p.id })]] : []),
     null,
     [icon('log-out'), 'Entfernen (darf wieder beitreten)', () => ctl('kick', { pid: p.id })],
@@ -2335,7 +2335,7 @@ function createStageController(stageEl, { ctl, live, joinUrl, host, code, onVide
       box.classList.remove('stopping');
       player.fade(0, 0); player.seek(from); player.play(); player.fade(100, 900); // Ton kommt mit dem Bild zurück
     } else {
-      player = vid = videoPlayer(q.video, { start: from, autoplay: true, fadeIn: resumed ? 900 : 0,
+      player = vid = videoPlayer(q.video, { start: from, aiGenerated: q.aiGenerated, autoplay: true, fadeIn: resumed ? 900 : 0,
         allowed: allowedVideos, skip: () => {
           const now = lastSt, index = afterVideoBlock(now.questions, now.index);
           if (index < now.questions.length) ctl('goto', { index });
@@ -2343,7 +2343,7 @@ function createStageController(stageEl, { ctl, live, joinUrl, host, code, onVide
           else confirmBox(endAsk(), 'Beenden').then(ok => { if (ok) ctl('end'); });
         } });
       box = h('div.vid-box' + (resumed ? '.resume' : ''), player.el);
-      inner.replaceChildren(...[plain(q.title).trim() ? rich('h1.p-title.vid-title', q.title) : null, box].filter(Boolean));
+      inner.replaceChildren(box);
     }
     let last = from, done = false, fading = null;
     const FADE = 0.7; // Sekunden vor dem Haltepunkt: Ton und Bild ausblenden
@@ -2411,7 +2411,7 @@ function createStageController(stageEl, { ctl, live, joinUrl, host, code, onVide
       el.classList.add('reading'); el.classList.toggle('with-img', !!q.image);
       el.replaceChildren(
         rich('h1.p-title.q-box.cd-title' + cls(lenClass(q.title, 70, 150)), q.title || ' '),
-        ...(q.image ? [h('div.cd-img', h('img', { src: mediaUrl(q.image), alt: '' }))] : []),
+        ...(q.image ? [h('div.cd-img', framedImg(h('img', { src: mediaUrl(q.image), alt: '' }), mediaUrl(q.image), q.image))] : []),
         h('div.cd-ring', num));
     };
     const tick = () => {
@@ -4137,7 +4137,7 @@ async function dashboard() {
         sub: [h('span.se-left', { title: 'Wird dann automatisch gelöscht' }, icon('hourglass'), left(keep)), r.name ? h('span', plain(r.title.slice(r.name.length + 3))) : null],
         stats: [span(r.createdAt, r.endedAt), stat('people', 'people', r.participants, 'Teilnehmende'), stat('num', 'slides', r.count, r.count === 1 ? 'Folie' : 'Folien'),
           !scored ? null : cs ? meter('trophy', '‹Kurs›', `${classPoints(cs.score)} / ${classPoints(cs.max)}`, share(cs.score, cs.max)) : h('span.se-meter.none')],
-        acts: [r.errors ? h('button.btn.icon', { type: 'button', title: 'Fehlerheft', 'aria-label': 'Fehlerheft', onclick: () => errResults(r.id) }, icon('clipboard-list')) : null, ...exportButtons(() => api('/api/results/' + r.id)),
+        acts: [r.errors ? h('button.btn.icon', { type: 'button', title: 'Lernheft', 'aria-label': 'Lernheft', onclick: () => errResults(r.id) }, icon('clipboard-list')) : null, ...exportButtons(() => api('/api/results/' + r.id)),
           h('button.btn.icon.danger', { type: 'button', title: 'Löschen', 'aria-label': 'Ergebnis löschen', onclick: async (e) => {
             const el = e.currentTarget.closest('.se-row');
             if (!(await confirmBox('Ergebnisse jetzt löschen?'))) return;
@@ -4388,7 +4388,7 @@ async function startSession(surveyId, { title, mode, world, layout, control, tea
   try {
     const r = await api('/api/sessions', { body: { surveyId, words: Words.kind, ...(errors ? { errors: true } : {}), ...(gate === false ? { gate: false } : {}), ...(full ? { full: true } : {}), ...(mode === 'live' ? { arcadeWait: true } : {}), ...(lang ? { lang } : {}), ...(mode === 'live' && miniMode && miniMode !== 'off' ? { miniMode } : {}), ...(level != null ? { level } : {}), ...(mode === 'self' ? { mode } : {}), ...(teamPace ? { teamPace: true, ...(paceScore === 'avg' ? { paceScore: 'avg' } : {}) } : {}), ...(world ? { world: true, layout, ...(control === 'stick' ? { control } : {}), ...(events === false ? { events: false } : {}), ...(secret ? { secret: true } : {}) } : {}), ...(coop ? { classScoring: 'average' } : {}), ...(teams >= 2 ? { teams } : {}), ...(lockAnswers ? { lockAnswers: true } : {}), ...(qa === false ? { qa: false } : qaAnon ? { qaAnon: true } : {}), ...(hostImages && !world ? { hostImages: true } : {}), ...(fullSlides ? { fullSlides: true } : noSlides ? { noSlides: true } : {}), ...(answersOnly ? { answersOnly: true } : {}), ...(boardEach && !world && mode !== 'self' ? { boardEach: true } : {}), ...(shuffle === false ? { shuffle: false } : {}), ...(name ? { name } : {}) } });
     if (qrSmall) store.set(smallQrKey(r.code), true); // kleiner QR-Code oben links gleich ab der ersten Folie
-    if (r.errorsOff) toast('Das Fehlerheft ist in deiner Organisation abgeschaltet. Die Sitzung läuft ohne.');
+    if (r.errorsOff) toast('Das Lernheft ist in deiner Organisation abgeschaltet. Die Sitzung läuft ohne.');
     go('#/present/' + r.code);
   } catch (e) { if (full) Full.set(false); toast(e.message, 'error'); }
 }
@@ -4542,7 +4542,7 @@ function startDialog(sv) {
     const answers = [
       mixable ? opt('mix', icon('shuffle'), 'Antworten mischen', s.mode === 'self' ? 'für jede:n anders' : 'zufällige Reihenfolge', { tip: 'Die Antworten von Quizfragen stehen nicht immer an derselben Stelle – so merkt man sich beim Wiederholen keine Farben-Reihenfolge.' }) : null,
       changeable && s.mode !== 'pace' ? opt('change', icon('edit'), 'Antworten ändern erlauben', s.mode === 'self' ? 'Dafür geht es auch zurück' : 'Bis zum Ende der Abstimmung', { tip: 'Bis die Frage geschlossen wird, können alle ihre Antwort bei Abstimmungen, Skalen und Rankings anpassen. Im eigenen Tempo können sie dafür zurückgehen, sonst geht es nur vorwärts. Quizfragen sind immer endgültig.' }) : null,
-      quiz && !user?.errorsOff ? opt('errors', icon('clipboard-list'), 'Fehlerheft', 'Am Ende sehen alle ihre eigenen Fehler', { tip: 'Du siehst eine Rangliste der häufigsten Fehler und die Fehler jeder Person. Ist der Schalter aus, wird dazu nichts ausgewertet.', tour: 'start.errors' }) : null,
+      quiz && !user?.errorsOff ? opt('errors', icon('clipboard-list'), 'Lernheft', 'Am Ende sehen alle ihre eigenen Fehler', { tip: 'Du siehst eine Rangliste der häufigsten Fehler und die Fehler jeder Person. Ist der Schalter aus, wird dazu nichts ausgewertet.', tour: 'start.errors' }) : null,
       quiz && !s.world && s.mode !== 'self' ? opt('boardEach', icon('trophy'), s.play === 'class' && coopOk() ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage', 'Zwischenstand im Quiz zeigen', { tip: s.play === 'class' && coopOk() ? 'Nach der Auflösung erscheint vorne der gemeinsame Punktestand. Auf den Geräten bleibt die Auflösung stehen.' : 'Nach jeder aufgelösten Quizfrage kommt vorne die Rangliste, auf den Geräten bleibt „Richtig“ oder „Falsch“ stehen. Sie startet mit dem Stand von vorher, dann rücken alle animiert auf ihre neuen Plätze. Danach geht es mit „Weiter“ zur nächsten Frage. Auch nach einem Minispiel erscheint die Rangliste. Nach der letzten Frage kommt direkt die Siegerehrung.' }) : null,
     ].filter(Boolean);
     const devices = [
@@ -4602,7 +4602,7 @@ function startDialog(sv) {
       { n: 4, tour: 'start.s4', title: 'Antworten und Punkte', icon: 'shuffle', vals: [
         mixable ? (s.mix ? 'Gemischt' : 'Feste Reihenfolge') : null,
         changeable && !pace ? (s.change ? 'Änderbar' : 'Nicht änderbar') : null,
-        quiz && !user?.errorsOff && s.errors ? 'Fehlerheft' : null,
+        quiz && !user?.errorsOff && s.errors ? 'Lernheft' : null,
         quiz && !s.world && s.mode !== 'self' && s.boardEach ? (asClass ? '‹Kursstand› nach jeder Frage' : 'Rangliste nach jeder Frage') : null,
       ], rows: list('start.answers', answers) },
       { n: 5, tour: 'start.s5', title: 'Auf den Geräten', icon: 'phone', vals: [
@@ -7024,6 +7024,7 @@ async function editor(id) {
       h('div.vt-row',
         h('span.vt-now', fmtTime(edVid ? edVid.now() : q.start || 0)),
         h('button.btn.vt-pp', { type: 'button', onclick: () => edVid && edVid.toggle(), title: 'Abspielen/Pause', 'aria-label': 'Abspielen/Pause' }, icon('play')),
+        edVid?.revoke,
         h('button.btn.primary.vt-add', { type: 'button', onclick: () => addStopHere(v, 'quiz') }, icon('plus'), ' Frage hier'),
         h('button.btn.vt-add2', { type: 'button', onclick: () => addStopHere(v, 'content') }, icon('slide'), ' Folie hier')),
       dur ? track : null,
@@ -7042,11 +7043,11 @@ async function editor(id) {
     const vIdx = q.type === 'video' ? sel : videoOf(Q(), sel);
     const vq = vIdx >= 0 ? Q()[vIdx] : null;
     if (vq && vq.video && pvMode === 'beamer') {
-      const key = `${vq.id}:${vq.video}:${vq.start}`;
+      const key = `${vq.id}:${vq.video}:${vq.start}:${!!vq.aiGenerated}`;
       const questionFrame = q.type !== 'video' ? h('div.pv-frame.pv-small', miniStage(q, { theme: survey.theme, design: survey.design, placeholder: true })) : null;
       if (key !== edVidKey || !edVidFrame || !edVidFrame.isConnected) {
         destroyEdVid();
-        edVid = videoPlayer(vq.video, { start: q.at != null ? q.at : vq.start || 0 });
+        edVid = videoPlayer(vq.video, { aiGenerated: vq.aiGenerated, start: q.at != null ? q.at : vq.start || 0 });
         edVidKey = key;
         edVidSeekFor = q.id;
         edVidFrame = h('div.pv-frame.pv-video', edVid.el);
@@ -7250,7 +7251,7 @@ async function editor(id) {
   function signField(q, { id, value, has, set }) {
     const note = h('small.did-sign-no', { role: 'status' }), signs = h('datalist', { id }), sg = h('input.input', { list: id, maxlength: 160, autocomplete: 'off', placeholder: SIGN_HINT[q.type] });
     sg.value = value;
-    const check = () => { const v = sg.value.trim(), bad = has() && !SlipSigns.read(q, v); sg.toggleAttribute('aria-invalid', bad && !!v); note.textContent = !bad ? '' : v ? 'Passt nicht zur Aufgabe oder ist die richtige Lösung.' : 'Ohne Zeichen erkennt das Fehlerheft sie nicht.'; };
+    const check = () => { const v = sg.value.trim(), bad = has() && !SlipSigns.read(q, v); sg.toggleAttribute('aria-invalid', bad && !!v); note.textContent = !bad ? '' : v ? 'Passt nicht zur Aufgabe oder ist die richtige Lösung.' : 'Ohne Zeichen erkennt das Lernheft sie nicht.'; };
     sg.addEventListener('focus', () => signs.replaceChildren(...signChoices(q).map((v) => h('option', { value: v }))));
     sg.addEventListener('input', () => { set(sg.value.trim()); check(); });
     check();
@@ -7342,7 +7343,7 @@ async function editor(id) {
     const left = q.type === 'gap' ? words.map((_, i) => String(i + 1)) : q.options || [], right = { gap: words, match: q.pairs, group: q.groups, ranking: q.options }[q.type] || [];
     return left.flatMap((x) => right.map((y) => `${x} → ${y}`)).filter((x) => SlipSigns.read(q, x)).slice(0, 40);
   };
-  /** Abschnitt „Didaktik“: Zweck, Erkenntnisse und je falscher Antwort die mögliche Fehlvorstellung (nur für die Lehrkraft, fürs Fehlerheft) */
+  /** Abschnitt „Didaktik“: Zweck, Erkenntnisse und je falscher Antwort die mögliche Fehlvorstellung (nur für die Lehrkraft, fürs Lernheft) */
   function didacticSec(q, sec) {
     const save = () => changed({ typing: true, list: false });
     const lines = (t, n) => t.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
@@ -7375,7 +7376,7 @@ async function editor(id) {
       kids.push(h('div.did-wrong', h('div.field', h('span', 'Mögliche Fehlvorstellung'), m), sign.el));
     }
     kids.push(h('button.btn.did-all', { type: 'button', onclick: () => sourcesDialog('didactic') }, icon('list'), ' Sammlung der Fehlvorstellungen'),
-      h('p.muted.ed-note', 'Steht dieselbe Fehlvorstellung in 2 bis 3 Fragen, erkennt das Fehlerheft sie zuverlässiger. Ist es eingeschaltet, sehen die Teilnehmenden am Ende ihre eigenen, sonst siehst nur du sie.'));
+      h('p.muted.ed-note', 'Steht dieselbe Fehlvorstellung in 2 bis 3 Fragen, erkennt das Lernheft sie zuverlässiger. Ist es eingeschaltet, sehen die Teilnehmenden am Ende ihre eigenen, sonst siehst nur du sie.'));
     const n = (q.misconceptions || []).filter(Boolean).length, el = sec('didactic', [icon('target'), ' Didaktik'], q.aim ? plain(q.aim).slice(0, 40) + (q.aim.length > 40 ? ' …' : '') : n ? (n === 1 ? '1 Fehlvorstellung' : `${n} Fehlvorstellungen`) : 'Zweck und Fehlvorstellungen', kids);
     return el;
   }
@@ -7970,13 +7971,37 @@ async function editor(id) {
           : bad ? (/pluginfile\.php/.test(link.value) ? '⚠ Dieser Moodle-Link enthält deinen persönlichen Schlüssel' : '⚠ Kein gültiger Video-Link') : '';
         status.className = 'vid-status' + (q.video ? ' ok' : bad ? ' bad' : '');
       };
-      const take = () => { const vid = videoSource(link.value); if (vid !== q.video) { q.video = vid; changed({ list: false }); for (const b of addHere) b.disabled = !vid; } showStatus(); };
+      const take = () => { const vid = videoSource(link.value); if (vid !== q.video) { q.video = vid; delete q.aiGenerated; syncAiToggle(); sourcePick.options[0].textContent = quizMaterialVideo(vid) ? 'QuizE-Material' : 'Externer Video-Link'; changed({ list: false }); for (const b of addHere) b.disabled = !vid; } showStatus(); };
       let typing = 0; // Adressen von Dateien sind schon halb getippt gültig: erst nach einer Pause laden
       link.addEventListener('input', () => { clearTimeout(typing); if (videoKind(videoSource(link.value)) === 'file') typing = setTimeout(take, 700); else take(); });
       link.addEventListener('change', () => { clearTimeout(typing); take(); });
       showStatus();
       parts[parts.findIndex((x) => x.classList?.contains('insp-head'))].firstChild.append(tourBtn('video'));
-      parts.push(h('div.field', { 'data-tour': 'vid.link' }, h('span', icon('film'), ' Video-Link'), link, status,
+      const styled = videoKind(q.video) === 'style';
+      const sourcePick = h('select.input', { 'aria-label': 'Videoquelle' },
+        h('option', { value: '' }, quizMaterialVideo(q.video) ? 'QuizE-Material' : 'Externer Video-Link'),
+        ...['neutral', 'tafel', 'kontrast'].map((key, i) => h('option', { value: 'quize:unter-null:' + key }, 'StyledVideo · Unter null · ' + ['Neutral', 'Tafel', 'Kontrast'][i])));
+      sourcePick.value = styled ? q.video : '';
+      sourcePick.onchange = () => {
+        clearTimeout(typing);
+        q.video = sourcePick.value;
+        delete q.aiGenerated;
+        if (q.video && !styled) q.rewind = 0;
+        changed(); drawInspector();
+      };
+      const aiToggle = switchEl(knownAiVideo(q.video) || !!q.aiGenerated, on => {
+        if (on) q.aiGenerated = true; else delete q.aiGenerated;
+        changed({list:false});
+      });
+      function syncAiToggle() {
+        const input = aiToggle.querySelector('input');
+        input.disabled = knownAiVideo(q.video);
+        input.checked = input.disabled || !!q.aiGenerated;
+      }
+      syncAiToggle();
+      parts.push(h('label.field', h('span', 'Videoquelle'), sourcePick));
+      if (!styled) parts.push(h('label.toggle-row', h('span', icon('sparkle'), 'KI-generiert'), aiToggle));
+      if (!styled) parts.push(h('div.field', { 'data-tour': 'vid.link' }, h('span', icon('film'), ' Video-Link'), link, status,
         h('small.muted', 'YouTube, Vimeo oder ein direkter Link zu einer Videodatei, z. B. eine Freigabe aus Nextcloud. Der Link muss ohne Anmeldung funktionieren.')));
       parts.push(richField('Titel (optional)', q.title, { placeholder: 'z. B. Wie funktioniert die Photosynthese?', onInput: (v) => { q.title = v; changed({ typing: true, list: false }); } }));
       parts.push(h('div.settings-row', { 'data-tour': 'vid.trim' },
@@ -9106,6 +9131,7 @@ async function connectDialog() {
           codeBox) : null,
         example),
       h('div.ai-step.kiimg-teaser', { 'data-tour': 'con.images' }, h('h3', icon('image'), ' Eigene Bilder verwenden'),
+        h('p', 'Bei neuen Videoquizzen kann die KI MP4-Dateien aus dem Chat als Material speichern.'),
         h('p', 'Die KI kann deine Bilder einbauen und zuschneiden. In ChatGPT einfach in den Chat laden; für Claude, Gemini und andere hier in die Bilder-Ablage legen.'),
         h('button.btn', { type: 'button', onclick: () => { close(); kiImagesDialog(); } }, 'Bilder-Ablage öffnen')),
       h('h3', { style: { margin: '18px 0 8px' } }, 'Verbundene Apps'),
@@ -9241,9 +9267,9 @@ const FAECHER = ['Mathematik', 'Deutsch', 'Englisch', 'Französisch', 'Latein', 
   'Sachunterricht', 'Technik', 'Natur und Technik'];
 const STUDIENFAECHER = ['Architektur', 'Betriebswirtschaftslehre', 'Biologie', 'Chemie', 'Elektrotechnik', 'Erziehungswissenschaft', 'Geographie', 'Germanistik', 'Geschichte', 'Informatik', 'Jura', 'Linguistik', 'Maschinenbau', 'Mathematik', 'Medizin', 'Philosophie', 'Physik', 'Politikwissenschaft', 'Psychologie', 'Soziale Arbeit', 'Soziologie', 'Statistik', 'Volkswirtschaftslehre'];
 let aiMeta = null;
-/** focus: { title, text, known, left, one, small } – Fehlvorstellungen, Kompetenzen und Fehler aus dem Fehlerheft (QuizAIProvider.brief), zu denen neue Aufgaben entstehen sollen */
+/** focus: { title, text, known, left, one, small } – Fehlvorstellungen, Kompetenzen und Fehler aus dem Lernheft (QuizAIProvider.brief), zu denen neue Aufgaben entstehen sollen */
 function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = null, styleFrom = null } = {}) {
-  // Bekannt aus Präsentation, Fehlerheft oder offenem Ordner: Fach, Jahrgang, Land und Kompetenzen
+  // Bekannt aus Präsentation, Lernheft oder offenem Ordner: Fach, Jahrgang, Land und Kompetenzen
   if (!cur && mode === 'new') cur = Curriculum.merge(curPreset(), dashCache && lastDir ? Curriculum.ofDir(dashCache.dirs, lastDir) : null);
   cur = curDefaults(cur);
   const formKey = aiFormKey();
@@ -9434,7 +9460,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = nu
       h('summary', 'Fach, Stufe und weitere Einstellungen'),
       h('div.ai-grid', { 'data-tour': 'ai.school' }, ...(school ? [staat, landBox, schulart, klasse] : uni ? [phase, event, group] : [group]), school || uni ? fach : null, faecher),
       oberthema, goalBox, h('div.ai-grid', { 'data-tour': 'ai.level' }, follow ? null : h('div.ai-lvl', h('span.muted', 'Niveau'), lvlSeg), count, lang), lvlHint);
-    // Im Editor und im Fehlerheft fehlt dem externen Chat die Grundlage.
+    // Im Editor und im Lernheft fehlt dem externen Chat die Grundlage.
     const mcp = mode === 'new' && !focus && canConnectAI();
     const picker = glideSegs(h('div.ai-method')), linked = h('div'), setup = h('div.ai-step');
     const form = h('div.ai-steps'), result = h('div');
@@ -9481,7 +9507,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = nu
       h('h2', icon('sparkle'), follow ? ' Folgequiz erstellen' : ' Mit KI erstellen'),
       picker, linked, setup,
       fillStep(form,
-        focus ? h('details.ai-focus', { open: !follow, 'data-tour': 'ai.focus' }, h('summary', follow ? 'Grundlage prüfen und ändern' : 'Grundlage: Fehlvorstellungen, Kompetenzen und Fehler aus dem Fehlerheft, ohne Namen'), focusBox,
+        focus ? h('details.ai-focus', { open: !follow, 'data-tour': 'ai.focus' }, h('summary', follow ? 'Grundlage prüfen und ändern' : 'Grundlage: Fehlvorstellungen, Kompetenzen und Fehler aus dem Lernheft, ohne Namen'), focusBox,
         h('small', focus.small ? 'Du kannst den Text ändern. Bei weniger als zehn Personen gibt QuizE keine Anzahl weiter. Prüfe trotzdem, ob jemand erkennbar ist.' : 'Du kannst den Text ändern. Prüfe, dass keine Namen darin stehen.'),
         focus.left ? h('small', focus.left === 1 ? '1 Zeile fehlt, weil sie zu lang war oder nach persönlichen Angaben aussah.' : `${focus.left} Zeilen fehlen, weil sie zu lang waren oder nach persönlichen Angaben aussahen.`) : null) : null,
         h('div.ai-step', h('h3', h('i', '1'), 'Was soll entstehen?'),
@@ -9498,7 +9524,7 @@ function aiDialog({ mode = 'new', slides = true, onItems, focus = null, cur = nu
   }, { wide: true, tour: 'ai', x: true, firm: !!focus, onClose: () => direct?.stop() });
 }
 const fillStep = (el, ...children) => { el.append(...children.filter(Boolean)); return el; };
-/** Fehlvorstellungen aus dem Fehlerheft wieder im Wortlaut und mit Quelle samt Link, damit das nächste Fehlerheft sie als dieselben erkennt */
+/** Fehlvorstellungen aus dem Lernheft wieder im Wortlaut und mit Quelle samt Link, damit das nächste Lernheft sie als dieselben erkennt */
 function aiKnown({ data, items }, known) {
   if (!known?.length) return;
   const find = (t) => known.find((k) => errKey(k.sent) === errKey(t) || errKey(k.text) === errKey(t));
@@ -9805,6 +9831,14 @@ async function importSurvey(data) {
     if (!await confirmBox('Ich darf die enthaltenen Dateianhänge auf diesen Server übertragen.', 'Rechte bestätigen', { safe:true })) throw new Error('Abgebrochen');
     for (const m of files) {
       const saved = await api('/api/material', { body:{name:m.name, data:m.data, rights:true} });
+      if (saved.ext === 'mp4') {
+        for (const q of data.questions) {
+          if (q.type === 'video' && (q.video === 'material:' + m.id ||
+            (/^https:\/\//.test(q.video) && q.video.endsWith('/api/material/' + saved.file)))) {
+            q.video = new URL(QZ.url(saved.url), location.href).href;
+          }
+        }
+      }
       m.file = saved.file;
       delete m.data;
     }
@@ -9825,7 +9859,9 @@ function importDialog(pick = false) {
   modal((close) => {
     const err = h('div.error-msg');
     const file = h('input', { type: 'file', accept: window.Capacitor || IN_APP || window.lessonStore ? '*/*' : '.quize,.mscore,.json,application/json,text/plain,application/octet-stream', hidden: true });
-    const zone = h('div.drop-zone', { 'data-tour': 'import.drop', tabindex: 0, role: 'button', onclick: () => file.click(), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') file.click(); } }, icon('file'), ' .quize-Datei oder Sicherung ablegen oder wählen');
+    const notice = h('p.keep-warn', { id: 'import-source', role: 'note' }, icon('warning'),
+      h('span', 'Importiere nur Dateien und Inhalte aus Quellen, die du kennst und denen du vertraust.'));
+    const zone = h('div.drop-zone', { 'data-tour': 'import.drop', 'aria-describedby': 'import-source', tabindex: 0, role: 'button', onclick: () => file.click(), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') file.click(); } }, icon('file'), ' .quize-Datei oder Sicherung ablegen oder wählen');
     async function handleText(t) {
       err.textContent = '';
       const backup = backupOf(t);
@@ -9908,11 +9944,11 @@ function importDialog(pick = false) {
     zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
     zone.addEventListener('dragleave', () => zone.classList.remove('over'));
     zone.addEventListener('drop', async (e) => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files[0]) handleText(await e.dataTransfer.files[0].text()); });
-    if (window.LocalWork) return [h('h2', 'Importieren'), zone, file, err];
-    const linkIn = h('input.input', { placeholder: 'Teilen-Link oder JSON einfügen …', 'aria-label': 'Teilen-Link oder JSON' });
+    if (window.LocalWork) return [h('h2', 'Importieren'), notice, zone, file, err];
+    const linkIn = h('input.input', { placeholder: 'Teilen-Link oder JSON einfügen …', 'aria-label': 'Teilen-Link oder JSON', 'aria-describedby': 'import-source' });
     return [
       h('h2', 'Importieren'),
-      zone, file,
+      notice, zone, file,
       h('div.share-link', { 'data-tour': 'import.link', style: { marginTop: '14px' } }, linkIn, h('button.btn.primary', {
         onclick: async () => {
           err.textContent = '';
@@ -10094,7 +10130,7 @@ async function present(code, deck = null) {
   const P = { st: null, nav: null, navAt: 0 };
   // Ein Knopf pro Sitzung behält seinen Fortschritt auch bei Live-Aktualisierungen.
   let finalPdf;
-  const errButton = () => h('button.btn.err-open', { type: 'button', title: 'Häufigste Fehler und mögliche Fehlvorstellungen', onclick: () => errDialog(code, null, P.st?.title) }, icon('clipboard-list'), ' Fehlerheft');
+  const errButton = () => h('button.btn.err-open', { type: 'button', title: 'Häufigste Fehler und mögliche Fehlvorstellungen', onclick: () => errDialog(code, null, P.st?.title) }, icon('clipboard-list'), ' Lernheft');
   async function nextQuiz(st, btn) {
     btn.disabled = true;
     try {
@@ -11118,7 +11154,7 @@ async function present(code, deck = null) {
       ...(st.hasQuiz && !st.arcade && !st.teamPace && (st.index >= 0 || st.mode === 'self') && !ended ? [[icon(st.coop ? 'class' : st.teams ? 'flag' : 'trophy'), (st.leaderboard ? 'Zurück zur Folie – ' : '') + (st.coop ? '‹Kursstand› (L)' : st.teams ? 'Teamwertung (L)' : 'Bestenliste (L)'), () => ctl('leaderboard')]] : []),
       null,
       [icon('people'), `Teilnehmende (${st.participants.length}) (P)`, () => drawer('people')],
-      ...(st.errors && !ended ? [[icon('clipboard-list'), 'Fehlerheft', () => errDialog(code, null, st.title)]] : []),
+      ...(st.errors && !ended ? [[icon('clipboard-list'), 'Lernheft', () => errDialog(code, null, st.title)]] : []),
       ...(st.qaEnabled || st.qa.length ? [[qaIcon(), `Fragen ‹aus dem Kurs› (${st.qa.length})`, () => drawer('qa')]] : []),
       // QR-Code: 1. Mal klein oben links (bleibt über alle Folien), danach groß – im Warteraum und bei Team-Pace gleich groß
       ...(ended ? [] : !qrFloat.hidden || st.teamPace || (st.index < 0 && !st.leaderboard) ? [[icon('qr'), 'QR-Code groß (Q)', bigQr]] : [[icon('qr'), 'QR-Code klein oben links', () => setSmallQr(true)]]),
@@ -11193,7 +11229,7 @@ async function present(code, deck = null) {
     }
     if (isQ && q.type === 'video') {
       if (P.video) {
-        mid.append(h('button.btn.vid-pp', { onclick: () => P.video && P.video().player.toggle(), title: 'Abspielen/Pause (Leertaste, K)' }, icon('pause')), h('span.vid-chip', icon('timer')));
+        mid.append(h('button.btn.vid-pp', { onclick: () => P.video && P.video().player.toggle(), title: 'Abspielen/Pause (Leertaste, K)' }, icon('pause')), h('span.vid-chip', icon('timer')), P.video().player.revoke);
       } else mid.append(h('span.vid-chip', ...(q.video ? [icon('hourglass'), ' Video lädt …'] : [icon('warning'), ' Kein Video-Link'])));
     }
     if (isQ && q.type !== 'content' && q.type !== 'video') {
@@ -12812,7 +12848,7 @@ const orgList = (list, open) => h('div.org-list', { 'data-tour': 'org.list' }, .
     h('small.muted', `${o.count} ${o.count === 1 ? 'Mitglied' : 'Mitglieder'} · ${o.leads.length ? 'Leitung: ' + o.leads.join(', ') : 'noch keine Leitung'}`)),
   icon('next'))));
 /**
- * Eine Organisation verwalten, in Reitern: Mitglieder, Einladen (eigener Link/QR-Code), Gast-Sitzungen, Netz (IP-Grenzen), Datenschutz (Fehlerheft erlauben), Aussehen (Logo, für Admins auch die Farbe).
+ * Eine Organisation verwalten, in Reitern: Mitglieder, Einladen (eigener Link/QR-Code), Gast-Sitzungen, Netz (IP-Grenzen), Datenschutz (Lernheft erlauben), Aussehen (Logo, für Admins auch die Farbe).
  * opts: { onBack (zur Liste), onChange(o), onRemoved, asLead: Admin sieht die Ansicht der Leitung, onAsLead }
  */
 /** Auswahl „Art der Organisation“: bestimmt die Bezeichnungen für ihre Mitglieder (words.js) */
@@ -12986,16 +13022,16 @@ async function orgPanel(box, oid, opts = {}) {
       toggle('join', 'Beitreten nur aus diesen Netzen', 'Strengste Stufe: ‹Schülerinnen und Schüler› treten Sitzungen dieser Organisation nur dort bei. Übungen im eigenen Tempo gehen dann zu Hause nicht.', 'org.netjoin', 'Beitreten geht jetzt nur noch aus diesen Netzen.', 'Beitreten geht wieder von überall.'),
       err);
   }
-  /** Fristen und Erklärung für Leitung und Admins, lokale Speicherung und Fehlerheft nur für Admins. */
+  /** Fristen und Erklärung für Leitung und Admins, lokale Speicherung und Lernheft nur für Admins. */
   function dataBox() {
     const err = h('div.error-msg', { role: 'alert' });
     const set = async (e) => {
       const el = e.target, on = el.checked;
       err.textContent = '';
-      if (!on && !await confirmBox(`Fehlerheft für „${o.name}“ abschalten? In laufenden Sitzungen und Tabellen-Spielen der Mitglieder endet es sofort, gesammelte Fehler werden gelöscht. Übersichten ohne Namen in beendeten Sitzungen verschwinden mit deren Ergebnissen.`, 'Abschalten')) { el.checked = true; return; }
+      if (!on && !await confirmBox(`Lernheft für „${o.name}“ abschalten? In laufenden Sitzungen und Tabellen-Spielen der Mitglieder endet es sofort, gesammelte Fehler werden gelöscht. Übersichten ohne Namen in beendeten Sitzungen verschwinden mit deren Ergebnissen.`, 'Abschalten')) { el.checked = true; return; }
       try {
         changed(await api('/api/orgs/' + o.id, { method: 'PUT', body: { errors: on } }));
-        toast(on ? 'Fehlerheft ist wieder erlaubt.' : 'Fehlerheft ist abgeschaltet.', 'ok');
+        toast(on ? 'Lernheft ist wieder erlaubt.' : 'Lernheft ist abgeschaltet.', 'ok');
         try { user = await api('/api/me'); } catch { /* beim nächsten Laden */ }
       } catch (x) { el.checked = !on; err.textContent = x.message; }
     };
@@ -13041,7 +13077,7 @@ async function orgPanel(box, oid, opts = {}) {
         o.keep ? h('small', 'In der QuizE-App kann jeder Host seine Ergebnisse auf dem eigenen Gerät länger behalten, höchstens ein Jahr. Namen von Teilnehmenden stehen nicht darin.') : null),
       h('label.org-switch', { 'data-tour': 'org.errors' },
         h('input', { type: 'checkbox', name: 'orgErrors', checked: o.errors, disabled: !admin, onchange: set }),
-        h('span', h('b', 'Fehlerheft erlauben'), h('small', 'Mitglieder können es beim Start einer Sitzung oder eines Tabellen-Spiels einschalten. Abgeschaltet fehlt der Schalter, und niemand sammelt Fehler einzelner Personen. Das gilt auch für Gast-Sitzungen dieser Organisation. Fehlvorstellungen in Fragen lassen sich weiterhin anlegen, von Hand oder mit KI.'),
+        h('span', h('b', 'Lernheft erlauben'), h('small', 'Mitglieder können es beim Start einer Sitzung oder eines Tabellen-Spiels einschalten. Abgeschaltet fehlt der Schalter, und niemand sammelt Fehler einzelner Personen. Das gilt auch für Gast-Sitzungen dieser Organisation. Fehlvorstellungen in Fragen lassen sich weiterhin anlegen, von Hand oder mit KI.'),
           admin ? null : h('small', 'Ändern können das nur Admins.'))),
       err, o.privacy && OrgPrivacy.settings(o, changed));
   }
